@@ -4,6 +4,7 @@ import com.hiddenpath.experience.dto.ExperienceCreateRequest;
 import com.hiddenpath.experience.dto.ExperienceResponse;
 import com.hiddenpath.experience.services.ExperienceService;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -51,5 +52,12 @@ public class ExperienceController {
     public ResponseEntity<Void> delete(@PathVariable("id") UUID id) {
         experienceService.delete(id);
         return ResponseEntity.noContent().build();
+    }
+    @Value("${server.port}")
+    private String port;
+
+    @GetMapping("/instance")
+    public String getInstance() {
+        return "Request handled by port: " + port;
     }
 }
