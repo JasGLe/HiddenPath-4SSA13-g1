@@ -7,6 +7,7 @@ import com.hiddenpath.userreputationservice.dto.UserUpdateRequest;
 import com.hiddenpath.userreputationservice.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -51,5 +52,12 @@ public class UserController {
     public UserResponse updateStatus(@PathVariable UUID userId,
                                      @Valid @RequestBody UserStatusRequest req) {
         return userService.updateStatus(userId, req.status());
+    }
+    @Value("${server.port}")
+    private String port;
+
+    @GetMapping("/instance")
+    public String getInstance() {
+        return "Request handled by port: " + port;
     }
 }
