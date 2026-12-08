@@ -1,0 +1,83 @@
+package com.hiddenpath.userreputationservice.service;
+
+import com.hiddenpath.userreputationservice.client.ExperienceClient;
+import com.hiddenpath.userreputationservice.client.ParticipationVerifier;
+import com.hiddenpath.userreputationservice.dto.ReviewCreateRequest;
+import com.hiddenpath.userreputationservice.dto.ReviewResponse;
+import com.hiddenpath.userreputationservice.entity.Review;
+import com.hiddenpath.userreputationservice.entity.User;
+import com.hiddenpath.userreputationservice.exception.ConflictException;
+import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
+import com.hiddenpath.userreputationservice.repository.ReviewRepository;
+import com.hiddenpath.userreputationservice.repository.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.UUID;
+
+import static com.hiddenpath.userreputationservice.service.FeignTestSupport.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class ReviewServiceTest {
+
+    @Mock ReviewRepository reviewRepository;
+    @Mock UserRepository userRepository;
+    @Mock UserService userService;
+    @Mock ParticipationVerifier participationVerifier;
+    @Mock ExperienceClient experienceClient;
+
+    @InjectMocks ReviewService reviewService;
+
+    UUID experienceId = UUID.randomUUID();
+    UUID guideId = UUID.randomUUID();
+    User author;
+    ReviewCreateRequest req;
+
+    @BeforeEach
+    void setUp() {
+        author = User.builder().id(UUID.randomUUID()).email("a@b.c").firstName("A").lastName("B").build();
+        req = new ReviewCreateRequest(experienceId, guideId, 5, "Great");
+        when(userService.requireCurrentUser(any())).thenReturn(author);
+    }
+
+    @Test
+    void create_success() {
+        when(experienceClient.getById(experienceId)).thenReturn(experience(experienceId, "PUBLISHED"));
+        when(userRepository.existsById(guideId)).thenReturn(true);
+        when(participationVerifier.hasParticipated(author.getId(), experienceId)).thenReturn(true);
+        when(reviewRepository.save(any(Review.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ReviewResponse res = reviewService.create(null, req);
+
+        assertThat(res.experienceId()).isEqualTo(experienceId);
+        verify(reviewRepository).save(any(Review.class));
+    }
+
+    @Test
+    void create_experienceNotFound() {
+        when(experienceClient.getById(experienceId)).thenThrow(notFound(experienceId));
+
+        assertThatThrownBy(() -> reviewService.create(null, req))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining(experienceId.toString());
+        verify(reviewRepository, never()).save(any());
+    }
+
+    @Test
+    void create_experienceNotPublished() {
+        when(experienceClient.getById(experienceId)).thenReturn(experience(experienceId, "DRAFT"));
+
+        assertThatThrownBy(() -> reviewService.create(null, req))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("Experience is not published and cannot be reviewed");
+        verify(reviewRepository, never()).save(any());
+    }
+}
