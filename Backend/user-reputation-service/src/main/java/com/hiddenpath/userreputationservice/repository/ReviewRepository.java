@@ -17,6 +17,8 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, JpaSpecif
 
     boolean existsByAuthorIdAndExperienceId(UUID authorId, UUID experienceId);
 
+    long countByAuthorId(UUID authorId);
+
     @EntityGraph(attributePaths = "author")
     Page<Review> findAll(Specification<Review> spec, Pageable pageable);
 
