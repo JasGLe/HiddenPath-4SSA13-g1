@@ -113,9 +113,16 @@ Le projet est réalisé dans un cadre académique à l'aide d'**Angular** et de 
 - Java 17+
 - .NET 10 SDK
 - PostgreSQL (port 5433)
-- MongoDB (port 27017)
-- Keycloak (port 8180)
-- RabbitMQ
+- Docker (pour MongoDB, Keycloak et RabbitMQ)
+
+### Infrastructure (Keycloak, MongoDB, RabbitMQ)
+
+```bash
+cd infra
+docker compose up -d --wait
+```
+
+Détails, identifiants et configuration du realm Keycloak : [infra/README.md](infra/README.md).
 
 ### Lancer les services
 
@@ -139,9 +146,7 @@ Le projet est réalisé dans un cadre académique à l'aide d'**Angular** et de 
 
 4. **Notification Service** (.NET)
    ```bash
-   cd Backend/notification-service
-   docker-compose up -d    # MongoDB
-   cd NotificationService
+   cd Backend/notification-service/NotificationService   # MongoDB fourni par infra/
    dotnet run
    ```
 

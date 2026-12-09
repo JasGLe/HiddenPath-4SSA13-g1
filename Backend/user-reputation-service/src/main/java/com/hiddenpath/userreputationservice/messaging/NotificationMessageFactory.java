@@ -1,0 +1,119 @@
+package com.hiddenpath.userreputationservice.messaging;
+
+import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
+import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
+import com.hiddenpath.userreputationservice.messaging.message.NotificationMessage;
+import org.springframework.stereotype.Component;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+/** Turns reputation events into user-facing notifications (title + message written here). */
+@Component
+public class NotificationMessageFactory {
+
+    static final int COMMENT_PREVIEW_LENGTH = 100;
+
+    private final Clock clock;
+
+    public NotificationMessageFactory() {
+        this(Clock.systemUTC());
+    }
+
+    NotificationMessageFactory(Clock clock) {
+        this.clock = clock;
+    }
+
+    /** F5: the guide received a review. */
+    public NotificationMessage reviewReceived(ReviewCreatedEvent e) {
+        String text = "A traveler rated your experience " + e.rating() + "/5";
+        String preview = preview(e.comment());
+        text = preview == null ? text + "." : text + ": \"" + preview + "\"";
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("reviewId", e.reviewId());
+        data.put("experienceId", e.experienceId());
+        data.put("rating", e.rating());
+
+        return build(e.guideId(), NotificationMessage.REVIEW_RECEIVED,
+                "New " + e.rating() + "★ review", text, data);
+    }
+
+    /** F6: the guide's trust level went up or down. */
+    public NotificationMessage trustLevelChanged(TrustLevelChangedEvent e) {
+        String avg = String.format(Locale.ROOT, "%.1f", e.averageRating());
+        String title;
+        String text;
+        if (e.isUpgrade()) {
+            title = "You are now a " + e.newLevel() + " guide";
+            text = "Congratulations! " + e.totalReviews() + " reviews, " + avg + "★ average and "
+                    + e.publishedExperiences() + " published experiences got you from "
+                    + e.previousLevel() + " to " + e.newLevel() + ".";
+        } else {
+            title = "Your trust level dropped to " + e.newLevel();
+            text = "Your level changed from " + e.previousLevel() + " to " + e.newLevel()
+                    + " (average " + avg + "★, " + e.publishedExperiences() + " published experiences)."
+                    + " Keep your experiences published and your ratings up to recover it.";
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("previousLevel", e.previousLevel().name());
+        data.put("newLevel", e.newLevel().name());
+        data.put("direction", e.direction());
+        data.put("totalReviews", e.totalReviews());
+        data.put("averageRating", e.averageRating());
+        data.put("publishedExperiences", e.publishedExperiences());
+
+        return build(e.guideId(), NotificationMessage.TRUST_LEVEL_CHANGED, title, text, data);
+    }
+
+    /** F7: the user's account status changed (automatic moderation or admin). */
+    public NotificationMessage accountStatusChanged(UserStatusChangedEvent e, int windowDays) {
+        String title;
+        String text;
+        if (e.trigger() == StatusChangeTrigger.AUTO_REPORT_THRESHOLD) {
+            title = "Your account has been suspended";
+            text = "Your account was suspended after " + e.confirmedReports()
+                    + " confirmed reports in the last " + windowDays + " days. Contact support to appeal.";
+        } else if (e.newStatus() == UserStatus.ACTIVE) {
+            title = "Your account is active again";
+            text = "An administrator changed your account status from " + e.previousStatus()
+                    + " to ACTIVE. Your account is active again.";
+        } else {
+            title = "Your account status changed";
+            text = "An administrator changed your account status from " + e.previousStatus()
+                    + " to " + e.newStatus() + ".";
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("previousStatus", e.previousStatus().name());
+        data.put("newStatus", e.newStatus().name());
+        data.put("trigger", e.trigger().name());
+        if (e.confirmedReports() != null) {
+            data.put("confirmedReports", e.confirmedReports());
+        }
+
+        return build(e.userId(), NotificationMessage.ACCOUNT_STATUS_CHANGED, title, text, data);
+    }
+
+    private NotificationMessage build(UUID recipient, String type, String title, String text,
+                                      Map<String, Object> data) {
+        return new NotificationMessage(UUID.randomUUID(), Instant.now(clock), MessagingNames.SOURCE,
+                recipient.toString(), type, title, text, data);
+    }
+
+    private static String preview(String comment) {
+        if (comment == null || comment.isBlank()) {
+            return null;
+        }
+        String c = comment.strip();
+        return c.length() <= COMMENT_PREVIEW_LENGTH ? c : c.substring(0, COMMENT_PREVIEW_LENGTH) + "…";
+    }
+}
