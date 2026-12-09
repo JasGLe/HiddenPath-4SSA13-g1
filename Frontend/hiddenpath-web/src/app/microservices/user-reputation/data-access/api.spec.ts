@@ -5,6 +5,7 @@ import { UsersApi } from './users.api';
 import { ReviewsApi } from './reviews.api';
 import { ReportsApi } from './reports.api';
 import { CurrentUserStore } from './current-user.store';
+import { GuideApplicationsApi } from './guide-applications.api';
 import { User } from './models';
 
 const BASE = 'http://localhost:8888/user-reputation-service/api';
@@ -52,5 +53,18 @@ describe('user-reputation API through the gateway', () => {
     http.expectOne(`${BASE}/users/me`).flush({ id: 'u1', status: 'SUSPENDED' } as User);
     expect(await blocked).toBe('blocked');
     expect(store.id()).toBe('u1');
+  });
+  it('guide applications: 204 on /me gives null, decision sends status + note', async () => {
+    const api = TestBed.inject(GuideApplicationsApi);
+    let mine: unknown = 'unset';
+    api.mine().subscribe((a) => (mine = a));
+    http.expectOne(`${BASE}/guide-applications/me`).flush(null, { status: 204, statusText: 'No Content' });
+    expect(mine).toBeNull();
+
+    api.decide('a1', 'APPROVED', null).subscribe();
+    const req = http.expectOne(`${BASE}/guide-applications/a1`);
+    expect(req.request.method).toBe('PATCH');
+    expect(req.request.body).toEqual({ status: 'APPROVED', adminNote: null });
+    req.flush({});
   });
 });

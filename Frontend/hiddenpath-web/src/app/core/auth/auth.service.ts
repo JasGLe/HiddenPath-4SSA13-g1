@@ -37,6 +37,17 @@ export class AuthService {
     return roles.length === 0 || roles.some((r) => this.roles().includes(r));
   }
 
+  /** Keycloak's registration page; a new account gets the traveler role. */
+  register(redirectPath = '/app'): Promise<void> {
+    return this.keycloak.register({ redirectUri: window.location.origin + redirectPath });
+  }
+
+  /** Gets a fresh token now, e.g. after an admin gave this user a new role. */
+  async refreshToken(): Promise<void> {
+    await this.keycloak.updateToken(-1);
+    this.tick.update((n) => n + 1);
+  }
+
   login(redirectPath = '/'): Promise<void> {
     return this.keycloak.login({ redirectUri: window.location.origin + redirectPath });
   }

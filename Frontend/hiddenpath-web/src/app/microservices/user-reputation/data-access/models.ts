@@ -107,3 +107,25 @@ export interface PageQuery {
   size?: number;
   sort?: string;
 }
+
+export type GuideApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface GuideApplication {
+  id: string;
+  applicantId: string;
+  applicantName: string;
+  applicantEmail: string;
+  city: string;
+  languages: string;
+  motivation: string;
+  status: GuideApplicationStatus;
+  adminNote: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+export interface GuideApplicationCreateRequest {
+  city: string;
+  languages: string;
+  motivation: string;
+}
