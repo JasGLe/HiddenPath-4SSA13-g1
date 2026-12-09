@@ -4,6 +4,8 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { includeBearerTokenInterceptor } from 'keycloak-angular';
 import { provideKeycloakAngular } from '@core/auth/keycloak.config';
 import { errorInterceptor } from '@core/http/error.interceptor';
+import { provideMenu } from '@core/layout/menu';
+import { USER_REPUTATION_MENU } from '@ms/user-reputation';
 import { routes } from './app.routes';
 
 export const appConfig: ApplicationConfig = {
@@ -12,7 +14,7 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes, withComponentInputBinding()),
     provideHttpClient(withInterceptors([includeBearerTokenInterceptor, errorInterceptor])),
-    // One line per microservice that has menu entries, e.g.:
-    // provideMenu(USER_REPUTATION_MENU),
+    // One line per microservice that has menu entries:
+    provideMenu(USER_REPUTATION_MENU),
   ],
 };
