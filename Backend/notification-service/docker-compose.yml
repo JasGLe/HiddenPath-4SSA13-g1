@@ -28,6 +28,9 @@ services:
       MongoDb__DatabaseName: notification_db
       MongoDb__CollectionName: notifications
       Eureka__Client__ServiceUrl: http://host.docker.internal:8761/eureka/
+      Eureka__Client__ShouldFetchRegistry: "true"
+      # RabbitMQ from infra/docker-compose.yml, published on the host
+      RabbitMq__Host: host.docker.internal
     depends_on:
       mongodb:
         condition: service_healthy

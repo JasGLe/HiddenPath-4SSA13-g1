@@ -1,0 +1,30 @@
+using System.Text.Json;
+
+namespace NotificationService.Messaging;
+
+/// <summary>
+/// Notification message published by the Spring services on hiddenpath.notifications.
+/// userId / type / title / message match CreateNotificationRequest.
+/// </summary>
+public class IncomingNotificationMessage
+{
+    public string? EventId { get; set; }
+    public DateTime? OccurredAt { get; set; }
+    public string? Source { get; set; }
+    public string UserId { get; set; } = string.Empty;
+    public string Type { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+    public JsonElement? Data { get; set; }
+
+    /// <summary>Reads a string property of <see cref="Data"/>, or null.</summary>
+    public string? DataString(string name)
+    {
+        if (Data is not { ValueKind: JsonValueKind.Object } data)
+            return null;
+
+        return data.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+    }
+}
