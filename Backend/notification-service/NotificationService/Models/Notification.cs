@@ -27,4 +27,14 @@ public class Notification
 
     [BsonElement("createdAt")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    // Id of the RabbitMQ event that created it (idempotency); null for HTTP-created notifications.
+    [BsonElement("eventId")]
+    [BsonIgnoreIfNull]
+    public string? EventId { get; set; }
+
+    // Service that produced it (e.g. user-reputation-service).
+    [BsonElement("source")]
+    [BsonIgnoreIfNull]
+    public string? Source { get; set; }
 }
