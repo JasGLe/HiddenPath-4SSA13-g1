@@ -1,6 +1,7 @@
 package com.hiddenpath.experience.controllers;
 
 import com.hiddenpath.experience.dto.ExperienceCreateRequest;
+import com.hiddenpath.experience.dto.ExperienceRejectRequest;
 import com.hiddenpath.experience.dto.ExperienceResponse;
 import com.hiddenpath.experience.enums.ExperienceStatus;
 import com.hiddenpath.experience.services.ExperienceService;
@@ -60,6 +61,19 @@ public class ExperienceController {
             @Valid @RequestBody ExperienceCreateRequest request
     ) {
         return experienceService.update(id, request);
+    }
+
+    @PutMapping("/{id}/publish")
+    public ExperienceResponse publish(@PathVariable("id") UUID id) {
+        return experienceService.publish(id);
+    }
+
+    @PutMapping("/{id}/reject")
+    public ExperienceResponse reject(
+            @PathVariable("id") UUID id,
+            @Valid @RequestBody ExperienceRejectRequest request
+    ) {
+        return experienceService.reject(id, request.reason());
     }
 
     @DeleteMapping("/{id}")

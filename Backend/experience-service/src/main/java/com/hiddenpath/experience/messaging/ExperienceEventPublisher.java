@@ -2,7 +2,9 @@ package com.hiddenpath.experience.messaging;
 
 import com.hiddenpath.experience.entities.Experience;
 import com.hiddenpath.experience.enums.ExperienceStatus;
-import com.hiddenpath.experience.messaging.ExperienceEvents.ExperienceStatusChangedEvent;
+import com.hiddenpath.experience.messaging.ExperienceEvents.ExperienceArchivedEvent;
+import com.hiddenpath.experience.messaging.ExperienceEvents.ExperiencePublishedEvent;
+import com.hiddenpath.experience.messaging.ExperienceEvents.ExperienceRejectedEvent;
 import com.hiddenpath.experience.messaging.ExperienceEvents.ExperienceSubmittedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,10 +31,33 @@ public class ExperienceEventPublisher {
     }
 
     public void publishStatusChanged(Experience e, String reason) {
-        String routingKey = e.getStatus() == ExperienceStatus.PUBLISHED
-                ? RabbitConfig.RK_PUBLISHED : RabbitConfig.RK_REJECTED;
-        send(routingKey, new ExperienceStatusChangedEvent(
-                e.getId(), e.getGuideId(), e.getStatus().name(), reason, Instant.now()));
+        if (e.getStatus() == ExperienceStatus.PUBLISHED) {
+            publishPublished(e);
+        } else {
+            publishRejected(e, reason);
+        }
+    }
+
+    public void publishPublished(Experience e) {
+        send(RabbitConfig.RK_PUBLISHED, snapshot(e));
+    }
+
+    public void publishUpdated(Experience e) {
+        send(RabbitConfig.RK_UPDATED, snapshot(e));
+    }
+
+    public void publishRejected(Experience e, String reason) {
+        send(RabbitConfig.RK_REJECTED,
+                new ExperienceRejectedEvent(e.getId(), e.getGuideId(), reason, Instant.now()));
+    }
+
+    public void publishArchived(Experience e) {
+        send(RabbitConfig.RK_ARCHIVED, new ExperienceArchivedEvent(e.getId(), Instant.now()));
+    }
+
+    private ExperiencePublishedEvent snapshot(Experience e) {
+        return new ExperiencePublishedEvent(e.getId(), e.getGuideId(), e.getTitle(), e.getPrice(),
+                e.getCity(), e.getCategory().getId(), e.getMaxParticipants(), Instant.now());
     }
 
     private void send(String routingKey, Object payload) {

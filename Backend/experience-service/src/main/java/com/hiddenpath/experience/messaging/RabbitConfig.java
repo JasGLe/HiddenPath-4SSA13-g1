@@ -17,6 +17,8 @@ public class RabbitConfig {
 
     public static final String RK_SUBMITTED = "experience.submitted";
     public static final String RK_PUBLISHED = "experience.published";
+    public static final String RK_UPDATED = "experience.updated";
+    public static final String RK_ARCHIVED = "experience.archived";
     public static final String RK_REJECTED = "experience.rejected";
     public static final String RK_REVIEW_CREATED = "review.created";
 
@@ -52,6 +54,16 @@ public class RabbitConfig {
     @Bean
     public Binding bookingPublishedBinding() {
         return BindingBuilder.bind(bookingStatusQueue()).to(hiddenpathExchange()).with(RK_PUBLISHED);
+    }
+
+    @Bean
+    public Binding bookingUpdatedBinding() {
+        return BindingBuilder.bind(bookingStatusQueue()).to(hiddenpathExchange()).with(RK_UPDATED);
+    }
+
+    @Bean
+    public Binding bookingArchivedBinding() {
+        return BindingBuilder.bind(bookingStatusQueue()).to(hiddenpathExchange()).with(RK_ARCHIVED);
     }
 
     @Bean

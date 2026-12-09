@@ -7,6 +7,7 @@ import com.hiddenpath.experience.entities.Category;
 import com.hiddenpath.experience.entities.Experience;
 import com.hiddenpath.experience.entities.ExperienceImage;
 import com.hiddenpath.experience.enums.ExperienceStatus;
+import com.hiddenpath.experience.messaging.ExperienceEventPublisher;
 import com.hiddenpath.experience.repositories.CategoryRepository;
 import com.hiddenpath.experience.repositories.ExperienceRepository;
 import org.springframework.data.domain.Page;
@@ -15,6 +16,8 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -27,13 +30,16 @@ public class ExperienceService {
 
     private final ExperienceRepository experienceRepository;
     private final CategoryRepository categoryRepository;
+    private final ExperienceEventPublisher publisher;
 
     public ExperienceService(
             ExperienceRepository experienceRepository,
-            CategoryRepository categoryRepository
+            CategoryRepository categoryRepository,
+            ExperienceEventPublisher publisher
     ) {
         this.experienceRepository = experienceRepository;
         this.categoryRepository = categoryRepository;
+        this.publisher = publisher;
     }
 
     @Transactional
@@ -113,11 +119,11 @@ public class ExperienceService {
     @Transactional
     public ExperienceResponse update(UUID id, ExperienceCreateRequest request) {
         Experience experience = findExperience(id);
+        ExperienceStatus current = experience.getStatus();
 
-        if (experience.getStatus() == ExperienceStatus.PENDING_REVIEW
-                || experience.getStatus() == ExperienceStatus.PUBLISHED) {
+        if (current == ExperienceStatus.PENDING_REVIEW || current == ExperienceStatus.ARCHIVED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Une experience en cours de validation ou publiee ne peut pas etre modifiee.");
+                    "Une experience en cours de validation ou archivee ne peut pas etre modifiee.");
         }
         if (!experience.getGuideId().equals(request.guideId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -127,24 +133,79 @@ public class ExperienceService {
         Category category = findCategory(request.categoryId());
         apply(experience, request, category);
 
-        if (experience.getStatus() == ExperienceStatus.REJECTED) {
+        if (current == ExperienceStatus.REJECTED) {
             experience.setStatus(ExperienceStatus.DRAFT);
         }
 
-        return toResponse(experienceRepository.save(experience));
+        Experience saved = experienceRepository.save(experience);
+        ExperienceResponse response = toResponse(saved);
+        if (current == ExperienceStatus.PUBLISHED) {
+            afterCommit(() -> publisher.publishUpdated(saved));
+        }
+        return response;
     }
 
     @Transactional
     public void delete(UUID id) {
         Experience experience = findExperience(id);
 
-        if (experience.getStatus() == ExperienceStatus.PENDING_REVIEW
-                || experience.getStatus() == ExperienceStatus.PUBLISHED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Une experience en cours de validation ou publiee ne peut pas etre supprimee.");
+        switch (experience.getStatus()) {
+            case PENDING_REVIEW -> throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Une experience en cours de validation ne peut pas etre supprimee.");
+            case ARCHIVED -> throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cette experience est deja archivee.");
+            case PUBLISHED -> {
+                experience.setStatus(ExperienceStatus.ARCHIVED);
+                Experience saved = experienceRepository.save(experience);
+                afterCommit(() -> publisher.publishArchived(saved));
+            }
+            default -> experienceRepository.delete(experience);
         }
+    }
 
-        experienceRepository.delete(experience);
+    @Transactional
+    public ExperienceResponse publish(UUID id) {
+        Experience experience = findExperience(id);
+        requirePendingReview(experience, "publiee");
+
+        experience.setStatus(ExperienceStatus.PUBLISHED);
+        Experience saved = experienceRepository.save(experience);
+        ExperienceResponse response = toResponse(saved);
+        afterCommit(() -> publisher.publishPublished(saved));
+        return response;
+    }
+
+    @Transactional
+    public ExperienceResponse reject(UUID id, String reason) {
+        Experience experience = findExperience(id);
+        requirePendingReview(experience, "rejetee");
+
+        experience.setStatus(ExperienceStatus.REJECTED);
+        Experience saved = experienceRepository.save(experience);
+        ExperienceResponse response = toResponse(saved);
+        afterCommit(() -> publisher.publishRejected(saved, reason));
+        return response;
+    }
+
+    private void requirePendingReview(Experience e, String action) {
+        if (e.getStatus() != ExperienceStatus.PENDING_REVIEW) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Seule une experience en attente de validation peut etre " + action
+                            + " (statut actuel : " + e.getStatus() + ").");
+        }
+    }
+
+    private void afterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     private Experience findExperience(UUID id) {
