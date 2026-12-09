@@ -1,0 +1,109 @@
+/** Types mirroring the DTOs of user-reputation-service. */
+
+export type UserStatus = 'ACTIVE' | 'SUSPENDED' | 'BANNED';
+export type TrustLevel = 'NEWCOMER' | 'BRONZE' | 'SILVER' | 'GOLD' | 'PLATINUM';
+export type TravelerBadge = 'NEW_TRAVELER' | 'EXPLORER' | 'GLOBETROTTER' | 'TRUSTED_TRAVELER';
+export type ReportStatus = 'PENDING' | 'IN_REVIEW' | 'RESOLVED' | 'REJECTED';
+export type ReportTargetType = 'USER' | 'REVIEW';
+
+export interface User {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  phone: string | null;
+  country: string | null;
+  avatarUrl: string | null;
+  bio: string | null;
+  status: UserStatus;
+  trustLevel: TrustLevel;
+  createdAt: string;
+}
+
+export interface UserCreateRequest {
+  phone?: string | null;
+  country?: string | null;
+  avatarUrl?: string | null;
+  bio?: string | null;
+}
+
+export interface UserUpdateRequest extends UserCreateRequest {
+  firstName?: string | null;
+  lastName?: string | null;
+}
+
+export interface Reputation {
+  guideId: string;
+  averageRating: number;
+  totalReviews: number;
+  distribution: Record<string, number>;
+}
+
+export interface TravelerProfile {
+  userId: string;
+  completedBookings: number;
+  cancelledBookings: number;
+  reliabilityRate: number | null;
+  citiesVisited: string[];
+  reviewsWritten: number;
+  reviewRate: number | null;
+  badge: TravelerBadge;
+}
+
+export interface ReviewableExperience {
+  bookingId: string;
+  experienceId: string;
+  title: string;
+  city: string;
+  guideId: string;
+  bookingDate: string;
+}
+
+export interface Review {
+  id: string;
+  authorId: string;
+  authorName: string;
+  experienceId: string;
+  guideId: string;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+}
+
+export interface ReviewCreateRequest {
+  experienceId: string;
+  guideId: string;
+  rating: number;
+  comment?: string | null;
+}
+
+export interface Report {
+  id: string;
+  reporterId: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  reason: string;
+  description: string | null;
+  status: ReportStatus;
+  adminNote: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface ReportCreateRequest {
+  targetType: ReportTargetType;
+  targetId: string;
+  reason: string;
+  description?: string | null;
+}
+
+export interface ReportUpdateRequest {
+  status: ReportStatus;
+  adminNote?: string | null;
+}
+
+export interface PageQuery {
+  page?: number;
+  size?: number;
+  sort?: string;
+}

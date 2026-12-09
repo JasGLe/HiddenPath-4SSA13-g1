@@ -9,6 +9,22 @@ spring:
     gateway:
       server:
         webflux:
+          # CORS for the Angular frontend (ng serve on 4200). Preflight (OPTIONS) is answered here,
+          # so the services behind the gateway need no CORS config of their own.
+          globalcors:
+            add-to-simple-url-handler-mapping: true
+            cors-configurations:
+              '[/**]':
+                allowed-origins:
+                  - http://localhost:4200
+                allowed-methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+                allowed-headers: ['*']
+                exposed-headers: [Location]
+                allow-credentials: true
+                max-age: 3600
+          # A service that also sets CORS headers would otherwise send them twice.
+          default-filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_UNIQUE
           routes:
             - id: experience-circuit-breaker
               order: -1

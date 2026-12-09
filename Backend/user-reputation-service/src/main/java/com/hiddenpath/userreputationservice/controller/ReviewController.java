@@ -36,8 +36,9 @@ public class ReviewController {
     public PageResponse<ReviewResponse> list(
             @RequestParam(required = false) UUID experienceId,
             @RequestParam(required = false) UUID guideId,
+            @RequestParam(required = false) UUID authorId,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return reviewService.search(experienceId, guideId, pageable);
+        return reviewService.search(experienceId, guideId, authorId, pageable);
     }
 
     @DeleteMapping("/{id}")

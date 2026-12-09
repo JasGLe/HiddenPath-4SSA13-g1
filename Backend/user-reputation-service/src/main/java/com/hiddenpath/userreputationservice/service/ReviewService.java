@@ -92,13 +92,16 @@ public class ReviewService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<ReviewResponse> search(UUID experienceId, UUID guideId, Pageable pageable) {
+    public PageResponse<ReviewResponse> search(UUID experienceId, UUID guideId, UUID authorId, Pageable pageable) {
         Specification<Review> spec = (root, query, cb) -> cb.conjunction();
         if (experienceId != null) {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("experienceId"), experienceId));
         }
         if (guideId != null) {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("guideId"), guideId));
+        }
+        if (authorId != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("author").get("id"), authorId));
         }
         return PageResponse.from(reviewRepository.findAll(spec, pageable).map(ReviewResponse::from));
     }

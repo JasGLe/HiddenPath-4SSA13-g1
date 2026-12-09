@@ -1,5 +1,9 @@
 package com.hiddenpath.userreputationservice.service;
 
+import com.hiddenpath.userreputationservice.dto.PageResponse;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+
 import com.hiddenpath.userreputationservice.dto.UserCreateRequest;
 import com.hiddenpath.userreputationservice.dto.UserResponse;
 import com.hiddenpath.userreputationservice.dto.UserUpdateRequest;
@@ -65,6 +69,23 @@ public class UserService {
                         "No profile for this account yet, call POST /api/users first"));
     }
 
+
+    /** Admin list: optional status filter and case-insensitive search on email, first and last name. */
+    @Transactional(readOnly = true)
+    public PageResponse<UserResponse> search(UserStatus status, String q, Pageable pageable) {
+        Specification<User> spec = (root, query, cb) -> cb.conjunction();
+        if (status != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), status));
+        }
+        if (q != null && !q.isBlank()) {
+            String like = "%" + q.trim().toLowerCase() + "%";
+            spec = spec.and((root, query, cb) -> cb.or(
+                    cb.like(cb.lower(root.get("email")), like),
+                    cb.like(cb.lower(root.get("firstName")), like),
+                    cb.like(cb.lower(root.get("lastName")), like)));
+        }
+        return PageResponse.from(userRepository.findAll(spec, pageable).map(UserResponse::from));
+    }
 
     @Transactional(readOnly = true)
     public UserResponse getById(UUID id) {
