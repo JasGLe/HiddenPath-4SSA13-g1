@@ -1,5 +1,12 @@
 package com.hiddenpath.userreputationservice.controller;
 
+import com.hiddenpath.userreputationservice.dto.PageResponse;
+import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.web.bind.annotation.RequestParam;
+
 import com.hiddenpath.userreputationservice.dto.UserCreateRequest;
 import com.hiddenpath.userreputationservice.dto.UserResponse;
 import com.hiddenpath.userreputationservice.dto.UserStatusRequest;
@@ -29,6 +36,16 @@ public class UserController {
                                                @Valid @RequestBody(required = false) UserCreateRequest req) {
         UserResponse created = userService.create(jwt, req);
         return ResponseEntity.created(URI.create("/api/users/" + created.id())).body(created);
+    }
+
+    /** Admin back office: paginated user list, optional status filter and text search. */
+    @PreAuthorize("hasRole('admin')")
+    @GetMapping
+    public PageResponse<UserResponse> list(
+            @RequestParam(required = false) UserStatus status,
+            @RequestParam(required = false) String q,
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        return userService.search(status, q, pageable);
     }
 
     @GetMapping("/me")
