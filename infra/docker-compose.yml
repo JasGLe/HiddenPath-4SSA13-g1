@@ -18,8 +18,7 @@ services:
     ports:
       - "${KEYCLOAK_PORT:-8180}:8080"
     volumes:
-      - keycloak_data:/opt/keycloak/data
-      - ./keycloak/import:/opt/keycloak/data/import:ro
+      - ./keycloak/import:/opt/keycloak/data/import
     healthcheck:
       # The image has no curl/wget: probe the management port with bash.
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q 'UP' <&3"]
@@ -62,6 +61,5 @@ services:
       retries: 10
 
 volumes:
-  keycloak_data:
   mongo_data:
   rabbitmq_data:
