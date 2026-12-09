@@ -92,6 +92,16 @@ public class ExperienceService {
                     cb.lessThanOrEqualTo(root.<BigDecimal>get("price"), maxPrice));
         }
 
+        java.util.Set<String> allowed = java.util.Set.of(
+                "title", "price", "city", "status", "durationMinutes", "maxParticipants", "id");
+        pageable.getSort().forEach(order -> {
+            if (!allowed.contains(order.getProperty())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Champ de tri invalide : " + order.getProperty()
+                                + ". Champs autorises : " + String.join(", ", new java.util.TreeSet<>(allowed)) + ".");
+            }
+        });
+
         return experienceRepository.findAll(spec, pageable).map(this::toResponse);
     }
 
