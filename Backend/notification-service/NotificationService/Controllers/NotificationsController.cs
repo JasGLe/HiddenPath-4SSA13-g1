@@ -4,6 +4,7 @@ using MongoDB.Bson;
 using MongoDB.Driver;
 using NotificationService.DTOs;
 using NotificationService.Models;
+using NotificationService.Services;
 
 namespace NotificationService.Controllers;
 
@@ -12,11 +13,14 @@ namespace NotificationService.Controllers;
 public class NotificationsController : ControllerBase
 {
     private readonly IMongoCollection<Notification> _notifications;
+    private readonly NotificationWriter _writer;
 
     public NotificationsController(
-        IMongoCollection<Notification> notifications)
+        IMongoCollection<Notification> notifications,
+        NotificationWriter writer)
     {
         _notifications = notifications;
+        _writer = writer;
     }
 
     // GET: api/notifications
@@ -58,17 +62,7 @@ public class NotificationsController : ControllerBase
     public async Task<ActionResult<Notification>> Create(
         CreateNotificationRequest request)
     {
-        var notification = new Notification
-        {
-            UserId = request.UserId,
-            Type = request.Type,
-            Title = request.Title,
-            Message = request.Message,
-            IsRead = false,
-            CreatedAt = DateTime.UtcNow
-        };
-
-        await _notifications.InsertOneAsync(notification);
+        var notification = await _writer.CreateAsync(request);
 
         return CreatedAtAction(
             nameof(GetById),
