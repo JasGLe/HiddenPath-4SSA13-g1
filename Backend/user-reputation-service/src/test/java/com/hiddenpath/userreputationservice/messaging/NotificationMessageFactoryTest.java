@@ -1,0 +1,84 @@
+package com.hiddenpath.userreputationservice.messaging;
+
+import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
+import com.hiddenpath.userreputationservice.entity.enums.TrustLevel;
+import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
+import com.hiddenpath.userreputationservice.messaging.message.NotificationMessage;
+import org.junit.jupiter.api.Test;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class NotificationMessageFactoryTest {
+
+    Instant now = Instant.parse("2026-12-09T10:15:30Z");
+    NotificationMessageFactory factory = new NotificationMessageFactory(Clock.fixed(now, ZoneOffset.UTC));
+    UUID userId = UUID.randomUUID();
+
+    @Test
+    void reviewReceived_withComment() {
+        NotificationMessage m = factory.reviewReceived(new ReviewCreatedEvent(UUID.randomUUID(), UUID.randomUUID(),
+                userId, UUID.randomUUID(), 5, "Amazing hidden spots"));
+
+        assertThat(m.userId()).isEqualTo(userId.toString());
+        assertThat(m.type()).isEqualTo("REVIEW_RECEIVED");
+        assertThat(m.title()).isEqualTo("New 5★ review");
+        assertThat(m.message()).isEqualTo("A traveler rated your experience 5/5: \"Amazing hidden spots\"");
+        assertThat(m.source()).isEqualTo("user-reputation-service");
+        assertThat(m.occurredAt()).isEqualTo(now);
+        assertThat(m.eventId()).isNotNull();
+        assertThat(m.data()).containsEntry("rating", 5);
+    }
+
+    @Test
+    void reviewReceived_emptyAndLongComment() {
+        NotificationMessage empty = factory.reviewReceived(new ReviewCreatedEvent(UUID.randomUUID(),
+                UUID.randomUUID(), userId, UUID.randomUUID(), 4, "  "));
+        assertThat(empty.message()).isEqualTo("A traveler rated your experience 4/5.");
+
+        NotificationMessage longOne = factory.reviewReceived(new ReviewCreatedEvent(UUID.randomUUID(),
+                UUID.randomUUID(), userId, UUID.randomUUID(), 3, "x".repeat(300)));
+        assertThat(longOne.message()).endsWith("x…\"").hasSize("A traveler rated your experience 3/5: \"".length() + 100 + 2);
+    }
+
+    @Test
+    void trustLevel_upgradeAndDowngrade() {
+        NotificationMessage up = factory.trustLevelChanged(
+                new TrustLevelChangedEvent(userId, TrustLevel.BRONZE, TrustLevel.SILVER, 12, 3.8, 2));
+        assertThat(up.title()).isEqualTo("You are now a SILVER guide");
+        assertThat(up.message()).isEqualTo("Congratulations! 12 reviews, 3.8★ average and 2 published "
+                + "experiences got you from BRONZE to SILVER.");
+        assertThat(up.data()).containsEntry("direction", "UPGRADE");
+
+        NotificationMessage down = factory.trustLevelChanged(
+                new TrustLevelChangedEvent(userId, TrustLevel.SILVER, TrustLevel.BRONZE, 12, 3.2, 0));
+        assertThat(down.title()).isEqualTo("Your trust level dropped to BRONZE");
+        assertThat(down.message()).startsWith("Your level changed from SILVER to BRONZE (average 3.2★, 0 published");
+        assertThat(down.data()).containsEntry("direction", "DOWNGRADE");
+    }
+
+    @Test
+    void accountStatus_autoAdminAndReactivation() {
+        NotificationMessage auto = factory.accountStatusChanged(new UserStatusChangedEvent(userId,
+                UserStatus.ACTIVE, UserStatus.SUSPENDED, StatusChangeTrigger.AUTO_REPORT_THRESHOLD, 3L), 90);
+        assertThat(auto.title()).isEqualTo("Your account has been suspended");
+        assertThat(auto.message()).contains("3 confirmed reports in the last 90 days");
+        assertThat(auto.data()).containsEntry("trigger", "AUTO_REPORT_THRESHOLD").containsEntry("confirmedReports", 3L);
+
+        NotificationMessage admin = factory.accountStatusChanged(new UserStatusChangedEvent(userId,
+                UserStatus.ACTIVE, UserStatus.BANNED, StatusChangeTrigger.ADMIN, null), 90);
+        assertThat(admin.message()).isEqualTo("An administrator changed your account status from ACTIVE to BANNED.");
+        assertThat(admin.data()).doesNotContainKey("confirmedReports");
+
+        NotificationMessage back = factory.accountStatusChanged(new UserStatusChangedEvent(userId,
+                UserStatus.SUSPENDED, UserStatus.ACTIVE, StatusChangeTrigger.ADMIN, null), 90);
+        assertThat(back.title()).isEqualTo("Your account is active again");
+    }
+}

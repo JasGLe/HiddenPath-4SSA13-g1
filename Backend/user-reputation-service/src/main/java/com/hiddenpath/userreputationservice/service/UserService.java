@@ -8,7 +8,10 @@ import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
 import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
+import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
+import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -21,6 +24,7 @@ import java.util.UUID;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher events;
 
     public UserResponse create(Jwt jwt, UserCreateRequest req) {
         String keycloakId = jwt.getSubject();
@@ -80,7 +84,12 @@ public class UserService {
 
     public UserResponse updateStatus(UUID id, UserStatus status) {
         User user = find(id);
+        UserStatus previous = user.getStatus();
         user.setStatus(status);
+        if (previous != status) {
+            // F7: user notified after commit
+            events.publishEvent(new UserStatusChangedEvent(id, previous, status, StatusChangeTrigger.ADMIN, null));
+        }
         return UserResponse.from(user);
     }
 

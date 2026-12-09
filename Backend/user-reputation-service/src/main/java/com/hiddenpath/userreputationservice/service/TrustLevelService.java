@@ -11,9 +11,11 @@ import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
 import com.hiddenpath.userreputationservice.repository.ReviewRepository;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
+import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +36,7 @@ public class TrustLevelService {
     private final UserRepository userRepository;
     private final ReviewRepository reviewRepository;
     private final ExperienceClient experienceClient;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public UserResponse recompute(UUID guideId) {
@@ -57,8 +60,15 @@ public class TrustLevelService {
         log.info("Trust level for guide {}: {} (reviews={}, avg={}, publishedExperiences={})",
                 guideId, level, total, average, published);
 
+        TrustLevel previous = guide.getTrustLevel() == null ? TrustLevel.NEWCOMER : guide.getTrustLevel();
         guide.setTrustLevel(level);
-        return UserResponse.from(userRepository.save(guide));
+        UserResponse response = UserResponse.from(userRepository.save(guide));
+        if (level != previous) {
+            // F6: guide notified after commit
+            events.publishEvent(new TrustLevelChangedEvent(guideId, previous, level, total,
+                    Math.round(average * 100.0) / 100.0, published));
+        }
+        return response;
     }
 
     /**

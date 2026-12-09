@@ -13,9 +13,12 @@ import com.hiddenpath.userreputationservice.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.UUID;
 
@@ -33,6 +36,7 @@ class ReviewServiceTest {
     @Mock UserService userService;
     @Mock ParticipationVerifier participationVerifier;
     @Mock ExperienceClient experienceClient;
+    @Mock ApplicationEventPublisher events;
 
     @InjectMocks ReviewService reviewService;
 
@@ -59,6 +63,33 @@ class ReviewServiceTest {
 
         assertThat(res.experienceId()).isEqualTo(experienceId);
         verify(reviewRepository).save(any(Review.class));
+    }
+
+    @Test
+    void create_raisesReviewCreatedEvent() {
+        when(experienceClient.getById(experienceId)).thenReturn(experience(experienceId, "PUBLISHED"));
+        when(userRepository.existsById(guideId)).thenReturn(true);
+        when(participationVerifier.hasParticipated(author.getId(), experienceId)).thenReturn(true);
+        when(reviewRepository.save(any(Review.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        reviewService.create(null, req);
+
+        ArgumentCaptor<ReviewCreatedEvent> captor = ArgumentCaptor.forClass(ReviewCreatedEvent.class);
+        verify(events).publishEvent(captor.capture());
+        ReviewCreatedEvent e = captor.getValue();
+        assertThat(e.guideId()).isEqualTo(guideId);
+        assertThat(e.authorId()).isEqualTo(author.getId());
+        assertThat(e.experienceId()).isEqualTo(experienceId);
+        assertThat(e.rating()).isEqualTo(5);
+        assertThat(e.comment()).isEqualTo("Great");
+    }
+
+    @Test
+    void create_rejected_noEvent() {
+        when(experienceClient.getById(experienceId)).thenReturn(experience(experienceId, "DRAFT"));
+
+        assertThatThrownBy(() -> reviewService.create(null, req)).isInstanceOf(ConflictException.class);
+        verifyNoInteractions(events);
     }
 
     @Test

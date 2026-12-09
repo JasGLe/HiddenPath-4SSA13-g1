@@ -14,9 +14,12 @@ import feign.RetryableException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.List;
 import java.util.Optional;
@@ -34,6 +37,7 @@ class TrustLevelServiceTest {
     @Mock UserRepository userRepository;
     @Mock ReviewRepository reviewRepository;
     @Mock ExperienceClient experienceClient;
+    @Mock ApplicationEventPublisher events;
 
     @InjectMocks TrustLevelService trustLevelService;
 
@@ -68,6 +72,42 @@ class TrustLevelServiceTest {
 
         assertThat(res.trustLevel()).isEqualTo(TrustLevel.SILVER);
         assertThat(guide.getTrustLevel()).isEqualTo(TrustLevel.SILVER);
+    }
+
+    @Test
+    void recompute_levelChanged_raisesEvent() {
+        UUID e1 = UUID.randomUUID(), e2 = UUID.randomUUID();
+        guide.setTrustLevel(TrustLevel.BRONZE);
+        when(userRepository.findById(guideId)).thenReturn(Optional.of(guide));
+        stats(12, 3.8);
+        when(reviewRepository.findDistinctExperienceIdsByGuideId(guideId)).thenReturn(List.of(e1, e2));
+        when(experienceClient.getById(e1)).thenReturn(experience(e1, "PUBLISHED"));
+        when(experienceClient.getById(e2)).thenReturn(experience(e2, "PUBLISHED"));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        trustLevelService.recompute(guideId);
+
+        ArgumentCaptor<TrustLevelChangedEvent> captor = ArgumentCaptor.forClass(TrustLevelChangedEvent.class);
+        verify(events).publishEvent(captor.capture());
+        TrustLevelChangedEvent e = captor.getValue();
+        assertThat(e.previousLevel()).isEqualTo(TrustLevel.BRONZE);
+        assertThat(e.newLevel()).isEqualTo(TrustLevel.SILVER);
+        assertThat(e.direction()).isEqualTo("UPGRADE");
+        assertThat(e.totalReviews()).isEqualTo(12);
+        assertThat(e.averageRating()).isEqualTo(3.8);
+        assertThat(e.publishedExperiences()).isEqualTo(2);
+    }
+
+    @Test
+    void recompute_sameLevel_noEvent() {
+        guide.setTrustLevel(TrustLevel.BRONZE);
+        when(userRepository.findById(guideId)).thenReturn(Optional.of(guide));
+        stats(4, 3.2);
+        when(reviewRepository.findDistinctExperienceIdsByGuideId(guideId)).thenReturn(List.of());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(trustLevelService.recompute(guideId).trustLevel()).isEqualTo(TrustLevel.BRONZE);
+        verifyNoInteractions(events);
     }
 
     @Test

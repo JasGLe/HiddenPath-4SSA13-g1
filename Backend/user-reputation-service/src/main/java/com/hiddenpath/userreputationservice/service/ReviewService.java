@@ -15,8 +15,10 @@ import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
 import com.hiddenpath.userreputationservice.repository.ReviewRepository;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +39,7 @@ public class ReviewService {
     private final UserService userService;
     private final ParticipationVerifier participationVerifier;
     private final ExperienceClient experienceClient;
+    private final ApplicationEventPublisher events;
 
     public ReviewResponse create(Jwt jwt, ReviewCreateRequest req) {
         User author = userService.requireCurrentUser(jwt);
@@ -65,7 +68,11 @@ public class ReviewService {
                 .rating(req.rating())
                 .comment(req.comment())
                 .build();
-        return ReviewResponse.from(reviewRepository.save(review));
+        Review saved = reviewRepository.save(review);
+        // F5: sent to RabbitMQ after commit (guide notification + async trust-level recompute)
+        events.publishEvent(new ReviewCreatedEvent(saved.getId(), saved.getExperienceId(),
+                saved.getGuideId(), author.getId(), saved.getRating(), saved.getComment()));
+        return ReviewResponse.from(saved);
     }
 
     /**
