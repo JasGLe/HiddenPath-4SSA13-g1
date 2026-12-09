@@ -4,5 +4,6 @@ public enum ExperienceStatus {
     DRAFT,
     PENDING_REVIEW,
     PUBLISHED,
-    REJECTED
+    REJECTED,
+    ARCHIVED
 }
