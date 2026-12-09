@@ -1,9 +1,10 @@
-
 package com.hiddenpath.booking.controller;
 
+import com.hiddenpath.booking.dto.BookingRequest;
 import com.hiddenpath.booking.dto.BookingResponse;
 import com.hiddenpath.booking.service.BookingService;
-
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -20,53 +21,34 @@ public class BookingController {
         this.bookingService = bookingService;
     }
 
-    // GET: Retrieve a booking by ID
+    @PostMapping
+    public ResponseEntity<BookingResponse> createBooking(@Valid @RequestBody BookingRequest request) {
+        BookingResponse created = bookingService.createBooking(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
     @GetMapping("/{id}")
-    public ResponseEntity<BookingResponse> getBookingById(
-            @PathVariable UUID id) {
-
-        return ResponseEntity.ok(
-                bookingService.getBookingById(id)
-        );
+    public ResponseEntity<BookingResponse> getBookingById(@PathVariable UUID id) {
+        return ResponseEntity.ok(bookingService.getBookingById(id));
     }
 
-    // GET: Retrieve all bookings belonging to a user
     @GetMapping("/user/{userId}")
-    public ResponseEntity<List<BookingResponse>> getBookingsByUserId(
-            @PathVariable UUID userId) {
-
-        return ResponseEntity.ok(
-                bookingService.getBookingsByUserId(userId)
-        );
+    public ResponseEntity<List<BookingResponse>> getBookingsByUserId(@PathVariable UUID userId) {
+        return ResponseEntity.ok(bookingService.getBookingsByUserId(userId));
     }
 
-    // PUT: Confirm a booking
     @PutMapping("/{id}/confirm")
-    public ResponseEntity<BookingResponse> confirmBooking(
-            @PathVariable UUID id) {
-
-        return ResponseEntity.ok(
-                bookingService.confirmBooking(id)
-        );
+    public ResponseEntity<BookingResponse> confirmBooking(@PathVariable UUID id) {
+        return ResponseEntity.ok(bookingService.confirmBooking(id));
     }
 
-    // PUT: Cancel a booking
     @PutMapping("/{id}/cancel")
-    public ResponseEntity<BookingResponse> cancelBooking(
-            @PathVariable UUID id) {
-
-        return ResponseEntity.ok(
-                bookingService.cancelBooking(id)
-        );
+    public ResponseEntity<BookingResponse> cancelBooking(@PathVariable UUID id) {
+        return ResponseEntity.ok(bookingService.cancelBooking(id));
     }
 
-    // PUT: Validate booking attendance
     @PutMapping("/{id}/attendance")
-    public ResponseEntity<BookingResponse> validateAttendance(
-            @PathVariable UUID id) {
-
-        return ResponseEntity.ok(
-                bookingService.validateAttendance(id)
-        );
+    public ResponseEntity<BookingResponse> validateAttendance(@PathVariable UUID id) {
+        return ResponseEntity.ok(bookingService.validateAttendance(id));
     }
 }
