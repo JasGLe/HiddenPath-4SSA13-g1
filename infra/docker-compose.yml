@@ -1,0 +1,65 @@
+# HiddenPath - shared development infrastructure
+# Keycloak (auth), MongoDB (notification-service) and RabbitMQ (async messaging).
+# Usage and details: infra/README.md
+name: hiddenpath-infra
+
+services:
+  keycloak:
+    image: keycloak/keycloak:${KEYCLOAK_VERSION:-26.8}
+    container_name: hiddenpath_keycloak
+    restart: unless-stopped
+    # --import-realm loads every *.json in /opt/keycloak/data/import on startup
+    # (a realm that already exists is skipped, so restarts never overwrite your changes).
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "${KEYCLOAK_PORT:-8180}:8080"
+    volumes:
+      - ./keycloak/import:/opt/keycloak/data/import
+    healthcheck:
+      # The image has no curl/wget: probe the management port with bash.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q 'UP' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  mongodb:
+    image: mongo:8
+    container_name: hiddenpath-mongodb
+    restart: unless-stopped
+    ports:
+      - "${MONGO_PORT:-27017}:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: hiddenpath-rabbitmq
+    hostname: hiddenpath-rabbitmq   # keeps the same data dir across re-creations
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"     # AMQP (services)
+      - "${RABBITMQ_UI_PORT:-15672}:15672" # management UI
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  mongo_data:
+  rabbitmq_data:

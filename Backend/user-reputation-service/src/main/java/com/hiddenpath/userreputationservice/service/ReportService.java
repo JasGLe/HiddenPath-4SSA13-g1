@@ -31,6 +31,7 @@ public class ReportService {
     private final ReviewRepository reviewRepository;
     private final UserRepository userRepository;
     private final UserService userService;
+    private final ModerationService moderationService;
 
     public ReportResponse create(Jwt jwt, ReportCreateRequest req) {
         User reporter = userService.requireCurrentUser(jwt);
@@ -77,10 +78,14 @@ public class ReportService {
     public ReportResponse update(UUID id, ReportUpdateRequest req) {
         Report report = reportRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Report not found: " + id));
+        ReportStatus previous = report.getStatus();
         report.setStatus(req.status());
         if (req.adminNote() != null) report.setAdminNote(req.adminNote());
         boolean closed = req.status() == ReportStatus.RESOLVED || req.status() == ReportStatus.REJECTED;
         report.setResolvedAt(closed ? Instant.now() : null);
+        if (previous != ReportStatus.RESOLVED && req.status() == ReportStatus.RESOLVED) {
+            moderationService.onReportConfirmed(report); // F7
+        }
         return ReportResponse.from(report);
     }
 }

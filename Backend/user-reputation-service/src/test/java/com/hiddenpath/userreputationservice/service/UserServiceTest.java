@@ -1,0 +1,52 @@
+package com.hiddenpath.userreputationservice.service;
+
+import com.hiddenpath.userreputationservice.entity.User;
+import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
+import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
+import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
+import com.hiddenpath.userreputationservice.repository.UserRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class UserServiceTest {
+
+    @Mock UserRepository userRepository;
+    @Mock ApplicationEventPublisher events;
+    @InjectMocks UserService userService;
+
+    User user = User.builder().id(UUID.randomUUID()).email("u@h.p").firstName("U").lastName("S").build();
+
+    @Test
+    void updateStatus_raisesAdminEvent() {
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+
+        userService.updateStatus(user.getId(), UserStatus.BANNED);
+
+        ArgumentCaptor<UserStatusChangedEvent> captor = ArgumentCaptor.forClass(UserStatusChangedEvent.class);
+        verify(events).publishEvent(captor.capture());
+        assertThat(captor.getValue().previousStatus()).isEqualTo(UserStatus.ACTIVE);
+        assertThat(captor.getValue().newStatus()).isEqualTo(UserStatus.BANNED);
+        assertThat(captor.getValue().trigger()).isEqualTo(StatusChangeTrigger.ADMIN);
+    }
+
+    @Test
+    void updateStatus_sameStatus_noEvent() {
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+
+        userService.updateStatus(user.getId(), UserStatus.ACTIVE);
+
+        verifyNoInteractions(events);
+    }
+}

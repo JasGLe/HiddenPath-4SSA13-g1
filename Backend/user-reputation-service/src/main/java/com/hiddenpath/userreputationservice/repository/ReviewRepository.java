@@ -1,7 +1,6 @@
 package com.hiddenpath.userreputationservice.repository;
 
 import com.hiddenpath.userreputationservice.entity.Review;
-import feign.Param;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -9,6 +8,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.UUID;
@@ -16,6 +16,8 @@ import java.util.UUID;
 public interface ReviewRepository extends JpaRepository<Review, UUID>, JpaSpecificationExecutor<Review> {
 
     boolean existsByAuthorIdAndExperienceId(UUID authorId, UUID experienceId);
+
+    long countByAuthorId(UUID authorId);
 
     @EntityGraph(attributePaths = "author")
     Page<Review> findAll(Specification<Review> spec, Pageable pageable);
@@ -26,6 +28,9 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, JpaSpecif
     @Query("select r.rating as rating, count(r) as total from Review r " +
             "where r.guideId = :guideId group by r.rating")
     List<RatingCount> countByRating(@Param("guideId") UUID guideId);
+
+    @Query("select distinct r.experienceId from Review r where r.guideId = :guideId")
+    List<UUID> findDistinctExperienceIdsByGuideId(@Param("guideId") UUID guideId);
 
     interface ReputationStats {
         Double getAverage();
