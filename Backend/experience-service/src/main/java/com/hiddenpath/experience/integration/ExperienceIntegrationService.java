@@ -3,6 +3,7 @@ package com.hiddenpath.experience.integration;
 import com.hiddenpath.experience.entities.Experience;
 import com.hiddenpath.experience.enums.ExperienceStatus;
 import com.hiddenpath.experience.integration.IntegrationDtos.*;
+import com.hiddenpath.experience.messaging.ExperienceEventPublisher;
 import com.hiddenpath.experience.repositories.ExperienceRepository;
 import feign.FeignException;
 import org.springframework.http.HttpStatus;
@@ -21,13 +22,16 @@ public class ExperienceIntegrationService {
     private final ExperienceRepository experienceRepository;
     private final GuideClient guideClient;
     private final ReputationClient reputationClient;
+    private final ExperienceEventPublisher publisher;
 
     public ExperienceIntegrationService(ExperienceRepository experienceRepository,
                                         GuideClient guideClient,
-                                        ReputationClient reputationClient) {
+                                        ReputationClient reputationClient,
+                                        ExperienceEventPublisher publisher) {
         this.experienceRepository = experienceRepository;
         this.guideClient = guideClient;
         this.reputationClient = reputationClient;
+        this.publisher = publisher;
     }
 
     private <T> T call(String service, Supplier<T> action) {
@@ -90,6 +94,7 @@ public class ExperienceIntegrationService {
         }
         e.setStatus(ExperienceStatus.PENDING_REVIEW);
         experienceRepository.save(e);
+        publisher.publishSubmitted(e, guideProfileId);
         return new SubmissionResult(e.getId(), e.getStatus(),
                 "Experience soumise a la moderation.");
     }

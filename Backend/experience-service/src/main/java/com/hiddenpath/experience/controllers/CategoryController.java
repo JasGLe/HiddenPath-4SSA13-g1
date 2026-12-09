@@ -7,9 +7,11 @@ import com.hiddenpath.experience.services.CategoryService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/categories")
@@ -21,16 +23,29 @@ public class CategoryController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public CategoryResponse create(@Valid @RequestBody CategoryRequest request) {
-        Category category = categoryService.create(request.name());
-        return toResponse(category);
+        return toResponse(categoryService.create(request.name()));
     }
 
     @GetMapping
     public List<CategoryResponse> findAll() {
-        return categoryService.findAll()
-                .stream()
-                .map(this::toResponse)
-                .toList();
+        return categoryService.findAll().stream().map(this::toResponse).toList();
+    }
+
+    @GetMapping("/{id}")
+    public CategoryResponse findById(@PathVariable("id") UUID id) {
+        return toResponse(categoryService.findById(id));
+    }
+
+    @PutMapping("/{id}")
+    public CategoryResponse update(@PathVariable("id") UUID id,
+                                   @Valid @RequestBody CategoryRequest request) {
+        return toResponse(categoryService.update(id, request.name()));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable("id") UUID id) {
+        categoryService.delete(id);
+        return ResponseEntity.noContent().build();
     }
 
     private CategoryResponse toResponse(Category category) {
