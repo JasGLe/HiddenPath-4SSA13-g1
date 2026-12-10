@@ -1,5 +1,6 @@
 package com.hiddenpath.userreputationservice.messaging;
 
+import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
@@ -58,6 +59,12 @@ public class ReputationEventPublisher {
     public void onUserStatusChanged(UserStatusChangedEvent e) {
         send(NOTIFICATION_EXCHANGE, ACCOUNT_STATUS_CHANGED_KEY,
                 notifications.accountStatusChanged(e, moderationWindowDays));
+    }
+
+    /** Guide application approved or rejected: notification to the applicant. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onGuideApplicationDecided(GuideApplicationDecidedEvent e) {
+        send(NOTIFICATION_EXCHANGE, GUIDE_APPLICATION_DECIDED_KEY, notifications.guideApplicationDecided(e));
     }
 
     private void send(String exchange, String routingKey, Object payload) {

@@ -81,4 +81,25 @@ class NotificationMessageFactoryTest {
                 UserStatus.SUSPENDED, UserStatus.ACTIVE, StatusChangeTrigger.ADMIN, null), 90);
         assertThat(back.title()).isEqualTo("Your account is active again");
     }
+
+    @Test
+    void guideApplicationDecided_approvedWithNote() {
+        NotificationMessage m = factory.guideApplicationDecided(
+                new com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent(UUID.randomUUID(), userId, true, "Welcome!"));
+
+        assertThat(m.userId()).isEqualTo(userId.toString());
+        assertThat(m.type()).isEqualTo("GUIDE_APPLICATION_DECIDED");
+        assertThat(m.title()).isEqualTo("You are now a guide");
+        assertThat(m.message()).endsWith("Note from the team: \"Welcome!\"");
+        assertThat(m.data()).containsEntry("approved", true);
+    }
+
+    @Test
+    void guideApplicationDecided_rejectedWithoutNote() {
+        NotificationMessage m = factory.guideApplicationDecided(
+                new com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent(UUID.randomUUID(), userId, false, " "));
+
+        assertThat(m.title()).isEqualTo("Your guide application was not accepted");
+        assertThat(m.message()).isEqualTo("Your guide application was rejected.");
+    }
 }

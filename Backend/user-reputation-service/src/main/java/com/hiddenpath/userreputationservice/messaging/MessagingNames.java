@@ -28,4 +28,5 @@ public final class MessagingNames {
     public static final String REVIEW_RECEIVED_KEY = "notification.reputation.review-received";
     public static final String TRUST_LEVEL_CHANGED_KEY = "notification.reputation.trust-level-changed";
     public static final String ACCOUNT_STATUS_CHANGED_KEY = "notification.reputation.account-status-changed";
+    public static final String GUIDE_APPLICATION_DECIDED_KEY = "notification.reputation.guide-application-decided";
 }
