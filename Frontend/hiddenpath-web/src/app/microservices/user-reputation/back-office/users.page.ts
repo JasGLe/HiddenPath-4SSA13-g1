@@ -39,7 +39,7 @@ import { TrustLevelBadge } from '../ui/level-badges';
           <mat-button-toggle value="BANNED">Banned</mat-button-toggle>
         </mat-button-toggle-group>
       </div>
-      <mat-card class="table-box">
+      <mat-card class="table-box card">
         <table mat-table [dataSource]="rows()" class="full">
           <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>Name</th>
             <td mat-cell *matCellDef="let u"><a [routerLink]="[u.id]">{{ u.firstName }} {{ u.lastName }}</a></td></ng-container>
@@ -54,7 +54,13 @@ import { TrustLevelBadge } from '../ui/level-badges';
       </mat-card>
     </div>
   `,
-  styles: `.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; } .search { flex: 1 1 280px; } .click { cursor: pointer; }`,
+  styles: `
+    .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .search { flex: 1 1 280px; }
+    .card { border-radius: 16px; }
+    .click { cursor: pointer; }
+    .click:hover { background: var(--mat-sys-surface-container); }
+  `,
 })
 export class UsersPage implements OnInit {
   /** ?status= from the overview tiles */

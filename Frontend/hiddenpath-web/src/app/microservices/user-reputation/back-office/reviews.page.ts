@@ -49,7 +49,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       </mat-card>
     </div>
   `,
-  styles: `.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; } .error { color: var(--mat-sys-error); margin: 0; } .danger { color: var(--mat-sys-error); }`,
+  styles: `.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; } .error { color: var(--mat-sys-error); margin: 0; } .danger { color: var(--mat-sys-error); } mat-card { border-radius: 16px; }`,
 })
 export class ReviewsPage implements OnInit {
   private readonly api = inject(ReviewsApi);

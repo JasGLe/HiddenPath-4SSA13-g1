@@ -20,7 +20,11 @@ import { StarRating } from '../ui/star-rating';
   template: `
     <div class="page">
       <app-page-header title="My reviews" />
-      @if (!loading() && total() === 0) {
+      @if (loading()) {
+        <mat-card class="skeleton-card">
+          @for (_ of [1,2,3]; track $index) { <div class="skeleton" style="height: 48px; margin: 8px 16px"></div> }
+        </mat-card>
+      } @else if (total() === 0) {
         <app-empty-state icon="reviews" message="You have not written any review yet." />
       } @else {
         <mat-card class="table-box">
@@ -29,7 +33,7 @@ import { StarRating } from '../ui/star-rating';
             <ng-container matColumnDef="rating"><th mat-header-cell *matHeaderCellDef>Rating</th><td mat-cell *matCellDef="let r"><app-star-rating [value]="r.rating" /></td></ng-container>
             <ng-container matColumnDef="comment"><th mat-header-cell *matHeaderCellDef>Comment</th><td mat-cell *matCellDef="let r">{{ r.comment || '–' }}</td></ng-container>
             <ng-container matColumnDef="actions"><th mat-header-cell *matHeaderCellDef></th>
-              <td mat-cell *matCellDef="let r"><button mat-button (click)="remove(r)">Delete</button></td></ng-container>
+              <td mat-cell *matCellDef="let r"><button mat-button class="danger" (click)="remove(r)">Delete</button></td></ng-container>
             <tr mat-header-row *matHeaderRowDef="cols"></tr>
             <tr mat-row *matRowDef="let row; columns: cols"></tr>
           </table>
@@ -37,6 +41,10 @@ import { StarRating } from '../ui/star-rating';
         </mat-card>
       }
     </div>
+  `,
+  styles: `
+    .skeleton-card { padding: 16px 0; border-radius: 16px; }
+    .danger { color: var(--mat-sys-error); }
   `,
 })
 export class MyReviewsPage implements OnInit {

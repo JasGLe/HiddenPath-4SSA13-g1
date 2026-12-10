@@ -44,6 +44,7 @@ const TABS: ReportStatus[] = ['PENDING', 'IN_REVIEW', 'RESOLVED', 'REJECTED'];
       }
     </div>
   `,
+  styles: `mat-card { border-radius: 16px; }`,
 })
 export class ReportsPage implements OnInit {
   /** ?status= from the overview tiles */

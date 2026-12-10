@@ -3,7 +3,6 @@ import { DatePipe } from '@angular/common';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { PageHeader } from '@shared/ui/page-header';
 import { EmptyState } from '@shared/ui/empty-state';
 import { UsersApi } from '../data-access/users.api';
@@ -13,17 +12,20 @@ import { ReviewDialog } from '../ui/review-dialog';
 /** GET /api/users/me/reviewable-experiences -> review dialog -> POST /api/reviews */
 @Component({
   selector: 'app-to-review',
-  imports: [DatePipe, MatCardModule, MatButtonModule, MatProgressSpinnerModule, PageHeader, EmptyState],
+  imports: [DatePipe, MatCardModule, MatButtonModule, PageHeader, EmptyState],
   template: `
     <div class="page">
       <app-page-header title="Experiences to review" subtitle="Completed, still published, and not reviewed yet" />
-      @if (loading()) { <mat-spinner diameter="40" /> }
-      @else if (items().length === 0) {
+      @if (loading()) {
+        <div class="grid">
+          @for (_ of [1,2,3]; track $index) { <div class="skeleton" style="height: 120px"></div> }
+        </div>
+      } @else if (items().length === 0) {
         <app-empty-state icon="rate_review" message="Nothing left to review. Thanks for sharing your experiences!" />
       } @else {
-        <div class="grid">
+        <div class="grid stagger">
           @for (e of items(); track e.bookingId) {
-            <mat-card class="card">
+            <mat-card class="card hover-lift">
               <mat-card-header>
                 <mat-card-title>{{ e.title }}</mat-card-title>
                 <mat-card-subtitle>{{ e.city }} · booked {{ e.bookingDate | date: 'mediumDate' }}</mat-card-subtitle>
@@ -37,7 +39,10 @@ import { ReviewDialog } from '../ui/review-dialog';
       }
     </div>
   `,
-  styles: `.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; } .card { display: flex; flex-direction: column; justify-content: space-between; }`,
+  styles: `
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+    .card { display: flex; flex-direction: column; justify-content: space-between; border-radius: 16px; }
+  `,
 })
 export class ToReviewPage implements OnInit {
   private readonly api = inject(UsersApi);

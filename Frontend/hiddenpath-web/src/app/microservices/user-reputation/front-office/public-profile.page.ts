@@ -23,15 +23,24 @@ import { ReportDialog } from '../ui/report-dialog';
           @if (u.id !== store.id()) { <button mat-stroked-button (click)="report(u)">Report user</button> }
         </app-page-header>
         <mat-card class="card">
-          <div class="chips">
-            @if (rep()?.totalReviews) { <app-trust-level-badge [level]="u.trustLevel" /> }
-            @if (traveler(); as t) { <app-traveler-badge [badge]="t.badge" /> }
+          <div class="profile-header">
+            @if (u.avatarUrl) {
+              <div class="avatar-ring"><img [src]="u.avatarUrl" alt="" class="avatar"></div>
+            } @else {
+              <div class="avatar-ring"><div class="avatar initials">{{ u.firstName.charAt(0) }}{{ u.lastName.charAt(0) }}</div></div>
+            }
+            <div class="profile-info">
+              <div class="chips">
+                @if (rep()?.totalReviews) { <app-trust-level-badge [level]="u.trustLevel" /> }
+                @if (traveler(); as t) { <app-traveler-badge [badge]="t.badge" /> }
+              </div>
+              @if (u.bio) { <p>{{ u.bio }}</p> }
+              @if (traveler(); as t) {
+                <p class="muted">{{ t.completedBookings }} trips · {{ t.citiesVisited.length }} cities ·
+                  reliability {{ t.reliabilityRate === null ? '–' : (t.reliabilityRate | percent) }}</p>
+              }
+            </div>
           </div>
-          @if (u.bio) { <p>{{ u.bio }}</p> }
-          @if (traveler(); as t) {
-            <p class="muted">{{ t.completedBookings }} trips · {{ t.citiesVisited.length }} cities ·
-              reliability {{ t.reliabilityRate === null ? '–' : (t.reliabilityRate | percent) }}</p>
-          }
         </mat-card>
         @if (rep(); as r) {
           @if (r.totalReviews > 0) {
@@ -44,7 +53,18 @@ import { ReportDialog } from '../ui/report-dialog';
       </div>
     }
   `,
-  styles: `.card { padding: 20px; } .side { flex: 1 1 280px; max-width: 360px; } .chips { display: flex; gap: 8px; } p { margin: 12px 0 0; }`,
+  styles: `
+    .card { padding: 24px; border-radius: 16px; }
+    .profile-header { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+    .avatar-ring { padding: 3px; border-radius: 50%; background: linear-gradient(135deg, var(--mat-sys-primary), var(--mat-sys-tertiary)); flex-shrink: 0; }
+    .avatar { width: 80px; height: 80px; border-radius: 50%; object-fit: cover; display: block; border: 3px solid var(--mat-sys-surface); }
+    .initials { width: 80px; height: 80px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 500;
+      background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); border: 3px solid var(--mat-sys-surface); }
+    .profile-info { display: flex; flex-direction: column; gap: 4px; }
+    .side { flex: 1 1 280px; max-width: 360px; }
+    .chips { display: flex; gap: 8px; }
+    p { margin: 4px 0 0; }
+  `,
 })
 export class PublicProfilePage {
   /** Route param :id (withComponentInputBinding). */

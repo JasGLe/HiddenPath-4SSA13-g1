@@ -25,7 +25,7 @@ import { StarRating } from './star-rating';
     .row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
     .star { width: 28px; } .n { width: 28px; text-align: right; color: var(--mat-sys-on-surface-variant); }
     .track { flex: 1; height: 10px; border-radius: 5px; background: var(--mat-sys-surface-container-high); }
-    .fill { height: 10px; border-radius: 5px; background: #b45309; }
+    .fill { height: 10px; border-radius: 5px; background: var(--mat-sys-tertiary); }
   `,
 })
 export class RatingDistribution {

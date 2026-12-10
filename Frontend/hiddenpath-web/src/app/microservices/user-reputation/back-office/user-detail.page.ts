@@ -24,7 +24,7 @@ import { ReportDecisionDialog } from './report-decision-dialog';
   imports: [DatePipe, RouterLink, MatCardModule, MatButtonModule, MatTableModule, PageHeader, StatusChip, TrustLevelBadge, StarRating],
   template: `
     <div class="page">
-      <a mat-button routerLink="/admin/reputation/users" class="back">← Users</a>
+      <a mat-button routerLink="/admin/reputation/users" class="back">\u2190 Users</a>
       @if (user(); as u) {
         <app-page-header [title]="u.firstName + ' ' + u.lastName" [subtitle]="u.email + ' · joined ' + (u.createdAt | date: 'mediumDate')">
           <button mat-stroked-button (click)="setStatus('ACTIVE')" [disabled]="u.status === 'ACTIVE'">Activate</button>
@@ -32,13 +32,20 @@ import { ReportDecisionDialog } from './report-decision-dialog';
           <button mat-flat-button class="ban" (click)="setStatus('BANNED')" [disabled]="u.status === 'BANNED'">Ban</button>
         </app-page-header>
         <mat-card class="card">
-          <div class="chips"><app-status-chip [value]="u.status" [tone]="statusTone(u.status)" /><app-trust-level-badge [level]="u.trustLevel" /></div>
-          <div class="muted">{{ u.phone || 'no phone' }} · {{ u.country || 'no country' }}
-            @if (rep(); as r) { · {{ r.totalReviews }} review(s) received, average {{ r.averageRating }} }</div>
-          @if (u.bio) { <p>{{ u.bio }}</p> }
+          <div class="profile-row">
+            @if (u.avatarUrl) {
+              <div class="avatar-ring"><img [src]="u.avatarUrl" alt="" class="avatar"></div>
+            }
+            <div class="profile-info">
+              <div class="chips"><app-status-chip [value]="u.status" [tone]="statusTone(u.status)" /><app-trust-level-badge [level]="u.trustLevel" /></div>
+              <div class="muted">{{ u.phone || 'no phone' }} · {{ u.country || 'no country' }}
+                @if (rep(); as r) { · {{ r.totalReviews }} review(s) received, average {{ r.averageRating }} }</div>
+              @if (u.bio) { <p>{{ u.bio }}</p> }
+            </div>
+          </div>
         </mat-card>
 
-        <mat-card class="table-box">
+        <mat-card class="table-box section-card">
           <h2 class="title">Reports against this user ({{ reports().length }})</h2>
           <table mat-table [dataSource]="reports()" class="full">
             <ng-container matColumnDef="date"><th mat-header-cell *matHeaderCellDef>Date</th><td mat-cell *matCellDef="let r">{{ r.createdAt | date: 'mediumDate' }}</td></ng-container>
@@ -50,7 +57,7 @@ import { ReportDecisionDialog } from './report-decision-dialog';
           </table>
         </mat-card>
 
-        <mat-card class="table-box">
+        <mat-card class="table-box section-card">
           <h2 class="title">Reviews written ({{ reviews().length }})</h2>
           <table mat-table [dataSource]="reviews()" class="full">
             <ng-container matColumnDef="date"><th mat-header-cell *matHeaderCellDef>Date</th><td mat-cell *matCellDef="let r">{{ r.createdAt | date: 'mediumDate' }}</td></ng-container>
@@ -64,9 +71,17 @@ import { ReportDecisionDialog } from './report-decision-dialog';
     </div>
   `,
   styles: `
-    .back { align-self: flex-start; } .card { padding: 20px; display: flex; flex-direction: column; gap: 8px; }
-    .chips { display: flex; gap: 8px; } .title { font-size: 16px; margin: 16px; }
+    .back { align-self: flex-start; }
+    .card { padding: 24px; display: flex; flex-direction: column; gap: 8px; border-radius: 16px; }
+    .profile-row { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+    .avatar-ring { padding: 3px; border-radius: 50%; background: linear-gradient(135deg, var(--mat-sys-primary), var(--mat-sys-tertiary)); flex-shrink: 0; }
+    .avatar { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; display: block; border: 2px solid var(--mat-sys-surface); }
+    .profile-info { display: flex; flex-direction: column; gap: 4px; }
+    .chips { display: flex; gap: 8px; }
+    .section-card { border-radius: 16px; }
+    .title { font-size: 16px; margin: 16px; }
     .ban { --mat-button-filled-container-color: var(--mat-sys-error); --mat-button-filled-label-text-color: var(--mat-sys-on-error); }
+    p { margin: 4px 0 0; }
   `,
 })
 export class UserDetailPage {
