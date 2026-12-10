@@ -83,3 +83,7 @@ export function reportStatusTone(s: ReportStatus): ChipTone {
 }
 
 export const REPORT_REASONS = ['Spam or advertising', 'Offensive language', 'Fake review', 'Fraud', 'Other'];
+
+export function applicationStatusTone(s: 'PENDING' | 'APPROVED' | 'REJECTED'): ChipTone {
+  return s === 'PENDING' ? 'warning' : s === 'APPROVED' ? 'success' : 'neutral';
+}

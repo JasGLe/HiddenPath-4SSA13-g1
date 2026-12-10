@@ -21,6 +21,10 @@ export const FRONT_ROUTES: Routes = [
         }],
       },
       { path: 'profile', title: 'My profile', loadComponent: () => import('./profile.page').then((m) => m.ProfilePage) },
+      {
+        path: 'become-guide', title: 'Become a guide', canActivate: [authGuard], data: { roles: ['traveler', 'guide'] },
+        loadComponent: () => import('./become-guide.page').then((m) => m.BecomeGuidePage),
+      },
       { path: 'users/:id', title: 'Profile', loadComponent: () => import('./public-profile.page').then((m) => m.PublicProfilePage) },
       {
         path: 'traveler', canActivate: [authGuard], data: { roles: ['traveler'] },
