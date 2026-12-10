@@ -1,3 +1,4 @@
+
 package com.hiddenpath.guideservice.controller;
 
 import com.hiddenpath.guideservice.dto.AvailabilityCheckResponse;
@@ -11,11 +12,11 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
+import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 
 @RestController
-@RequestMapping("/api/v1/guides/{guideId}/availability")
+@RequestMapping("/api/v1/guides/{guideId}")
 public class AvailabilityController {
 
     private final AvailabilityManagementService availabilityManagementService;
@@ -26,7 +27,7 @@ public class AvailabilityController {
     }
 
     // Add an availability slot
-    @PostMapping("/slots")
+    @PostMapping("/availability/slots")
     public ResponseEntity<AvailabilitySlotResponse> addAvailabilitySlot(
             @PathVariable Long guideId,
             @Valid @RequestBody AvailabilitySlotRequest request) {
@@ -50,24 +51,26 @@ public class AvailabilityController {
     }
 
     // Check guide availability for a requested period
-    @GetMapping("/check")
+
+    @GetMapping("/availability/check")
     public ResponseEntity<AvailabilityCheckResponse> checkAvailability(
             @PathVariable Long guideId,
-
             @RequestParam
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-            LocalDateTime requestedStart,
-
+            LocalDateTime startDateTime,
             @RequestParam
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-            LocalDateTime requestedEnd) {
+            LocalDateTime endDateTime) {
 
         boolean available = availabilityManagementService.checkAvailability(
                 guideId,
-                requestedStart,
-                requestedEnd
+                startDateTime,
+                endDateTime
         );
 
-        return ResponseEntity.ok(new AvailabilityCheckResponse(available));
+        return ResponseEntity.ok(
+                new AvailabilityCheckResponse(available)
+        );
     }
+
 }

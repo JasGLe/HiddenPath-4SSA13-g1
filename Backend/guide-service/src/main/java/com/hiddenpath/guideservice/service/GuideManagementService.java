@@ -103,14 +103,7 @@ public class GuideManagementService {
     }
     // 5. Delete a guide profile
     public void deleteGuide(Long id) {
-
-        Guide guide = guideRepository.findById(id)
-                .orElseThrow(() ->
-                        new EntityNotFoundException(
-                                "Guide not found with ID: " + id
-                        )
-                );
-
+        Guide guide = getGuideById(id);
         guideRepository.delete(guide);
     }
 }

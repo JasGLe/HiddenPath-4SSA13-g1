@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -20,6 +21,12 @@ public class BookingRequest {
     @FutureOrPresent(message = "Booking date cannot be in the past")
     private LocalDate bookingDate;
 
+    @NotNull(message = "Start date and time are required")
+    private LocalDateTime startDateTime;
+
+    @NotNull(message = "End date and time are required")
+    private LocalDateTime endDateTime;
+
     @NotEmpty(message = "At least one participant is required")
     @Size(max = 100, message = "Too many participants")
     @Valid
@@ -28,37 +35,18 @@ public class BookingRequest {
     public BookingRequest() {
     }
 
-    public BookingRequest(
-            UUID experienceId,
-            LocalDate bookingDate,
-            List<BookingParticipantRequest> participants) {
-        this.experienceId = experienceId;
-        this.bookingDate = bookingDate;
-        this.participants = participants;
-    }
+    public UUID getExperienceId() { return experienceId; }
+    public void setExperienceId(UUID experienceId) { this.experienceId = experienceId; }
 
-    public UUID getExperienceId() {
-        return experienceId;
-    }
+    public LocalDate getBookingDate() { return bookingDate; }
+    public void setBookingDate(LocalDate bookingDate) { this.bookingDate = bookingDate; }
 
-    public void setExperienceId(UUID experienceId) {
-        this.experienceId = experienceId;
-    }
+    public LocalDateTime getStartDateTime() { return startDateTime; }
+    public void setStartDateTime(LocalDateTime startDateTime) { this.startDateTime = startDateTime; }
 
-    public LocalDate getBookingDate() {
-        return bookingDate;
-    }
+    public LocalDateTime getEndDateTime() { return endDateTime; }
+    public void setEndDateTime(LocalDateTime endDateTime) { this.endDateTime = endDateTime; }
 
-    public void setBookingDate(LocalDate bookingDate) {
-        this.bookingDate = bookingDate;
-    }
-
-    public List<BookingParticipantRequest> getParticipants() {
-        return participants;
-    }
-
-    public void setParticipants(
-            List<BookingParticipantRequest> participants) {
-        this.participants = participants;
-    }
+    public List<BookingParticipantRequest> getParticipants() { return participants; }
+    public void setParticipants(List<BookingParticipantRequest> participants) { this.participants = participants; }
 }

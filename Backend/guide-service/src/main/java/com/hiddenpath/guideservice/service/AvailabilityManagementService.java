@@ -6,6 +6,7 @@ import com.hiddenpath.guideservice.entity.AvailabilitySlot;
 import com.hiddenpath.guideservice.entity.Guide;
 import com.hiddenpath.guideservice.entity.UnavailabilityPeriod;
 import com.hiddenpath.guideservice.enums.SlotStatus;
+import com.hiddenpath.guideservice.repository.AvailabilityCalendarRepository;
 import com.hiddenpath.guideservice.repository.AvailabilitySlotRepository;
 import com.hiddenpath.guideservice.repository.GuideRepository;
 import com.hiddenpath.guideservice.repository.UnavailabilityPeriodRepository;
@@ -21,16 +22,18 @@ import java.util.List;
 public class AvailabilityManagementService {
 
     private final GuideRepository guideRepository;
+    private final AvailabilityCalendarRepository calendarRepository;
     private final AvailabilitySlotRepository availabilitySlotRepository;
     private final UnavailabilityPeriodRepository unavailabilityPeriodRepository;
 
-    // Constructor injection
     public AvailabilityManagementService(
             GuideRepository guideRepository,
+            AvailabilityCalendarRepository calendarRepository,
             AvailabilitySlotRepository availabilitySlotRepository,
             UnavailabilityPeriodRepository unavailabilityPeriodRepository) {
 
         this.guideRepository = guideRepository;
+        this.calendarRepository = calendarRepository;
         this.availabilitySlotRepository = availabilitySlotRepository;
         this.unavailabilityPeriodRepository = unavailabilityPeriodRepository;
     }
@@ -52,20 +55,19 @@ public class AvailabilityManagementService {
 
         validatePeriod(slot.getStartDateTime(), slot.getEndDateTime());
 
-        Guide guide = guideRepository.findById(guideId)
+        guideRepository.findById(guideId)
                 .orElseThrow(() ->
                         new EntityNotFoundException(
                                 "Guide not found with ID: " + guideId
                         )
                 );
 
-        AvailabilityCalendar calendar = guide.getAvailabilityCalendar();
-
-        if (calendar == null) {
-            throw new IllegalStateException(
-                    "This guide does not have an availability calendar"
-            );
-        }
+        AvailabilityCalendar calendar = calendarRepository.findByGuideId(guideId)
+                .orElseThrow(() ->
+                        new EntityNotFoundException(
+                                "Availability calendar not found for guide: " + guideId
+                        )
+                );
 
         slot.setCalendar(calendar);
 
@@ -81,18 +83,19 @@ public class AvailabilityManagementService {
 
         validatePeriod(requestedStart, requestedEnd);
 
-        Guide guide = guideRepository.findById(guideId)
+        guideRepository.findById(guideId)
                 .orElseThrow(() ->
                         new EntityNotFoundException(
                                 "Guide not found with ID: " + guideId
                         )
                 );
 
-        AvailabilityCalendar calendar = guide.getAvailabilityCalendar();
-
-        if (calendar == null) {
-            return false;
-        }
+        AvailabilityCalendar calendar = calendarRepository.findByGuideId(guideId)
+                .orElseThrow(() ->
+                        new EntityNotFoundException(
+                                "Availability calendar not found for guide: " + guideId
+                        )
+                );
 
         // Find an AVAILABLE slot covering the requested period
         boolean hasAvailableSlot = calendar.getSlots().stream()
@@ -119,7 +122,7 @@ public class AvailabilityManagementService {
         return !hasConflict;
     }
 
-    // Validate date and time boundaries
+    // 3. Validate date and time boundaries
     private void validatePeriod(
             LocalDateTime start,
             LocalDateTime end) {

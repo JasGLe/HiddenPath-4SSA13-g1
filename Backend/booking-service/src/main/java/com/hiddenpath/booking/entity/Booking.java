@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "bookings")
@@ -28,7 +29,11 @@ public class Booking {
 
     @Column(name = "booking_date", nullable = false)
     private LocalDate bookingDate;
+    @Column(name = "start_date_time", nullable = false)
+    private LocalDateTime startDateTime;
 
+    @Column(name = "end_date_time", nullable = false)
+    private LocalDateTime endDateTime;
     @Column(name = "number_of_participants", nullable = false)
     private int numberOfParticipants;
 
@@ -56,7 +61,21 @@ public class Booking {
     }
 
     // Getters and Setters
+    public LocalDateTime getStartDateTime() {
+        return startDateTime;
+    }
 
+    public void setStartDateTime(LocalDateTime startDateTime) {
+        this.startDateTime = startDateTime;
+    }
+
+    public LocalDateTime getEndDateTime() {
+        return endDateTime;
+    }
+
+    public void setEndDateTime(LocalDateTime endDateTime) {
+        this.endDateTime = endDateTime;
+    }
     public UUID getId() {
         return id;
     }
