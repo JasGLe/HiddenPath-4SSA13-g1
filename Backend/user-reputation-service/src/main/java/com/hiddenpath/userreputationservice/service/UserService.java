@@ -13,6 +13,7 @@ import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
 import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
+import com.hiddenpath.userreputationservice.messaging.event.UserCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -51,7 +52,9 @@ public class UserService {
                 .avatarUrl(req != null ? req.avatarUrl() : null)
                 .bio(req != null ? req.bio() : null)
                 .build();
-        return UserResponse.from(userRepository.save(user));
+        User saved = userRepository.save(user);
+        events.publishEvent(new UserCreatedEvent(saved.getId()));   // welcome email after commit
+        return UserResponse.from(saved);
     }
 
     @Transactional(readOnly = true)

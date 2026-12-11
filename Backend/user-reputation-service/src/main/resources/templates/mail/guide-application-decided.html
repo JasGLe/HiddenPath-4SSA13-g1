@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head><meta charset="UTF-8"><title th:text="${subject}">Décision</title></head>
+<body th:replace="~{mail/layout :: email(~{::main})}">
+<main>
+  <p>Bonjour <strong th:text="${name}">Sara</strong>,</p>
+  <th:block th:if="${approved}">
+    <p><strong>Bonne nouvelle :</strong> votre candidature a été acceptée, vous êtes maintenant
+       <strong>guide HiddenPath</strong> !</p>
+    <p>Reconnectez-vous à l'application pour accéder à votre espace guide et publier vos premières expériences.</p>
+  </th:block>
+  <th:block th:unless="${approved}">
+    <p>Après étude, votre candidature pour devenir guide <strong>n'a pas été retenue</strong> pour le moment.</p>
+    <p>Vous pourrez déposer une nouvelle candidature plus tard depuis la page « Devenir guide ».</p>
+  </th:block>
+  <p th:if="${adminNote}" style="background:#faf9f6;border-left:4px solid #2f5d50;padding:12px 16px;">
+    <strong>Message de l'équipe :</strong><br><span th:text="${adminNote}">Note</span>
+  </p>
+  <p style="margin:28px 0;"><a th:href="${appUrl} + '/app'" href="#" style="display:inline-block;background:#2f5d50;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:6px;font-weight:bold;">Ouvrir HiddenPath</a></p>
+  <p>L'équipe HiddenPath</p>
+</main>
+</body>
+</html>

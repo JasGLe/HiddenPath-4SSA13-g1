@@ -12,6 +12,7 @@ import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.keycloak.KeycloakAdminClient;
 import com.hiddenpath.userreputationservice.keycloak.KeycloakAdminException;
 import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationSubmittedEvent;
 import com.hiddenpath.userreputationservice.repository.GuideApplicationRepository;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
 import org.junit.jupiter.api.Test;
@@ -69,6 +70,7 @@ class GuideApplicationServiceTest {
         assertThat(r.status()).isEqualTo(GuideApplicationStatus.PENDING);
         assertThat(r.city()).isEqualTo("Tunis");
         assertThat(r.applicantName()).isEqualTo("Lina Traveler");
+        verify(events).publishEvent(any(GuideApplicationSubmittedEvent.class));   // confirmation email
     }
 
     @Test

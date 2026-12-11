@@ -1,12 +1,13 @@
 # Infrastructure de développement partagée
 
-Ce dossier lance, avec une seule commande, les trois serveurs dont les microservices HiddenPath ont besoin en local :
+Ce dossier lance, avec une seule commande, les quatre serveurs dont les microservices HiddenPath ont besoin en local :
 
 | Service | Image | Conteneur | Port(s) hôte | Identifiants par défaut |
 |---|---|---|---|---|
 | **Keycloak** (OAuth2 / JWT) | `keycloak/keycloak:26.8` | `hiddenpath_keycloak` | `8180` | console admin : `admin` / `admin` |
 | **MongoDB** | `mongo:8` | `hiddenpath-mongodb` | `27017` | aucune authentification |
 | **RabbitMQ** | `rabbitmq:4-management` | `hiddenpath-rabbitmq` | `5672` (AMQP), `15672` (UI) | `guest` / `guest` |
+| **Mailpit** (faux serveur SMTP) | `axllent/mailpit` | `hiddenpath-mailpit` | `1025` (SMTP), `8025` (UI) | aucun |
 
 Les ports et identifiants correspondent à ce que les services attendent déjà
 (`application.properties`, `appsettings.json`), il n'y a donc rien à changer côté code.
@@ -18,7 +19,7 @@ Les ports et identifiants correspondent à ce que les services attendent déjà
 ## 1. Prérequis
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) (ou Docker Engine + plugin `docker compose` v2).
-- Les ports `8180`, `27017`, `5672` et `15672` doivent être libres.
+- Les ports `8180`, `27017`, `5672`, `15672`, `1025` et `8025` doivent être libres.
 
 Vérification rapide :
 
@@ -36,7 +37,7 @@ cd infra
 docker compose up -d --wait
 ```
 
-`--wait` rend la main seulement quand les trois conteneurs sont `healthy`
+`--wait` rend la main seulement quand les quatre conteneurs sont `healthy`
 (Keycloak met 20 à 60 secondes au premier démarrage).
 
 Vérifier l'état :
@@ -53,6 +54,7 @@ docker compose ps
 | Issuer du realm HiddenPath | http://localhost:8180/realms/hiddenpath |
 | Interface RabbitMQ | http://localhost:15672 (`guest` / `guest`) |
 | MongoDB | `mongodb://localhost:27017` (Compass, mongosh, …) |
+| Boîte mail Mailpit (tous les e-mails envoyés en local) | http://localhost:8025 |
 
 ## 4. Comment les services s'y connectent
 
@@ -67,6 +69,10 @@ l'infrastructure via `localhost` :
   Les exchanges et queues sont créés automatiquement par les services au démarrage.
 - **MongoDB** : `mongodb://localhost:27017`, base `notification_db` (notification-service).
   La base est créée automatiquement à la première écriture.
+- **Mailpit (SMTP)** : `spring.mail.host=localhost`, port `1025`, sans authentification
+  (surchargeable via `MAIL_HOST`, `MAIL_PORT`). Keycloak, lui, tourne dans Docker et utilise `mailpit:1025`.
+  Mailpit **attrape tous les e-mails** : rien n'arrive dans une vraie boîte. Ils sont visibles sur
+  http://localhost:8025 (et via l'API `GET http://localhost:8025/api/v1/messages`).
 
 > ⚠️ `Backend/notification-service/docker-compose.yml` démarre lui aussi un conteneur
 > `hiddenpath-mongodb` sur le port 27017. Utilisez **l'un ou l'autre**, pas les deux :
@@ -125,6 +131,24 @@ curl -s -X POST http://localhost:8180/realms/hiddenpath/protocol/openid-connect/
 
 Puis appeler un service avec l'en-tête `Authorization: Bearer <access_token>`.
 
+### 5.4 E-mails Keycloak (SMTP → Mailpit)
+
+Le realm importé est déjà configuré : **Realm settings → Email** = hôte `mailpit`, port `1025`,
+expéditeur `no-reply@hiddenpath.local` (« HiddenPath »), sans SSL ni authentification ;
+« Mot de passe oublié » est activé et la langue par défaut est le **français**.
+
+Le realm n'est importé que s'il n'existe pas encore. Sur un Keycloak déjà lancé, faites-le à la main
+(ou repartez d'une base vide, §5.1) :
+
+1. **Realm settings → Email** : *From* `no-reply@hiddenpath.local`, *From display name* `HiddenPath`,
+   *Host* `mailpit`, *Port* `1025`, *Encryption* aucune, *Authentication* désactivée → **Save**.
+2. **Realm settings → Login** : activer **Forgot password**.
+3. **Realm settings → Localization** : *Internationalization* ON, langues `fr` et `en`, défaut `fr`.
+4. Tester : bouton **Test connection** de l'onglet Email (il faut une adresse e-mail sur votre compte
+   admin `master`), puis vérifier dans http://localhost:8025.
+
+La vérification de l'adresse e-mail à l'inscription (*Verify email*) reste **désactivée**.
+
 ## 6. Commandes utiles
 
 | Action | Commande (dans `infra/`) |
@@ -133,7 +157,8 @@ Puis appeler un service avec l'en-tête `Authorization: Bearer <access_token>`.
 | Arrêter (données conservées) | `docker compose stop` |
 | Arrêter et supprimer les conteneurs (données conservées) | `docker compose down` |
 | **Tout réinitialiser** (supprime les données !) | `docker compose down -v` |
-| Logs d'un service | `docker compose logs -f keycloak` (ou `mongodb`, `rabbitmq`) |
+| Logs d'un service | `docker compose logs -f keycloak` (ou `mongodb`, `rabbitmq`, `mailpit`) |
+| Vider la boîte Mailpit | bouton *Delete all* sur http://localhost:8025 |
 | Shell Mongo | `docker exec -it hiddenpath-mongodb mongosh` |
 | Mettre à jour les images | `docker compose pull && docker compose up -d` |
 
@@ -150,8 +175,11 @@ Si vous changez un port ou un identifiant, pensez à adapter la configuration du
 
 - **`Conflict. The container name "/hiddenpath-…" is already in use`** : un ancien conteneur
   (créé avec `docker run` ou par le compose de notification-service) porte le même nom.
-  Exportez d'abord le realm Keycloak si besoin (§5.1), puis : `docker rm -f hiddenpath_keycloak hiddenpath-mongodb hiddenpath-rabbitmq`.
+  Exportez d'abord le realm Keycloak si besoin (§5.1), puis : `docker rm -f hiddenpath_keycloak hiddenpath-mongodb hiddenpath-rabbitmq hiddenpath-mailpit`.
 - **`port is already allocated`** : un autre programme utilise le port ; arrêtez-le ou changez le port dans `.env`.
 - **Token refusé (401) par un service** : l'`iss` du token doit être exactement
   `http://localhost:8180/realms/hiddenpath`. Obtenez le token via `localhost:8180`, pas via `127.0.0.1` ni une IP.
 - **Keycloak reste `starting`** : `docker compose logs keycloak` ; le premier démarrage peut prendre jusqu'à une minute.
+- **Aucun e-mail dans Mailpit** : vérifier que le conteneur `hiddenpath-mailpit` tourne. Un e-mail
+  qui échoue est réessayé 3 fois puis placé dans la queue `user-reputation.mail.dlq` (UI RabbitMQ) ;
+  l'historique est visible via `GET /api/admin/mails?status=FAILED` (rôle admin).

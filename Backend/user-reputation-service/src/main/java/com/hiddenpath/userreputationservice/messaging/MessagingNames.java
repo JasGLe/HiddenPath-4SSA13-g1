@@ -29,4 +29,11 @@ public final class MessagingNames {
     public static final String TRUST_LEVEL_CHANGED_KEY = "notification.reputation.trust-level-changed";
     public static final String ACCOUNT_STATUS_CHANGED_KEY = "notification.reputation.account-status-changed";
     public static final String GUIDE_APPLICATION_DECIDED_KEY = "notification.reputation.guide-application-decided";
+
+    // Async mail service: user-reputation publishes MailRequest, MailListener sends it by SMTP
+    public static final String MAIL_EXCHANGE = "hiddenpath.mail";
+    public static final String MAIL_DLX = "hiddenpath.mail.dlx";
+    public static final String MAIL_QUEUE = "user-reputation.mail";
+    public static final String MAIL_DLQ = "user-reputation.mail.dlq";
+    public static final String MAIL_BINDING = "mail.reputation.#";
 }
