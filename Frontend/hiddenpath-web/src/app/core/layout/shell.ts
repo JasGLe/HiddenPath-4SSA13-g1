@@ -46,7 +46,7 @@ interface MenuGroup { name: string; items: MenuItem[]; }
           <div class="group">{{ g.name }}</div>
           <mat-nav-list>
             @for (item of g.items; track item.link) {
-              <a mat-list-item [routerLink]="item.link" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: false }"
+              <a mat-list-item [routerLink]="item.link" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: exact(item) }"
                  (click)="handset() && nav.close()">
                 <mat-icon matListItemIcon>{{ item.icon }}</mat-icon>
                 <span matListItemTitle>{{ item.label }}</span>
@@ -81,9 +81,15 @@ export class Shell {
   protected readonly handset = toSignal(
     inject(BreakpointObserver).observe('(max-width: 800px)').pipe(map((r) => r.matches)), { initialValue: false });
 
+  /** A link that is the parent of another menu link is only active on its own page. */
+  protected exact(item: MenuItem): boolean {
+    return this.all.flat().some((i) => i.link.startsWith(item.link + '/'));
+  }
+
   protected readonly groups = computed<MenuGroup[]>(() => {
     const items = this.all.flat()
-      .filter((i) => i.area === this.area() && this.auth.hasAnyRole(i.roles ?? []))
+      .filter((i) => i.area === this.area() && this.auth.hasAnyRole(i.roles ?? [])
+        && !(i.hideForRoles ?? []).some((r) => this.auth.roles().includes(r)))
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     const byGroup = new Map<string, MenuItem[]>();
     for (const i of items) {

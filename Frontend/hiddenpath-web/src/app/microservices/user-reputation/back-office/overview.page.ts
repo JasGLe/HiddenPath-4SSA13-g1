@@ -11,6 +11,7 @@ import { StatusChip } from '@shared/ui/status-chip';
 import { UsersApi } from '../data-access/users.api';
 import { ReportsApi } from '../data-access/reports.api';
 import { ReviewsApi } from '../data-access/reviews.api';
+import { GuideApplicationsApi } from '../data-access/guide-applications.api';
 import { Report, Review, TrustLevel } from '../data-access/models';
 import { label, reportStatusTone, TRUST_LEVELS } from '../data-access/levels';
 import { CountUp } from '../ui/count-up';
@@ -207,6 +208,7 @@ export class OverviewPage implements OnInit {
   private readonly users = inject(UsersApi);
   private readonly reportsApi = inject(ReportsApi);
   private readonly reviewsApi = inject(ReviewsApi);
+  private readonly applicationsApi = inject(GuideApplicationsApi);
   protected readonly reportTone = reportStatusTone;
   protected readonly reportCols = ['date', 'target', 'reason', 'status'];
 
@@ -238,6 +240,7 @@ export class OverviewPage implements OnInit {
       totalUsers: this.users.list({ size: 1 }).pipe(total),
       activeUsers: this.users.list({ status: 'ACTIVE', size: 1 }).pipe(total),
       pending: this.reportsApi.list({ status: 'PENDING', size: 1 }).pipe(total),
+      applications: this.applicationsApi.list({ status: 'PENDING', size: 1 }).pipe(total),
       suspended: this.users.list({ status: 'SUSPENDED', size: 1 }).pipe(total),
       banned: this.users.list({ status: 'BANNED', size: 1 }).pipe(total),
     }).subscribe((k) => {
@@ -245,6 +248,7 @@ export class OverviewPage implements OnInit {
         { icon: 'group', label: 'Total users', value: k.totalUsers, color: '#3b82f6', link: '../users' },
         { icon: 'verified_user', label: 'Active users', value: k.activeUsers, color: '#22c55e', link: '../users', queryParams: { status: 'ACTIVE' } },
         { icon: 'flag', label: 'Pending reports', value: k.pending, color: '#f59e0b', link: '../reports', queryParams: { status: 'PENDING' } },
+        { icon: 'assignment', label: 'Guide applications', value: k.applications, color: '#8b5cf6', link: '../guide-applications' },
         { icon: 'person_off', label: 'Suspended', value: k.suspended, color: '#f97316', link: '../users', queryParams: { status: 'SUSPENDED' } },
         { icon: 'block', label: 'Banned', value: k.banned, color: '#ef4444', link: '../users', queryParams: { status: 'BANNED' } },
       ]);
