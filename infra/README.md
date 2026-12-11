@@ -46,6 +46,23 @@ Vérifier l'état :
 docker compose ps
 ```
 
+### 2.1 Après un `git pull` qui modifie `infra/`
+
+Le realm n'est importé que si Keycloak démarre sur une base vide. Keycloak n'a **pas de volume** :
+sa base vit dans le conteneur, donc le recréer réimporte le realm à jour.
+
+```bash
+cd infra
+docker compose up -d --wait                                   # crée les nouveaux conteneurs (ex. mailpit)
+docker compose up -d --force-recreate --no-deps --wait keycloak  # réimporte le realm
+```
+
+⚠️ Recréer Keycloak **efface** tout ce qui a été fait à la main dans la console (utilisateurs créés,
+réglages) ; les utilisateurs de test du §5.3 sont recréés automatiquement. Le secret de
+`user-reputation-admin` change : mettez à jour `KEYCLOAK_ADMIN_CLIENT_SECRET` (§5.5). Les tokens déjà émis
+deviennent invalides : reconnectez-vous dans le front et régénérez vos tokens Postman.
+Les autres services Spring n'ont pas besoin d'être redémarrés (ils rechargent les clés de Keycloak tout seuls).
+
 ## 3. Accès
 
 | Quoi | URL |
@@ -92,16 +109,11 @@ modifications faites dans la console ne sont jamais écrasées.
 4. Enregistrer le fichier sous `infra/keycloak/import/hiddenpath-realm.json` et le committer.
 
 L'export partiel ne contient **ni les utilisateurs ni les secrets** des clients confidentiels
-(ils apparaissent masqués `**********`). Chacun crée donc ses propres utilisateurs de test
-(§5.3) et, pour un client confidentiel, régénère le secret dans **Clients → Credentials**.
+(ils apparaissent masqués `**********`). Avant de committer, remettez à la main dans le JSON
+les utilisateurs de test (§5.3). Le secret de `user-reputation-admin` n'est volontairement pas
+dans le JSON : Keycloak en génère un nouveau à chaque import (§5.5).
 
-Pour appliquer un nouvel export à une installation existante, il faut repartir d'une base Keycloak vide :
-
-```bash
-docker compose rm -sf keycloak
-docker volume rm hiddenpath-infra_keycloak_data
-docker compose up -d --wait
-```
+Pour appliquer un nouvel export à une installation existante : voir §2.1 (`--force-recreate keycloak`).
 
 ### 5.2 Configuration manuelle (si aucun export n'est encore disponible)
 
@@ -112,7 +124,17 @@ Dans la console admin :
 3. **Clients** → **Create client** → par exemple `hiddenpath-client`, *Client authentication* **OFF**
    (client public), cocher **Direct access grants** (pour obtenir un token avec curl/Postman).
 
-### 5.3 Créer un utilisateur de test et obtenir un token
+### 5.3 Utilisateurs de test et token
+
+Le realm importé contient déjà trois utilisateurs (mot de passe `pass123`) :
+
+| Utilisateur | Rôle | Usage |
+|---|---|---|
+| `traveler1` | `traveler` | Front office voyageur |
+| `guide1` | `guide` | Front office guide |
+| `admin1` | `admin` | Back office (`/admin`) |
+
+Pour créer un autre utilisateur à la main :
 
 1. **Users** → **Add user** : renseigner username, email, prénom, nom, cocher *Email verified*.
    (user-reputation lit `sub`, `email`, `given_name`, `family_name` dans le token.)
@@ -123,7 +145,7 @@ Obtenir un access token :
 
 ```bash
 curl -s -X POST http://localhost:8180/realms/hiddenpath/protocol/openid-connect/token \
-  -d client_id=hiddenpath-client \
+  -d client_id=hiddenpath-frontend \
   -d grant_type=password \
   -d username=<utilisateur> \
   -d password=<mot de passe>
@@ -149,25 +171,43 @@ Le realm n'est importé que s'il n'existe pas encore. Sur un Keycloak déjà lan
 
 La vérification de l'adresse e-mail à l'inscription (*Verify email*) reste **désactivée**.
 
+### 5.5 Client `user-reputation-admin` (API admin Keycloak)
+
+user-reputation-service utilise ce client confidentiel (compte de service avec `manage-users` et
+`view-users` de `realm-management`, scope par défaut `kc-admin-api`) pour donner le rôle `guide`
+quand un admin approuve une candidature. Le secret n'est pas dans le realm : Keycloak en génère un
+à l'import, propre à chaque machine.
+
+1. http://localhost:8180/admin → realm **hiddenpath** → **Clients** → `user-reputation-admin` →
+   onglet **Credentials** → copier le **Client secret**.
+2. Dans IntelliJ (configuration de lancement de user-reputation-service → *Environment variables*) :
+   `KEYCLOAK_ADMIN_CLIENT_SECRET=<secret copié>`, puis relancer le service.
+
+⚠️ Le secret **change à chaque fois que Keycloak est recréé** (§2.1) : recopiez-le et relancez
+user-reputation-service. Uniquement utile à la personne qui lance user-reputation-service.
+
 ## 6. Commandes utiles
 
 | Action | Commande (dans `infra/`) |
 |---|---|
 | Démarrer | `docker compose up -d --wait` |
 | Arrêter (données conservées) | `docker compose stop` |
-| Arrêter et supprimer les conteneurs (données conservées) | `docker compose down` |
+| Arrêter et supprimer les conteneurs (données Mongo/RabbitMQ conservées, Keycloak réimporté) | `docker compose down` |
 | **Tout réinitialiser** (supprime les données !) | `docker compose down -v` |
 | Logs d'un service | `docker compose logs -f keycloak` (ou `mongodb`, `rabbitmq`, `mailpit`) |
 | Vider la boîte Mailpit | bouton *Delete all* sur http://localhost:8025 |
 | Shell Mongo | `docker exec -it hiddenpath-mongodb mongosh` |
 | Mettre à jour les images | `docker compose pull && docker compose up -d` |
 
-Les données sont stockées dans les volumes Docker `hiddenpath-infra_keycloak_data`,
-`hiddenpath-infra_mongo_data` et `hiddenpath-infra_rabbitmq_data`.
+Les données sont stockées dans les volumes Docker `hiddenpath-infra_mongo_data` et
+`hiddenpath-infra_rabbitmq_data`. Keycloak n'a pas de volume : un conteneur recréé repart du realm importé.
 
 ## 7. Personnaliser (ports, mots de passe, version)
 
-Copier `.env.example` en `.env` dans `infra/` et modifier les valeurs (le fichier `.env` est ignoré par git).
+Créer un fichier `.env` dans `infra/` (ex. `KEYCLOAK_PORT=8181`) : `docker compose` le lit automatiquement.
+Variables disponibles : `KEYCLOAK_VERSION`, `KEYCLOAK_PORT`, `KEYCLOAK_ADMIN`, `KEYCLOAK_ADMIN_PASSWORD`,
+`MONGO_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `RABBITMQ_PORT`, `RABBITMQ_UI_PORT`,
+`MAILPIT_VERSION`, `MAILPIT_SMTP_PORT`, `MAILPIT_UI_PORT`.
 Si vous changez un port ou un identifiant, pensez à adapter la configuration du service correspondant
 (variables d'environnement `RABBITMQ_*`, `issuer-uri`, `MongoDb__ConnectionString`).
 
@@ -180,6 +220,8 @@ Si vous changez un port ou un identifiant, pensez à adapter la configuration du
 - **Token refusé (401) par un service** : l'`iss` du token doit être exactement
   `http://localhost:8180/realms/hiddenpath`. Obtenez le token via `localhost:8180`, pas via `127.0.0.1` ni une IP.
 - **Keycloak reste `starting`** : `docker compose logs keycloak` ; le premier démarrage peut prendre jusqu'à une minute.
+- **« Keycloak admin client is not configured »** à l'approbation d'un guide : `KEYCLOAK_ADMIN_CLIENT_SECRET`
+  n'est pas défini (§5.5). Une erreur 503 « admin API call failed » : secret faux ou realm ancien → §2.1.
 - **Aucun e-mail dans Mailpit** : vérifier que le conteneur `hiddenpath-mailpit` tourne. Un e-mail
   qui échoue est réessayé 3 fois puis placé dans la queue `user-reputation.mail.dlq` (UI RabbitMQ) ;
   l'historique est visible via `GET /api/admin/mails?status=FAILED` (rôle admin).

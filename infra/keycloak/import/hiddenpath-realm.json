@@ -2500,6 +2500,63 @@
   },
   "users": [
     {
+      "username": "traveler1",
+      "enabled": true,
+      "email": "traveler1@hiddenpath.test",
+      "emailVerified": true,
+      "firstName": "Lina",
+      "lastName": "Traveler",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "pass123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-hiddenpath",
+        "traveler"
+      ]
+    },
+    {
+      "username": "guide1",
+      "enabled": true,
+      "email": "guide1@hiddenpath.test",
+      "emailVerified": true,
+      "firstName": "Sami",
+      "lastName": "Guide",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "pass123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-hiddenpath",
+        "guide"
+      ]
+    },
+    {
+      "username": "admin1",
+      "enabled": true,
+      "email": "admin1@hiddenpath.test",
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "Moderator",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "pass123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-hiddenpath",
+        "admin"
+      ]
+    },
+    {
       "username": "service-account-user-reputation-admin",
       "enabled": true,
       "serviceAccountClientId": "user-reputation-admin",
