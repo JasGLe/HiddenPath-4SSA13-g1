@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head><meta charset="UTF-8"><title th:text="${subject}">Statut du compte</title></head>
+<body th:replace="~{mail/layout :: email(~{::main})}">
+<main>
+  <p>Bonjour <strong th:text="${name}">Sara</strong>,</p>
+  <th:block th:if="${newStatus == 'ACTIVE'}">
+    <p>Bonne nouvelle : votre compte HiddenPath est <strong>de nouveau actif</strong>.
+       Vous pouvez à nouveau utiliser toutes les fonctionnalités de l'application.</p>
+    <p style="margin:28px 0;"><a th:href="${appUrl} + '/app'" href="#" style="display:inline-block;background:#2f5d50;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:6px;font-weight:bold;">Ouvrir HiddenPath</a></p>
+  </th:block>
+  <th:block th:unless="${newStatus == 'ACTIVE'}">
+    <p th:if="${trigger == 'AUTO_REPORT_THRESHOLD'}">
+      Votre compte a été <strong>suspendu automatiquement</strong> après
+      <strong th:text="${confirmedReports}">3</strong> signalements confirmés au cours des
+      <span th:text="${windowDays}">90</span> derniers jours.
+    </p>
+    <p th:unless="${trigger == 'AUTO_REPORT_THRESHOLD'}">
+      Un administrateur a changé le statut de votre compte :
+      <strong th:text="${previousStatusLabel}">actif</strong> → <strong th:text="${newStatusLabel}">suspendu</strong>.
+    </p>
+    <p>Tant que votre compte n'est pas actif, vous ne pouvez plus publier d'avis ni candidater pour devenir guide.</p>
+    <p>Si vous pensez qu'il s'agit d'une erreur, contactez le support HiddenPath pour faire appel de cette décision.</p>
+  </th:block>
+  <p>L'équipe HiddenPath</p>
+</main>
+</body>
+</html>

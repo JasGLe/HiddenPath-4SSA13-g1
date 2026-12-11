@@ -13,6 +13,7 @@ import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
 import com.hiddenpath.userreputationservice.keycloak.KeycloakAdminClient;
 import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationSubmittedEvent;
 import com.hiddenpath.userreputationservice.repository.GuideApplicationRepository;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -60,6 +61,7 @@ public class GuideApplicationService {
                 .languages(req.languages().strip())
                 .motivation(req.motivation().strip())
                 .build());
+        events.publishEvent(new GuideApplicationSubmittedEvent(saved.getId(), user.getId(), saved.getCity()));
         return GuideApplicationResponse.from(saved);
     }
 

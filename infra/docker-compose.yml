@@ -1,5 +1,6 @@
 # HiddenPath - shared development infrastructure
-# Keycloak (auth), MongoDB (notification-service) and RabbitMQ (async messaging).
+# Keycloak (auth), MongoDB (notification-service), RabbitMQ (async messaging)
+# and Mailpit (fake SMTP server + inbox UI for every email sent in dev).
 # Usage and details: infra/README.md
 name: hiddenpath-infra
 
@@ -59,6 +60,24 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+
+  mailpit:
+    # Catches every email (user-reputation mail service, Keycloak) - nothing reaches a real inbox.
+    image: axllent/mailpit:${MAILPIT_VERSION:-latest}
+    container_name: hiddenpath-mailpit
+    restart: unless-stopped
+    environment:
+      MP_MAX_MESSAGES: 500
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"   # SMTP (services on the host: localhost:1025, Keycloak: mailpit:1025)
+      - "${MAILPIT_UI_PORT:-8025}:8025"     # inbox UI + REST API
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 volumes:
   mongo_data:

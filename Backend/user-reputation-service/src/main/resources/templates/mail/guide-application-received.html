@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head><meta charset="UTF-8"><title th:text="${subject}">Candidature reçue</title></head>
+<body th:replace="~{mail/layout :: email(~{::main})}">
+<main>
+  <p>Bonjour <strong th:text="${name}">Sara</strong>,</p>
+  <p>Nous avons bien reçu votre candidature pour devenir guide
+     <th:block th:if="${city}">à <strong th:text="${city}">Tunis</strong></th:block>.</p>
+  <p>Un administrateur va l'étudier prochainement. Vous recevrez un e-mail dès qu'une décision sera prise,
+     et vous pouvez suivre son état à tout moment depuis la page « Devenir guide ».</p>
+  <p style="margin:28px 0;"><a th:href="${appUrl} + '/app'" href="#" style="display:inline-block;background:#2f5d50;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:6px;font-weight:bold;">Suivre ma candidature</a></p>
+  <p>Merci de votre intérêt,<br>L'équipe HiddenPath</p>
+</main>
+</body>
+</html>

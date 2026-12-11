@@ -12,9 +12,10 @@ import { Component, model } from '@angular/core';
   host: { role: 'group', 'aria-label': 'Rating' },
   styles: `
     :host { display: flex; gap: 6px; }
-    button { width: 44px; height: 44px; font-size: 24px; border: 1px solid var(--mat-sys-outline-variant); border-radius: 8px;
-      background: var(--mat-sys-surface); color: var(--mat-sys-outline-variant); cursor: pointer; }
-    button.on { color: #b45309; }
+    button { width: 48px; height: 48px; font-size: 26px; border: 1px solid #e4e7ec; border-radius: 14px;
+      background: #fff; color: #d0d5dd; cursor: pointer; transition: transform .15s ease, background .15s ease, color .15s ease; }
+    button:hover { transform: translateY(-2px) scale(1.06); }
+    button.on { color: #f5a524; background: #fff8e6; border-color: #fde3a7; }
   `,
 })
 export class StarInput {

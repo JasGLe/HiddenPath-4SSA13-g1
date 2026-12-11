@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head><meta charset="UTF-8"><title th:text="${subject}">Bienvenue</title></head>
+<body th:replace="~{mail/layout :: email(~{::main})}">
+<main>
+  <p>Bonjour <strong th:text="${name}">Sara</strong>,</p>
+  <p>Bienvenue sur <strong>HiddenPath</strong> ! Votre profil est prêt.</p>
+  <p>Vous pouvez dès maintenant découvrir des expériences authentiques proposées par des guides locaux,
+     réserver vos prochaines sorties et partager vos avis avec la communauté.</p>
+  <p>Vous connaissez votre région comme personne ? Depuis votre espace, vous pouvez aussi
+     <strong>devenir guide</strong> et proposer vos propres expériences.</p>
+  <p style="margin:28px 0;"><a th:href="${appUrl} + '/app'" href="#" style="display:inline-block;background:#2f5d50;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:6px;font-weight:bold;">Ouvrir HiddenPath</a></p>
+  <p>À très bientôt,<br>L'équipe HiddenPath</p>
+</main>
+</body>
+</html>
