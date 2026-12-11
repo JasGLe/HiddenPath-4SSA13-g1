@@ -1,5 +1,8 @@
 @use '@angular/material' as mat;
+// Light design layer of the user-reputation pages (all selectors prefixed ur-).
+@use './app/microservices/user-reputation/ui/ur-theme';
 
+/* Light only: the app no longer follows the OS dark mode. */
 html {
   color-scheme: light;
   @include mat.theme((
@@ -12,25 +15,11 @@ html {
   ));
 }
 
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
-    @include mat.theme((
-      color: (
-        primary: mat.$azure-palette,
-        tertiary: mat.$orange-palette,
-      ),
-      typography: Roboto,
-      density: 0,
-    ));
-  }
-}
-
 html, body { height: 100%; }
 body {
   margin: 0;
   font-family: Roboto, 'Helvetica Neue', sans-serif;
-  background: var(--mat-sys-surface-container-lowest);
+  background: #f5f6fa;
   color: var(--mat-sys-on-surface);
 }
 
