@@ -1,11 +1,10 @@
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
-import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
 import { MatTableModule } from '@angular/material/table';
 import { MatDialog } from '@angular/material/dialog';
-import { PageHeader } from '@shared/ui/page-header';
 import { StatusChip } from '@shared/ui/status-chip';
 import { ConfirmService } from '@shared/ui/confirm-dialog';
 import { ToastService } from '@shared/ui/toast.service';
@@ -13,7 +12,9 @@ import { UsersApi } from '../data-access/users.api';
 import { ReportsApi } from '../data-access/reports.api';
 import { ReviewsApi } from '../data-access/reviews.api';
 import { Report, Reputation, Review, User, UserStatus } from '../data-access/models';
-import { reportStatusTone, userStatusTone } from '../data-access/levels';
+import { label, reportStatusTone, userStatusTone } from '../data-access/levels';
+import { Avatar } from '../ui/avatar';
+import { EmptyIllustration } from '../ui/empty-illustration';
 import { TrustLevelBadge } from '../ui/level-badges';
 import { StarRating } from '../ui/star-rating';
 import { ReportDecisionDialog } from './report-decision-dialog';
@@ -21,67 +22,90 @@ import { ReportDecisionDialog } from './report-decision-dialog';
 /** Profile, status actions, reports against the user, reviews written by the user. */
 @Component({
   selector: 'app-user-detail-admin',
-  imports: [DatePipe, RouterLink, MatCardModule, MatButtonModule, MatTableModule, PageHeader, StatusChip, TrustLevelBadge, StarRating],
+  imports: [DatePipe, DecimalPipe, RouterLink, MatIconModule, MatButtonModule, MatTableModule, StatusChip, TrustLevelBadge, StarRating, Avatar, EmptyIllustration],
   template: `
-    <div class="page">
-      <a mat-button routerLink="/admin/reputation/users" class="back">\u2190 Users</a>
+    <div class="ur-page">
+      <a mat-button routerLink="/admin/reputation/users" class="back"><mat-icon>arrow_back</mat-icon> All users</a>
       @if (user(); as u) {
-        <app-page-header [title]="u.firstName + ' ' + u.lastName" [subtitle]="u.email + ' · joined ' + (u.createdAt | date: 'mediumDate')">
-          <button mat-stroked-button (click)="setStatus('ACTIVE')" [disabled]="u.status === 'ACTIVE'">Activate</button>
-          <button mat-stroked-button (click)="setStatus('SUSPENDED')" [disabled]="u.status === 'SUSPENDED'">Suspend</button>
-          <button mat-flat-button class="ban" (click)="setStatus('BANNED')" [disabled]="u.status === 'BANNED'">Ban</button>
-        </app-page-header>
-        <mat-card class="card">
-          <div class="profile-row">
-            @if (u.avatarUrl) {
-              <div class="avatar-ring"><img [src]="u.avatarUrl" alt="" class="avatar"></div>
-            }
-            <div class="profile-info">
-              <div class="chips"><app-status-chip [value]="u.status" [tone]="statusTone(u.status)" /><app-trust-level-badge [level]="u.trustLevel" /></div>
-              <div class="muted">{{ u.phone || 'no phone' }} · {{ u.country || 'no country' }}
-                @if (rep(); as r) { · {{ r.totalReviews }} review(s) received, average {{ r.averageRating }} }</div>
-              @if (u.bio) { <p>{{ u.bio }}</p> }
+        <section class="ur-card profile">
+          <div class="cover"></div>
+          <div class="body">
+            <app-avatar [name]="u.firstName + ' ' + u.lastName" [src]="u.avatarUrl" [size]="88" [ring]="true" class="av" />
+            <div class="id">
+              <h1>{{ u.firstName }} {{ u.lastName }}</h1>
+              <div class="chips">
+                <app-status-chip [value]="u.status" [label]="pretty(u.status)" [tone]="statusTone(u.status)" />
+                <app-trust-level-badge [level]="u.trustLevel" />
+              </div>
+            </div>
+            <div class="acts">
+              <button mat-stroked-button (click)="setStatus('ACTIVE')" [disabled]="u.status === 'ACTIVE'"><mat-icon>check_circle</mat-icon> Activate</button>
+              <button mat-stroked-button (click)="setStatus('SUSPENDED')" [disabled]="u.status === 'SUSPENDED'"><mat-icon>pause_circle</mat-icon> Suspend</button>
+              <button mat-flat-button class="ur-danger-flat" (click)="setStatus('BANNED')" [disabled]="u.status === 'BANNED'"><mat-icon>block</mat-icon> Ban</button>
             </div>
           </div>
-        </mat-card>
+          <div class="facts">
+            <div><mat-icon>mail</mat-icon><span>{{ u.email }}</span></div>
+            <div><mat-icon>call</mat-icon><span>{{ u.phone || 'No phone' }}</span></div>
+            <div><mat-icon>place</mat-icon><span>{{ u.country || 'No country' }}</span></div>
+            <div><mat-icon>event</mat-icon><span>Joined {{ u.createdAt | date: 'd MMM y' }}</span></div>
+            @if (rep(); as r) { <div><mat-icon>star</mat-icon><span>{{ r.averageRating | number: '1.1-1' }} avg · {{ r.totalReviews }} received</span></div> }
+          </div>
+          @if (u.bio) { <p class="bio">{{ u.bio }}</p> }
+        </section>
 
-        <mat-card class="table-box section-card">
-          <h2 class="title">Reports against this user ({{ reports().length }})</h2>
-          <table mat-table [dataSource]="reports()" class="full">
-            <ng-container matColumnDef="date"><th mat-header-cell *matHeaderCellDef>Date</th><td mat-cell *matCellDef="let r">{{ r.createdAt | date: 'mediumDate' }}</td></ng-container>
-            <ng-container matColumnDef="reason"><th mat-header-cell *matHeaderCellDef>Reason</th><td mat-cell *matCellDef="let r">{{ r.reason }}</td></ng-container>
-            <ng-container matColumnDef="status"><th mat-header-cell *matHeaderCellDef>Status</th><td mat-cell *matCellDef="let r"><app-status-chip [value]="r.status" [tone]="reportTone(r.status)" /></td></ng-container>
-            <ng-container matColumnDef="actions"><th mat-header-cell *matHeaderCellDef></th><td mat-cell *matCellDef="let r"><button mat-button (click)="openReport(r)">Open</button></td></ng-container>
-            <tr mat-header-row *matHeaderRowDef="reportCols"></tr>
-            <tr mat-row *matRowDef="let row; columns: reportCols"></tr>
-          </table>
-        </mat-card>
+        <div class="ur-grid-12">
+          <section class="ur-card ur-table-card ur-span-7">
+            <div class="ur-card-head ur-pad h"><h2 class="ur-title">Reports against this user</h2><span class="ur-count">{{ reports().length }}</span></div>
+            @if (reports().length) {
+              <div class="ur-scroll">
+                <table mat-table [dataSource]="reports()" class="ur-table">
+                  <ng-container matColumnDef="date"><th mat-header-cell *matHeaderCellDef>Date</th><td mat-cell *matCellDef="let r" class="ur-muted">{{ r.createdAt | date: 'd MMM y' }}</td></ng-container>
+                  <ng-container matColumnDef="reason"><th mat-header-cell *matHeaderCellDef>Reason</th><td mat-cell *matCellDef="let r">{{ r.reason }}</td></ng-container>
+                  <ng-container matColumnDef="status"><th mat-header-cell *matHeaderCellDef>Status</th><td mat-cell *matCellDef="let r"><app-status-chip [value]="r.status" [label]="pretty(r.status)" [tone]="reportTone(r.status)" /></td></ng-container>
+                  <ng-container matColumnDef="actions"><th mat-header-cell *matHeaderCellDef></th><td mat-cell *matCellDef="let r"><button mat-button (click)="openReport(r)">Open</button></td></ng-container>
+                  <tr mat-header-row *matHeaderRowDef="reportCols"></tr>
+                  <tr mat-row *matRowDef="let row; columns: reportCols"></tr>
+                </table>
+              </div>
+            } @else { <app-empty icon="shield" title="Clean record" message="Nobody has reported this user." /> }
+          </section>
 
-        <mat-card class="table-box section-card">
-          <h2 class="title">Reviews written ({{ reviews().length }})</h2>
-          <table mat-table [dataSource]="reviews()" class="full">
-            <ng-container matColumnDef="date"><th mat-header-cell *matHeaderCellDef>Date</th><td mat-cell *matCellDef="let r">{{ r.createdAt | date: 'mediumDate' }}</td></ng-container>
-            <ng-container matColumnDef="rating"><th mat-header-cell *matHeaderCellDef>Rating</th><td mat-cell *matCellDef="let r"><app-star-rating [value]="r.rating" /></td></ng-container>
-            <ng-container matColumnDef="comment"><th mat-header-cell *matHeaderCellDef>Comment</th><td mat-cell *matCellDef="let r">{{ r.comment || '–' }}</td></ng-container>
-            <tr mat-header-row *matHeaderRowDef="reviewCols"></tr>
-            <tr mat-row *matRowDef="let row; columns: reviewCols"></tr>
-          </table>
-        </mat-card>
+          <section class="ur-card ur-pad ur-span-5">
+            <div class="ur-card-head"><h2 class="ur-title">Reviews written</h2><span class="ur-count">{{ reviews().length }}</span></div>
+            @if (reviews().length) {
+              <ul class="reviews">
+                @for (r of reviews(); track r.id) {
+                  <li><div class="rv-top"><app-star-rating [value]="r.rating" /><span class="ur-muted">{{ r.createdAt | date: 'd MMM y' }}</span></div>
+                    <p>{{ r.comment || 'No comment' }}</p></li>
+                }
+              </ul>
+            } @else { <app-empty icon="rate_review" title="No reviews yet" /> }
+          </section>
+        </div>
+      } @else {
+        <div class="ur-skel" style="height: 260px"></div>
       }
     </div>
   `,
   styles: `
     .back { align-self: flex-start; }
-    .card { padding: 24px; display: flex; flex-direction: column; gap: 8px; border-radius: 16px; }
-    .profile-row { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
-    .avatar-ring { padding: 3px; border-radius: 50%; background: linear-gradient(135deg, var(--mat-sys-primary), var(--mat-sys-tertiary)); flex-shrink: 0; }
-    .avatar { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; display: block; border: 2px solid var(--mat-sys-surface); }
-    .profile-info { display: flex; flex-direction: column; gap: 4px; }
-    .chips { display: flex; gap: 8px; }
-    .section-card { border-radius: 16px; }
-    .title { font-size: 16px; margin: 16px; }
-    .ban { --mat-button-filled-container-color: var(--mat-sys-error); --mat-button-filled-label-text-color: var(--mat-sys-on-error); }
-    p { margin: 4px 0 0; }
+    .profile { overflow: hidden; }
+    .cover { height: 96px; background: var(--ur-cover); }
+    .body { display: flex; align-items: flex-start; gap: 18px; flex-wrap: wrap; padding: 0 24px; margin-top: -44px; }
+    .id { flex: 1 1 220px; margin-top: 56px; }
+    h1 { margin: 0 0 6px; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 60px; }
+    .facts { display: flex; flex-wrap: wrap; gap: 10px 22px; padding: 18px 24px 20px; color: #475467; font-size: 14px; }
+    .facts div { display: inline-flex; align-items: center; gap: 6px; }
+    .facts mat-icon { font-size: 18px; width: 18px; height: 18px; color: #98a2b3; }
+    .bio { margin: 0; padding: 0 24px 22px; color: #344054; line-height: 1.55; }
+    .h { margin: 0; padding-bottom: 12px; }
+    .reviews { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+    .reviews li { padding: 12px 14px; border-radius: 14px; background: #f8f9fb; }
+    .rv-top { display: flex; justify-content: space-between; align-items: center; }
+    .reviews p { margin: 6px 0 0; color: #344054; font-size: 14px; }
   `,
 })
 export class UserDetailPage {
@@ -94,6 +118,7 @@ export class UserDetailPage {
   private readonly dialog = inject(MatDialog);
   protected readonly statusTone = userStatusTone;
   protected readonly reportTone = reportStatusTone;
+  protected readonly pretty = label;
   protected readonly reportCols = ['date', 'reason', 'status', 'actions'];
   protected readonly reviewCols = ['date', 'rating', 'comment'];
   protected readonly user = signal<User | null>(null);
@@ -127,6 +152,6 @@ export class UserDetailPage {
   }
 
   openReport(r: Report): void {
-    this.dialog.open(ReportDecisionDialog, { data: r }).afterClosed().subscribe((changed) => { if (changed) this.load(); });
+    this.dialog.open(ReportDecisionDialog, { data: r, panelClass: 'ur-dialog' }).afterClosed().subscribe((changed) => { if (changed) this.load(); });
   }
 }

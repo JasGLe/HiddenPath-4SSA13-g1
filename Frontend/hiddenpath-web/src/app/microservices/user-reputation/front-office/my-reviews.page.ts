@@ -1,50 +1,59 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { MatTableModule } from '@angular/material/table';
+import { RouterLink } from '@angular/router';
+import { MatIconModule } from '@angular/material/icon';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
 import { PageHeader } from '@shared/ui/page-header';
-import { EmptyState } from '@shared/ui/empty-state';
 import { ConfirmService } from '@shared/ui/confirm-dialog';
 import { ToastService } from '@shared/ui/toast.service';
 import { ReviewsApi } from '../data-access/reviews.api';
 import { CurrentUserStore } from '../data-access/current-user.store';
 import { Review } from '../data-access/models';
 import { StarRating } from '../ui/star-rating';
+import { EmptyIllustration } from '../ui/empty-illustration';
 
 /** GET /api/reviews?authorId={me} · DELETE /api/reviews/{id} */
 @Component({
   selector: 'app-my-reviews',
-  imports: [DatePipe, MatTableModule, MatPaginatorModule, MatButtonModule, MatCardModule, PageHeader, EmptyState, StarRating],
+  imports: [DatePipe, RouterLink, MatIconModule, MatPaginatorModule, MatButtonModule, PageHeader, StarRating, EmptyIllustration],
   template: `
-    <div class="page">
-      <app-page-header title="My reviews" />
+    <div class="ur-page">
+      <app-page-header title="My reviews" [subtitle]="total() ? total() + ' review' + (total() === 1 ? '' : 's') + ' written' : 'Reviews you wrote after your experiences'">
+        <a mat-stroked-button routerLink="/app/account/traveler/to-review"><mat-icon>add_comment</mat-icon> Write a review</a>
+      </app-page-header>
       @if (loading()) {
-        <mat-card class="skeleton-card">
-          @for (_ of [1,2,3]; track $index) { <div class="skeleton" style="height: 48px; margin: 8px 16px"></div> }
-        </mat-card>
+        @for (_ of [1, 2, 3]; track $index) { <div class="ur-skel" style="height: 110px"></div> }
       } @else if (total() === 0) {
-        <app-empty-state icon="reviews" message="You have not written any review yet." />
+        <div class="ur-card"><app-empty icon="edit_note" title="No reviews yet" message="After an experience, share how it went. Your review helps guides and travelers.">
+          <a mat-flat-button routerLink="/app/account/traveler/to-review">Find experiences to review</a></app-empty></div>
       } @else {
-        <mat-card class="table-box">
-          <table mat-table [dataSource]="rows()" class="full">
-            <ng-container matColumnDef="date"><th mat-header-cell *matHeaderCellDef>Date</th><td mat-cell *matCellDef="let r">{{ r.createdAt | date: 'mediumDate' }}</td></ng-container>
-            <ng-container matColumnDef="rating"><th mat-header-cell *matHeaderCellDef>Rating</th><td mat-cell *matCellDef="let r"><app-star-rating [value]="r.rating" /></td></ng-container>
-            <ng-container matColumnDef="comment"><th mat-header-cell *matHeaderCellDef>Comment</th><td mat-cell *matCellDef="let r">{{ r.comment || '–' }}</td></ng-container>
-            <ng-container matColumnDef="actions"><th mat-header-cell *matHeaderCellDef></th>
-              <td mat-cell *matCellDef="let r"><button mat-button class="danger" (click)="remove(r)">Delete</button></td></ng-container>
-            <tr mat-header-row *matHeaderRowDef="cols"></tr>
-            <tr mat-row *matRowDef="let row; columns: cols"></tr>
-          </table>
-          <mat-paginator [length]="total()" [pageSize]="size" [pageIndex]="page()" [pageSizeOptions]="[10, 20, 50]" (page)="onPage($event)" />
-        </mat-card>
+        <div class="list ur-stagger">
+          @for (r of rows(); track r.id) {
+            <article class="ur-card ur-lift review">
+              <div class="score"><b>{{ r.rating }}</b><span>/5</span></div>
+              <div class="body">
+                <div class="top"><app-star-rating [value]="r.rating" /><span class="ur-muted">{{ r.createdAt | date: 'd MMMM y' }}</span></div>
+                <p [class.none]="!r.comment">{{ r.comment || 'No comment left.' }}</p>
+              </div>
+              <button mat-icon-button class="del" (click)="remove(r)" aria-label="Delete review"><mat-icon>delete_outline</mat-icon></button>
+            </article>
+          }
+        </div>
+        <mat-paginator class="ur-card" [length]="total()" [pageSize]="size" [pageIndex]="page()" [pageSizeOptions]="[10, 20, 50]" (page)="onPage($event)" />
       }
     </div>
   `,
   styles: `
-    .skeleton-card { padding: 16px 0; border-radius: 16px; }
-    .danger { color: var(--mat-sys-error); }
+    .list { display: flex; flex-direction: column; gap: 12px; }
+    .review { display: flex; gap: 18px; align-items: flex-start; padding: 18px 20px; }
+    .score { width: 56px; height: 56px; border-radius: 16px; display: flex; align-items: baseline; justify-content: center; padding-top: 12px;
+      box-sizing: border-box; background: #fff8e6; color: #b76e00; flex-shrink: 0; }
+    .score b { font-size: 22px; } .score span { font-size: 12px; opacity: .7; }
+    .body { flex: 1; min-width: 0; }
+    .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    p { margin: 6px 0 0; color: #344054; line-height: 1.55; } p.none { color: #98a2b3; font-style: italic; }
+    .del { color: #98a2b3; } .del:hover { color: #e02d55; }
   `,
 })
 export class MyReviewsPage implements OnInit {
@@ -52,7 +61,6 @@ export class MyReviewsPage implements OnInit {
   private readonly store = inject(CurrentUserStore);
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
-  protected readonly cols = ['date', 'rating', 'comment', 'actions'];
   protected readonly rows = signal<Review[]>([]);
   protected readonly total = signal(0);
   protected readonly page = signal(0);

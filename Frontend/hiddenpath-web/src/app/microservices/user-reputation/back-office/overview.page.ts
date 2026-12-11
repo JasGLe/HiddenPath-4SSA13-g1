@@ -2,206 +2,144 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { forkJoin, map } from 'rxjs';
-import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
-import { MatTableModule } from '@angular/material/table';
-import { PageHeader } from '@shared/ui/page-header';
+import { MatDialog } from '@angular/material/dialog';
 import { StatusChip } from '@shared/ui/status-chip';
+import { AuthService } from '@core/auth/auth.service';
 import { UsersApi } from '../data-access/users.api';
 import { ReportsApi } from '../data-access/reports.api';
 import { ReviewsApi } from '../data-access/reviews.api';
 import { GuideApplicationsApi } from '../data-access/guide-applications.api';
-import { Report, Review, TrustLevel } from '../data-access/models';
+import { Report, Review } from '../data-access/models';
 import { label, reportStatusTone, TRUST_LEVELS } from '../data-access/levels';
-import { CountUp } from '../ui/count-up';
+import { StatCard, Tone } from '../ui/stat-card';
+import { DonutChart, DonutSlice } from '../ui/donut-chart';
+import { EmptyIllustration } from '../ui/empty-illustration';
+import { TRUST_LEVEL_COLORS } from '../ui/level-badges';
+import { ReportDecisionDialog } from './report-decision-dialog';
 
-interface KpiCard {
-  icon: string;
-  label: string;
-  value: number;
-  color: string;
-  link: string;
-  queryParams?: Record<string, string>;
-}
-
-interface TrustBar {
-  level: TrustLevel;
-  label: string;
-  count: number;
-  percent: number;
-  color: string;
-}
-
-interface FeedItem {
-  icon: string;
-  text: string;
-  sub: string;
-  date: string;
-  cls: string;
-}
-
-const TRUST_COLORS: Record<TrustLevel, string> = {
-  NEWCOMER: '#9ca3af',
-  BRONZE: '#d97706',
-  SILVER: '#6366f1',
-  GOLD: '#eab308',
-  PLATINUM: '#22c55e',
-};
+interface Kpi { icon: string; label: string; value: number; tone: Tone; link: string; queryParams?: Record<string, string>; hint?: string; }
+interface FeedItem { icon: string; text: string; sub: string; date: string; tone: Tone; }
 
 @Component({
   selector: 'app-reputation-overview',
-  imports: [DatePipe, RouterLink, MatCardModule, MatIconModule, MatButtonModule, MatTableModule, PageHeader, StatusChip, CountUp],
+  imports: [DatePipe, RouterLink, MatIconModule, MatButtonModule, StatusChip, StatCard, DonutChart, EmptyIllustration],
   template: `
-    <div class="page">
-      <app-page-header title="Users & reputation" subtitle="Moderation overview" />
+    <div class="ur-page">
+      <section class="ur-hero hero">
+        <div class="hello">
+          <span class="ur-kicker">{{ today | date: 'EEEE d MMMM' }}</span>
+          <h1>{{ greeting() }}, {{ firstName() }}</h1>
+          <p>
+            @if (!loaded()) { Loading the moderation overview… }
+            @else if (attention() === 0) { Everything is calm. No report or guide application is waiting. }
+            @else { <b>{{ attention() }}</b> item{{ attention() === 1 ? '' : 's' }} need your attention today. }
+          </p>
+        </div>
+        <div class="hero-actions">
+          <a mat-flat-button routerLink="../reports" [queryParams]="{ status: 'PENDING' }"><mat-icon>flag</mat-icon> Review reports</a>
+          <a mat-stroked-button routerLink="../guide-applications"><mat-icon>badge</mat-icon> Applications</a>
+        </div>
+      </section>
 
-      @if (loaded()) {
-        <div class="kpi-grid stagger">
+      <div class="kpis ur-stagger">
+        @if (loaded()) {
           @for (k of kpis(); track k.label) {
-            <a class="kpi-card hover-lift" [routerLink]="k.link" [queryParams]="k.queryParams ?? {}">
-              <div class="kpi-icon" [style.background]="k.color + '18'" [style.color]="k.color">
-                <mat-icon>{{ k.icon }}</mat-icon>
-              </div>
-              <div class="kpi-body">
-                <span class="kpi-value"><app-count-up [target]="k.value" /></span>
-                <span class="kpi-label">{{ k.label }}</span>
-              </div>
-            </a>
+            <app-stat-card [icon]="k.icon" [label]="k.label" [value]="k.value" [tone]="k.tone" [hint]="k.hint"
+                           [link]="k.link" [queryParams]="k.queryParams ?? null" />
           }
-        </div>
-      } @else {
-        <div class="kpi-grid">
-          @for (_ of [1,2,3,4,5]; track $index) {
-            <div class="skeleton" style="height: 88px"></div>
-          }
-        </div>
-      }
-
-      <div class="row">
-        <mat-card class="grow chart-card">
-          <h2>Trust level distribution</h2>
-          @if (trustDist().length) {
-            <div class="chart">
-              @for (bar of trustDist(); track bar.level) {
-                <div class="chart-row">
-                  <span class="chart-label">{{ bar.label }}</span>
-                  <div class="chart-track">
-                    <div class="chart-fill" [style.width.%]="bar.percent" [style.background]="bar.color"></div>
-                  </div>
-                  <span class="chart-count">{{ bar.count }}</span>
-                </div>
-              }
-            </div>
-          } @else {
-            <div class="chart">
-              @for (_ of [1,2,3,4,5]; track $index) {
-                <div class="skeleton" style="height: 24px; margin-bottom: 8px"></div>
-              }
-            </div>
-          }
-        </mat-card>
-
-        <mat-card class="grow feed-card">
-          <h2>Recent activity</h2>
-          @if (feed().length) {
-            <div class="feed stagger">
-              @for (item of feed(); track $index) {
-                <div class="feed-item">
-                  <mat-icon [class]="item.cls">{{ item.icon }}</mat-icon>
-                  <div class="feed-text">
-                    <span>{{ item.text }}</span>
-                    <span class="muted">{{ item.sub }}{{ item.sub ? ' · ' : '' }}{{ item.date | date: 'short' }}</span>
-                  </div>
-                </div>
-              }
-            </div>
-          } @else {
-            <div>
-              @for (_ of [1,2,3,4,5]; track $index) {
-                <div class="skeleton" style="height: 44px; margin-bottom: 8px"></div>
-              }
-            </div>
-          }
-        </mat-card>
+        } @else {
+          @for (_ of [1, 2, 3, 4, 5, 6]; track $index) { <div class="ur-skel" style="height: 142px"></div> }
+        }
       </div>
 
-      <mat-card class="reports-card">
-        <h2 class="section-title">Latest pending reports</h2>
-        @if (latestReports().length) {
-          <div class="table-box">
-            <table mat-table [dataSource]="latestReports()" class="full">
-              <ng-container matColumnDef="date"><th mat-header-cell *matHeaderCellDef>Date</th><td mat-cell *matCellDef="let r">{{ r.createdAt | date: 'short' }}</td></ng-container>
-              <ng-container matColumnDef="target"><th mat-header-cell *matHeaderCellDef>Target</th><td mat-cell *matCellDef="let r">{{ r.targetType }}</td></ng-container>
-              <ng-container matColumnDef="reason"><th mat-header-cell *matHeaderCellDef>Reason</th><td mat-cell *matCellDef="let r">{{ r.reason }}</td></ng-container>
-              <ng-container matColumnDef="status"><th mat-header-cell *matHeaderCellDef>Status</th><td mat-cell *matCellDef="let r"><app-status-chip [value]="r.status" [tone]="reportTone(r.status)" /></td></ng-container>
-              <tr mat-header-row *matHeaderRowDef="reportCols"></tr>
-              <tr mat-row *matRowDef="let row; columns: reportCols"></tr>
-            </table>
-          </div>
-        } @else {
-          <p class="muted" style="padding: 0 16px">No pending reports.</p>
-        }
-        <div class="more"><a mat-button routerLink="../reports">All reports</a></div>
-      </mat-card>
+      <div class="ur-grid-12">
+        <section class="ur-card ur-pad ur-span-5">
+          <div class="ur-card-head"><h2 class="ur-title">Trust levels</h2><span class="ur-muted">guides and travelers</span></div>
+          @if (trustDist(); as d) { <app-donut-chart [slices]="d" caption="USERS" ariaLabel="Users per trust level" /> }
+          @else { <div class="ur-skel" style="height: 168px"></div> }
+        </section>
 
-      <div class="actions-grid stagger">
-        <a class="action-card hover-lift" routerLink="../reports" [queryParams]="{ status: 'PENDING' }">
-          <mat-icon>flag</mat-icon>
-          <span>Review pending reports</span>
-        </a>
-        <a class="action-card hover-lift" routerLink="../users" [queryParams]="{ status: 'SUSPENDED' }">
-          <mat-icon>person_off</mat-icon>
-          <span>Check suspended users</span>
-        </a>
-        <a class="action-card hover-lift" routerLink="../reviews">
-          <mat-icon>rate_review</mat-icon>
-          <span>Browse all reviews</span>
-        </a>
+        <section class="ur-card ur-pad ur-span-7">
+          <div class="ur-card-head"><h2 class="ur-title">Recent activity</h2><a mat-button routerLink="../reviews">All reviews</a></div>
+          @if (!feedLoaded()) {
+            @for (_ of [1, 2, 3, 4]; track $index) { <div class="ur-skel" style="height: 44px; margin-bottom: 10px"></div> }
+          } @else if (feed().length === 0) {
+            <app-empty icon="history" title="No activity yet" message="New reviews and reports will show up here." />
+          } @else {
+            <ol class="timeline ur-stagger">
+              @for (item of feed(); track $index) {
+                <li [class]="'ur-tone-' + item.tone">
+                  <span class="ur-icon-tile small"><mat-icon>{{ item.icon }}</mat-icon></span>
+                  <div class="t-body">
+                    <span class="t-text">{{ item.text }}</span>
+                    <span class="ur-muted">{{ item.sub }}{{ item.sub ? ' · ' : '' }}{{ item.date | date: 'd MMM, HH:mm' }}</span>
+                  </div>
+                </li>
+              }
+            </ol>
+          }
+        </section>
+
+        <section class="ur-card ur-span-8 queue">
+          <div class="ur-card-head ur-pad head"><h2 class="ur-title">Moderation queue</h2>
+            <a mat-button routerLink="../reports">Open reports</a></div>
+          @if (latestReports().length) {
+            <ul class="queue-list">
+              @for (r of latestReports(); track r.id) {
+                <li (click)="open(r)" (keydown.enter)="open(r)" tabindex="0">
+                  <span class="ur-icon-tile" [class]="r.targetType === 'USER' ? 'ur-tone-orange' : 'ur-tone-violet'">
+                    <mat-icon>{{ r.targetType === 'USER' ? 'person' : 'rate_review' }}</mat-icon></span>
+                  <div class="q-body">
+                    <span class="q-title">{{ r.reason }}</span>
+                    <span class="ur-muted">{{ r.targetType === 'USER' ? 'User' : 'Review' }} · {{ r.createdAt | date: 'd MMM y, HH:mm' }}</span>
+                  </div>
+                  <app-status-chip [value]="r.status" [label]="pretty(r.status)" [tone]="reportTone(r.status)" />
+                  <mat-icon class="chev">chevron_right</mat-icon>
+                </li>
+              }
+            </ul>
+          } @else {
+            <app-empty icon="verified" title="Inbox zero" message="No pending report. Nice work keeping HiddenPath safe." />
+          }
+        </section>
+
+        <section class="ur-span-4 actions ur-stagger">
+          @for (a of quickActions; track a.label) {
+            <a class="ur-card ur-lift action" [class]="'ur-tone-' + a.tone" [routerLink]="a.link" [queryParams]="a.queryParams ?? {}">
+              <span class="ur-icon-tile"><mat-icon>{{ a.icon }}</mat-icon></span>
+              <span class="a-text"><b>{{ a.label }}</b><span class="ur-muted">{{ a.sub }}</span></span>
+              <mat-icon class="chev">arrow_forward</mat-icon>
+            </a>
+          }
+        </section>
       </div>
     </div>
   `,
   styles: `
-    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
-    .kpi-card { display: flex; align-items: center; gap: 16px; padding: 20px; border-radius: 16px;
-      text-decoration: none; color: inherit; background: var(--mat-sys-surface-container-low);
-      border: 1px solid var(--mat-sys-outline-variant); }
-    .kpi-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-    .kpi-body { display: flex; flex-direction: column; }
-    .kpi-value { font-size: 28px; font-weight: 700; line-height: 1.2; }
-    .kpi-label { font-size: 13px; color: var(--mat-sys-on-surface-variant); }
-
-    .chart-card, .feed-card { padding: 24px; border-radius: 16px; }
-    h2 { font-size: 16px; font-weight: 600; margin: 0 0 16px; }
-    .section-title { margin: 16px 16px 0; }
-    .chart { display: flex; flex-direction: column; gap: 12px; }
-    .chart-row { display: flex; align-items: center; gap: 12px; }
-    .chart-label { width: 80px; font-size: 13px; font-weight: 500; text-align: right; }
-    .chart-track { flex: 1; height: 20px; border-radius: 10px; background: var(--mat-sys-surface-container-high); overflow: hidden; }
-    .chart-fill { height: 100%; border-radius: 10px; transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1); }
-    .chart-count { width: 32px; font-size: 14px; font-weight: 600; }
-
-    .feed { display: flex; flex-direction: column; gap: 4px; }
-    .feed-item { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; }
-    .feed-item:hover { background: var(--mat-sys-surface-container); }
-    .feed-item mat-icon { font-size: 20px; width: 20px; height: 20px; flex-shrink: 0; }
-    .review-icon { color: #b45309; }
-    .report-icon { color: var(--mat-sys-error); }
-    .resolved-icon { color: #16a34a; }
-    .feed-text { display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0; }
-    .feed-text span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-    .reports-card { border-radius: 16px; }
-    .more { display: flex; justify-content: flex-end; padding: 8px; }
-
-    .actions-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
-    .action-card { display: flex; align-items: center; gap: 12px; padding: 20px; border-radius: 16px;
-      text-decoration: none; color: inherit; background: var(--mat-sys-surface-container-low);
-      border: 1px solid var(--mat-sys-outline-variant); cursor: pointer; }
-    .action-card mat-icon { color: var(--mat-sys-primary); }
-    .action-card span { font-weight: 500; }
-
-    @media (max-width: 600px) { .chart-label { width: 60px; font-size: 12px; } }
+    .hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; }
+    .hello h1 { margin: 6px 0 4px; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; color: #101828; }
+    .hello p { margin: 0; color: #475467; }
+    .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; position: relative; z-index: 1; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; }
+    .timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; position: relative; }
+    .timeline li { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 12px; }
+    .timeline li:hover { background: #f8f9fb; }
+    .small { width: 34px; height: 34px; border-radius: 10px; }
+    .small mat-icon { font-size: 18px; width: 18px; height: 18px; }
+    .t-body, .q-body, .a-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+    .t-text, .q-title { font-size: 14px; font-weight: 500; color: #101828; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .queue { overflow: hidden; }
+    .head { margin: 0; padding-bottom: 8px; }
+    .queue-list { list-style: none; margin: 0; padding: 0 12px 12px; }
+    .queue-list li { display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: 14px; cursor: pointer; transition: background .15s ease; }
+    .queue-list li:hover, .queue-list li:focus-visible { background: #f5f7ff; outline: none; }
+    .chev { color: #98a2b3; }
+    .actions { display: flex; flex-direction: column; gap: 12px; }
+    .action { display: flex; align-items: center; gap: 14px; padding: 16px 18px; text-decoration: none; color: inherit; }
+    .action b { font-weight: 600; font-size: 14px; color: #101828; }
+    .action:hover .chev { color: var(--tone); }
   `,
 })
 export class OverviewPage implements OnInit {
@@ -209,33 +147,50 @@ export class OverviewPage implements OnInit {
   private readonly reportsApi = inject(ReportsApi);
   private readonly reviewsApi = inject(ReviewsApi);
   private readonly applicationsApi = inject(GuideApplicationsApi);
+  private readonly dialog = inject(MatDialog);
+  private readonly auth = inject(AuthService);
   protected readonly reportTone = reportStatusTone;
-  protected readonly reportCols = ['date', 'target', 'reason', 'status'];
+  protected readonly today = new Date();
 
   protected readonly loaded = signal(false);
-  protected readonly kpis = signal<KpiCard[]>([]);
-  protected readonly trustDist = signal<TrustBar[]>([]);
+  protected readonly feedLoaded = signal(false);
+  protected readonly kpis = signal<Kpi[]>([]);
+  protected readonly attention = signal(0);
+  protected readonly trustDist = signal<DonutSlice[] | null>(null);
   protected readonly latestReports = signal<Report[]>([]);
   private readonly latestReviews = signal<Review[]>([]);
   private readonly resolvedReports = signal<Report[]>([]);
 
+  protected readonly quickActions: { icon: string; label: string; sub: string; tone: Tone; link: string; queryParams?: Record<string, string> }[] = [
+    { icon: 'flag', label: 'Pending reports', sub: 'Confirm or reject', tone: 'amber', link: '../reports', queryParams: { status: 'PENDING' } },
+    { icon: 'person_off', label: 'Suspended users', sub: 'Lift or ban', tone: 'orange', link: '../users', queryParams: { status: 'SUSPENDED' } },
+    { icon: 'rate_review', label: 'All reviews', sub: 'Search and moderate', tone: 'violet', link: '../reviews' },
+  ];
+
+  protected readonly firstName = computed(() => this.auth.displayName().split(' ')[0] || 'admin');
+  protected readonly greeting = computed(() => {
+    const h = this.today.getHours();
+    return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  });
+
   protected readonly feed = computed<FeedItem[]>(() => {
     const items: FeedItem[] = [];
     for (const r of this.latestReviews()) {
-      items.push({ icon: 'star', text: `${r.authorName} rated ${r.rating}\u2605`, sub: r.comment?.slice(0, 60) ?? '', date: r.createdAt, cls: 'review-icon' });
+      items.push({ icon: 'star', text: `${r.authorName} rated a guide ${r.rating}★`, sub: r.comment?.slice(0, 60) ?? '', date: r.createdAt, tone: 'amber' });
     }
     for (const r of this.latestReports()) {
-      items.push({ icon: 'flag', text: `Report: ${r.reason}`, sub: r.targetType, date: r.createdAt, cls: 'report-icon' });
+      items.push({ icon: 'flag', text: `New report: ${r.reason}`, sub: r.targetType === 'USER' ? 'User' : 'Review', date: r.createdAt, tone: 'rose' });
     }
     for (const r of this.resolvedReports()) {
-      items.push({ icon: 'check_circle', text: `Resolved: ${r.reason}`, sub: '', date: r.resolvedAt ?? r.createdAt, cls: 'resolved-icon' });
+      items.push({ icon: 'check_circle', text: `Report confirmed: ${r.reason}`, sub: '', date: r.resolvedAt ?? r.createdAt, tone: 'green' });
     }
-    return items.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 8);
+    return items.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 6);
   });
+
+  protected pretty(v: string): string { return label(v); }
 
   ngOnInit(): void {
     const total = map((p: { totalElements: number }) => p.totalElements);
-
     forkJoin({
       totalUsers: this.users.list({ size: 1 }).pipe(total),
       activeUsers: this.users.list({ status: 'ACTIVE', size: 1 }).pipe(total),
@@ -244,35 +199,46 @@ export class OverviewPage implements OnInit {
       suspended: this.users.list({ status: 'SUSPENDED', size: 1 }).pipe(total),
       banned: this.users.list({ status: 'BANNED', size: 1 }).pipe(total),
     }).subscribe((k) => {
+      const activePct = k.totalUsers ? Math.round((k.activeUsers / k.totalUsers) * 100) : 0;
       this.kpis.set([
-        { icon: 'group', label: 'Total users', value: k.totalUsers, color: '#3b82f6', link: '../users' },
-        { icon: 'verified_user', label: 'Active users', value: k.activeUsers, color: '#22c55e', link: '../users', queryParams: { status: 'ACTIVE' } },
-        { icon: 'flag', label: 'Pending reports', value: k.pending, color: '#f59e0b', link: '../reports', queryParams: { status: 'PENDING' } },
-        { icon: 'assignment', label: 'Guide applications', value: k.applications, color: '#8b5cf6', link: '../guide-applications' },
-        { icon: 'person_off', label: 'Suspended', value: k.suspended, color: '#f97316', link: '../users', queryParams: { status: 'SUSPENDED' } },
-        { icon: 'block', label: 'Banned', value: k.banned, color: '#ef4444', link: '../users', queryParams: { status: 'BANNED' } },
+        { icon: 'group', label: 'Total users', value: k.totalUsers, tone: 'blue', link: '../users' },
+        { icon: 'verified_user', label: 'Active users', value: k.activeUsers, tone: 'green', link: '../users', queryParams: { status: 'ACTIVE' }, hint: `${activePct}% of all users` },
+        { icon: 'flag', label: 'Pending reports', value: k.pending, tone: 'amber', link: '../reports', queryParams: { status: 'PENDING' }, hint: k.pending ? 'Needs review' : undefined },
+        { icon: 'badge', label: 'Guide applications', value: k.applications, tone: 'violet', link: '../guide-applications', hint: k.applications ? 'Waiting for you' : undefined },
+        { icon: 'person_off', label: 'Suspended', value: k.suspended, tone: 'orange', link: '../users', queryParams: { status: 'SUSPENDED' } },
+        { icon: 'block', label: 'Banned', value: k.banned, tone: 'rose', link: '../users', queryParams: { status: 'BANNED' } },
       ]);
+      this.attention.set(k.pending + k.applications);
       this.loaded.set(true);
     });
 
-    // Trust level distribution
     this.users.list({ size: 200 }).subscribe((p) => {
-      const counts = new Map<TrustLevel, number>();
-      for (const tl of TRUST_LEVELS) counts.set(tl.level, 0);
+      const counts = new Map(TRUST_LEVELS.map((t) => [t.level, 0]));
       for (const u of p.content) counts.set(u.trustLevel, (counts.get(u.trustLevel) ?? 0) + 1);
-      const max = Math.max(...counts.values(), 1);
-      this.trustDist.set(TRUST_LEVELS.map((tl) => ({
-        level: tl.level,
-        label: label(tl.level),
-        count: counts.get(tl.level) ?? 0,
-        percent: ((counts.get(tl.level) ?? 0) / max) * 100,
-        color: TRUST_COLORS[tl.level],
-      })));
+      this.trustDist.set(TRUST_LEVELS.map((t) => ({ label: label(t.level), value: counts.get(t.level) ?? 0, color: TRUST_LEVEL_COLORS[t.level] })));
     });
 
-    // Activity feed data
-    this.reportsApi.list({ status: 'PENDING', size: 5 }).subscribe((p) => this.latestReports.set(p.content));
-    this.reviewsApi.search({ size: 5, sort: 'createdAt,desc' }).subscribe((p) => this.latestReviews.set(p.content));
-    this.reportsApi.list({ status: 'RESOLVED', size: 3 }).subscribe((p) => this.resolvedReports.set(p.content));
+    this.loadFeed();
+  }
+
+  private loadFeed(): void {
+    forkJoin({
+      pending: this.reportsApi.list({ status: 'PENDING', size: 5 }),
+      reviews: this.reviewsApi.search({ size: 5, sort: 'createdAt,desc' }),
+      resolved: this.reportsApi.list({ status: 'RESOLVED', size: 3 }),
+    }).subscribe({
+      next: (f) => {
+        this.latestReports.set(f.pending.content);
+        this.latestReviews.set(f.reviews.content);
+        this.resolvedReports.set(f.resolved.content);
+        this.feedLoaded.set(true);
+      },
+      error: () => this.feedLoaded.set(true),
+    });
+  }
+
+  protected open(r: Report): void {
+    this.dialog.open(ReportDecisionDialog, { data: r, panelClass: 'ur-dialog' })
+      .afterClosed().subscribe((changed) => { if (changed) this.ngOnInit(); });
   }
 }
