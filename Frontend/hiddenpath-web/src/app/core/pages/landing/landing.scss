@@ -1,0 +1,83 @@
+/* ── Landing-page design tokens (copied from ur-theme, scoped to lp-) ── */
+:root {
+  --lp-bg: #f5f6fa;
+  --lp-card: #ffffff;
+  --lp-border: #e7e9f0;
+  --lp-ink: #101828;
+  --lp-muted: #667085;
+  --lp-soft: #f2f4f7;
+  --lp-radius: 18px;
+  --lp-shadow: 0 1px 2px rgba(16,24,40,.04), 0 6px 20px -10px rgba(16,24,40,.10);
+  --lp-shadow-hover: 0 2px 4px rgba(16,24,40,.04), 0 18px 36px -14px rgba(16,24,40,.22);
+  --lp-hero: linear-gradient(120deg, #eef4ff 0%, #f4f0ff 48%, #fff4ea 100%);
+
+  --lp-blue: #2f6bff;   --lp-blue-soft: #e8efff;
+  --lp-green: #12a150;   --lp-green-soft: #e3f7ea;
+  --lp-amber: #e08a00;   --lp-amber-soft: #fff4dc;
+  --lp-violet: #7a4cf0;  --lp-violet-soft: #f0eaff;
+  --lp-orange: #ea5a0c;  --lp-orange-soft: #ffeedf;
+  --lp-rose: #e02d55;    --lp-rose-soft: #ffe7ec;
+}
+
+/* ── Reveal animation ── */
+[appReveal] {
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity .5s ease-out, transform .5s ease-out;
+}
+[appReveal].lp-revealed {
+  opacity: 1;
+  transform: none;
+}
+
+/* ── Stagger children inside a revealed container ── */
+.lp-stagger[appReveal] > * {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity .4s ease-out, transform .4s ease-out;
+}
+.lp-stagger[appReveal].lp-revealed > * {
+  opacity: 1;
+  transform: none;
+}
+@for $i from 1 through 12 {
+  .lp-stagger[appReveal].lp-revealed > *:nth-child(#{$i}) {
+    transition-delay: #{($i - 1) * 60}ms;
+  }
+}
+
+/* ── Hover lift for cards ── */
+.lp-lift {
+  transition: transform .22s ease, box-shadow .22s ease;
+}
+.lp-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--lp-shadow-hover);
+}
+
+/* ── Float animation for hero decorations ── */
+@keyframes lpFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+/* ── Line draw animation ── */
+@keyframes lpDraw {
+  to { stroke-dashoffset: 0; }
+}
+
+/* ── Reduced motion ── */
+@media (prefers-reduced-motion: reduce) {
+  [appReveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .lp-stagger[appReveal] > * {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .lp-lift, .lp-lift:hover { transition: none; transform: none; }
+  .lp-float { animation: none !important; }
+}
