@@ -20,6 +20,7 @@ services:
       - "${KEYCLOAK_PORT:-8180}:8080"
     volumes:
       - ./keycloak/import:/opt/keycloak/data/import
+      - ./keycloak/themes/hiddenpath:/opt/keycloak/themes/hiddenpath:ro
     healthcheck:
       # The image has no curl/wget: probe the management port with bash.
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q 'UP' <&3"]
