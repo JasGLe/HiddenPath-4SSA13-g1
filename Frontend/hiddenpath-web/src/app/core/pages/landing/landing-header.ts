@@ -17,9 +17,9 @@ import { AuthService } from '@core/auth/auth.service';
           HiddenPath
         </a>
         <div class="nav-links">
-          <a href="#features" class="nav-link">Features</a>
-          <a href="#how-it-works" class="nav-link">How it works</a>
-          <a href="#actors" class="nav-link">Travelers &amp; guides</a>
+          <button class="nav-link" (click)="scrollTo('features')">Features</button>
+          <button class="nav-link" (click)="scrollTo('how-it-works')">How it works</button>
+          <button class="nav-link" (click)="scrollTo('actors')">Travelers &amp; guides</button>
         </div>
         <div class="actions">
           @if (auth.authenticated()) {
@@ -34,9 +34,9 @@ import { AuthService } from '@core/auth/auth.service';
           <mat-icon>menu</mat-icon>
         </button>
         <mat-menu #mobileMenu="matMenu">
-          <a mat-menu-item href="#features">Features</a>
-          <a mat-menu-item href="#how-it-works">How it works</a>
-          <a mat-menu-item href="#actors">Travelers &amp; guides</a>
+          <button mat-menu-item (click)="scrollTo('features')">Features</button>
+          <button mat-menu-item (click)="scrollTo('how-it-works')">How it works</button>
+          <button mat-menu-item (click)="scrollTo('actors')">Travelers &amp; guides</button>
           <hr/>
           @if (auth.authenticated()) {
             <a mat-menu-item routerLink="/">Go to my space</a>
@@ -75,6 +75,7 @@ import { AuthService } from '@core/auth/auth.service';
     .logo mat-icon { font-size: 20px; width: 20px; height: 20px; }
     .nav-links { display: flex; gap: 4px; margin-left: 24px; }
     .nav-link {
+      border: none; background: none; cursor: pointer; font-family: inherit;
       text-decoration: none; color: var(--lp-ink, #101828); font-size: 14px; font-weight: 500;
       padding: 6px 14px; border-radius: 999px; transition: background .15s;
     }
@@ -108,5 +109,10 @@ export class LandingHeader implements OnInit {
     window.addEventListener('scroll', onScroll, { passive: true });
     this.destroyRef.onDestroy(() => window.removeEventListener('scroll', onScroll));
     onScroll();
+  }
+
+  protected scrollTo(id: string): void {
+    const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' as const : 'smooth' as const;
+    document.getElementById(id)?.scrollIntoView({ behavior });
   }
 }

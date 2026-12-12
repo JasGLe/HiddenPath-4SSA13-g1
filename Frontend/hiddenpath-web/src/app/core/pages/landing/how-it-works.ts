@@ -45,7 +45,9 @@ import { RevealOnScrollDirective } from './reveal-on-scroll.directive';
     }
     .line-svg { width: 4px; height: 100%; }
     .draw-v {
-      stroke-dasharray: 320; stroke-dashoffset: 320;
+      stroke-dashoffset: 320;
+    }
+    .lp-revealed .draw-v {
       animation: lpDrawV 1.5s ease-out forwards 0.3s;
     }
     @keyframes lpDrawV { to { stroke-dashoffset: 0; } }

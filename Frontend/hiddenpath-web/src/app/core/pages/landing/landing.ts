@@ -24,7 +24,6 @@ import { LandingFooter } from './landing-footer';
   `,
   styles: `
     :host { display: block; overflow-x: hidden; }
-    main { scroll-behavior: smooth; }
   `,
 })
 export class WelcomePage {}

@@ -16,14 +16,14 @@ import { AuthService } from '@core/auth/auth.service';
         </div>
         <div class="ft-col">
           <h4>Product</h4>
-          <a href="#features">Features</a>
-          <a href="#how-it-works">How it works</a>
-          <a href="#actors">Travelers &amp; guides</a>
+          <button class="ft-link" (click)="scrollTo('features')">Features</button>
+          <button class="ft-link" (click)="scrollTo('how-it-works')">How it works</button>
+          <button class="ft-link" (click)="scrollTo('actors')">Travelers &amp; guides</button>
         </div>
         <div class="ft-col">
           <h4>Account</h4>
-          <a href="javascript:void(0)" (click)="auth.login('/')">Log in</a>
-          <a href="javascript:void(0)" (click)="auth.register('/app/account')">Create account</a>
+          <button class="ft-link" (click)="auth.login('/')">Log in</button>
+          <button class="ft-link" (click)="auth.register('/app/account')">Create account</button>
         </div>
         <div class="ft-col">
           <h4>Project</h4>
@@ -56,6 +56,12 @@ import { AuthService } from '@core/auth/auth.service';
     h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #98a2b3; }
     a { text-decoration: none; color: #cfd4dc; font-size: 14px; transition: color .15s; }
     a:hover { color: #fff; }
+    .ft-link {
+      border: none; background: none; cursor: pointer; font-family: inherit;
+      text-decoration: none; color: #cfd4dc; font-size: 14px; transition: color .15s;
+      padding: 0; text-align: left;
+    }
+    .ft-link:hover { color: #fff; }
     .stack { margin: 0; font-size: 13px; color: #98a2b3; line-height: 1.5; }
     .ft-bottom {
       max-width: 1200px; margin: 40px auto 0; padding: 20px 0;
@@ -73,4 +79,9 @@ import { AuthService } from '@core/auth/auth.service';
 export class LandingFooter {
   protected readonly auth = inject(AuthService);
   protected readonly year = new Date().getFullYear();
+
+  protected scrollTo(id: string): void {
+    const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' as const : 'smooth' as const;
+    document.getElementById(id)?.scrollIntoView({ behavior });
+  }
 }

@@ -19,6 +19,11 @@
   --lp-rose: #e02d55;    --lp-rose-soft: #ffe7ec;
 }
 
+/* ── Scroll offset for fixed header ── */
+#features, #how-it-works, #actors {
+  scroll-margin-top: 72px;
+}
+
 /* ── Reveal animation ── */
 [appReveal] {
   opacity: 0;
@@ -50,9 +55,11 @@
 .lp-lift {
   transition: transform .22s ease, box-shadow .22s ease;
 }
-.lp-lift:hover {
+.lp-lift:hover,
+.lp-stagger.lp-revealed > .lp-lift:hover {
   transform: translateY(-3px);
   box-shadow: var(--lp-shadow-hover);
+  transition-delay: 0s;
 }
 
 /* ── Float animation for hero decorations ── */

@@ -47,20 +47,20 @@ const ACTORS: Actor[] = [
       <div class="actors-inner" appReveal>
         <h2 id="actors-title" class="section-title">Built for two roles</h2>
         <p class="section-sub">Whether you explore or lead, HiddenPath has you covered. Moderated by our team.</p>
-        <div class="toggle" role="tablist" aria-label="Choose role"
+        <div class="toggle"
              (mouseenter)="pauseRotation()" (mouseleave)="resumeRotation()"
              (focusin)="pauseRotation()" (focusout)="resumeRotation()">
           @for (a of actors; track a.key) {
-            <button role="tab" class="tab" [class.active]="active() === a.key"
-                    [attr.aria-selected]="active() === a.key"
-                    [attr.aria-controls]="'panel-' + a.key"
-                    [id]="'tab-' + a.key"
+            <button class="tab" [class.active]="active() === a.key"
+                    [attr.aria-pressed]="active() === a.key"
                     (click)="select(a.key)">{{ a.title }}</button>
           }
         </div>
         @for (a of actors; track a.key) {
           @if (active() === a.key) {
-            <div class="panel" role="tabpanel" [id]="'panel-' + a.key" [attr.aria-labelledby]="'tab-' + a.key">
+            <div class="panel"
+                 (mouseenter)="pauseRotation()" (mouseleave)="resumeRotation()"
+                 (focusin)="pauseRotation()" (focusout)="resumeRotation()">
               <div class="panel-inner">
                 <div class="avatar" [style.background]="a.avatarColor" aria-hidden="true">
                   <mat-icon class="avatar-icon">{{ a.avatarIcon }}</mat-icon>
@@ -142,7 +142,8 @@ export class Actors implements OnInit {
 
   ngOnInit(): void {
     if (typeof window === 'undefined') return;
-    this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    this.destroyRef.onDestroy(() => this.clearTimer());
     if (!this.reducedMotion) this.startRotation();
   }
 
@@ -160,7 +161,6 @@ export class Actors implements OnInit {
     this.timerId = setInterval(() => {
       this.active.update((v) => (v === 'traveler' ? 'guide' : 'traveler'));
     }, 6000);
-    this.destroyRef.onDestroy(() => this.clearTimer());
   }
 
   private clearTimer(): void {

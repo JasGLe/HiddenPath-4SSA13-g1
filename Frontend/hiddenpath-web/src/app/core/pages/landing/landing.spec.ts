@@ -52,7 +52,7 @@ describe('Landing page', () => {
   it('renders both actors', () => {
     const fixture = TestBed.createComponent(WelcomePage);
     fixture.detectChanges();
-    const tabs = fixture.nativeElement.querySelectorAll('app-actors [role="tab"]');
+    const tabs = fixture.nativeElement.querySelectorAll('app-actors .tab');
     expect(tabs.length).toBe(2);
     expect(tabs[0].textContent).toContain('Traveler');
     expect(tabs[1].textContent).toContain('Guide');

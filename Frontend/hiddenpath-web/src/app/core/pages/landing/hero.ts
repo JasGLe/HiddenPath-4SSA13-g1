@@ -42,8 +42,8 @@ import { AuthService } from '@core/auth/auth.service';
             <circle cx="40" cy="30" r="8" fill="#2f6bff" opacity="0.8"/>
             <circle cx="160" cy="130" r="6" fill="#7a4cf0" opacity="0.7"/>
             <circle cx="80" cy="230" r="7" fill="#ea5a0c" opacity="0.7"/>
-            <path class="draw-line" d="M40 38 C60 80, 140 90, 160 124" stroke="#2f6bff" stroke-width="2" stroke-dasharray="4 4" fill="none"/>
-            <path class="draw-line" d="M160 136 C140 170, 100 190, 80 223" stroke="#7a4cf0" stroke-width="2" stroke-dasharray="4 4" fill="none"/>
+            <path class="draw-line" d="M40 38 C60 80, 140 90, 160 124" stroke="#2f6bff" stroke-width="2.5" stroke-dasharray="4 4" fill="none"/>
+            <path class="draw-line" d="M160 136 C140 170, 100 190, 80 223" stroke="#7a4cf0" stroke-width="2.5" stroke-dasharray="4 4" fill="none"/>
           </svg>
         </div>
       </div>
@@ -90,18 +90,13 @@ import { AuthService } from '@core/auth/auth.service';
     .review { top: 20px; right: 10px; animation: lpFloat 4s ease-in-out infinite; }
     .booking { bottom: 40px; left: 0; animation: lpFloat 4s ease-in-out infinite 1s; }
     .lp-float { animation-name: lpFloat; }
-    @keyframes lpFloat {
-      0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(-10px); }
-    }
     .path-svg {
-      position: absolute; top: 10px; left: 50px; width: 200px; height: 260px; opacity: .5;
+      position: absolute; top: 10px; left: 50px; width: 200px; height: 260px; opacity: .75;
     }
     .draw-line {
-      stroke-dasharray: 200; stroke-dashoffset: 200;
+      stroke-dashoffset: 200;
       animation: lpDraw 2s ease-out forwards 0.5s;
     }
-    @keyframes lpDraw { to { stroke-dashoffset: 0; } }
 
     @media (max-width: 960px) {
       .hero-inner { flex-direction: column; text-align: center; }
