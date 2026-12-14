@@ -11,12 +11,7 @@ public final class MessagingNames {
 
     public static final String SOURCE = "user-reputation-service";
 
-    // Internal domain events of user-reputation
-    public static final String REPUTATION_EXCHANGE = "reputation.events";
-    public static final String REPUTATION_DLX = "reputation.events.dlx";
-    public static final String REVIEW_CREATED_KEY = "reputation.review.created";
-    public static final String TRUST_RECOMPUTE_QUEUE = "user-reputation.trust-recompute";
-    public static final String TRUST_RECOMPUTE_DLQ = "user-reputation.trust-recompute.dlq";
+    // Domain events (review.created → trust recompute…) live on hiddenpath.events: see events.DomainEvents
 
     // Shared notification-service channel
     public static final String NOTIFICATION_EXCHANGE = "hiddenpath.notifications";
