@@ -13,7 +13,9 @@
   --hp-soft: #f2f4f7;
   --hp-radius: 18px;
   --hp-shadow: 0 1px 2px rgba(16,24,40,.04), 0 18px 40px -18px rgba(16,24,40,.18);
+  --hp-shadow-hover: 0 2px 4px rgba(16,24,40,.04), 0 24px 48px -16px rgba(16,24,40,.22);
   --hp-hero: linear-gradient(120deg, #eef4ff 0%, #f4f0ff 48%, #fff4ea 100%);
+  --hp-gradient: linear-gradient(135deg, #2f6bff, #7a4cf0);
 
   --hp-blue: #2f6bff;
   --hp-blue-hover: #245cd6;
@@ -43,76 +45,126 @@
   --keycloak-card-top-color: transparent;
 }
 
+/* ── Animations ── */
+@keyframes hpFadeUp {
+  from { opacity: 0; transform: translateY(18px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes hpFloat {
+  0%, 100% { transform: translate(0, 0); }
+  50%      { transform: translate(0, -8px); }
+}
+
+@keyframes hpPulse {
+  0%, 100% { opacity: .5; }
+  50%      { opacity: .9; }
+}
+
+@keyframes hpGradientShift {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
 /* ── Page background ── */
 .login-pf body,
 body.kc-login {
   background: var(--hp-hero) !important;
+  background-size: 200% 200% !important;
+  animation: hpGradientShift 16s ease infinite;
   font-family: 'Roboto', 'Helvetica Neue', Arial, sans-serif;
   min-height: 100vh;
   position: relative;
 }
 
-/* Soft decorative blobs */
+/* Decorative floating circles */
 .login-pf body::before,
 body.kc-login::before {
   content: '';
   position: fixed;
-  top: -120px;
-  right: -80px;
-  width: 400px;
-  height: 400px;
+  top: -60px;
+  right: -40px;
+  width: 320px;
+  height: 320px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(47,107,255,.08) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(47,107,255,.10) 0%, transparent 70%);
   pointer-events: none;
   z-index: 0;
+  animation: hpFloat 6s ease-in-out infinite;
 }
 
 .login-pf body::after,
 body.kc-login::after {
   content: '';
   position: fixed;
-  bottom: -100px;
-  left: -60px;
-  width: 350px;
-  height: 350px;
+  bottom: -60px;
+  left: -40px;
+  width: 280px;
+  height: 280px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(122,76,240,.07) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(122,76,240,.08) 0%, transparent 70%);
   pointer-events: none;
   z-index: 0;
+  animation: hpFloat 6s ease-in-out infinite 3s;
+}
+
+/* Third decorative dot (via login container) */
+.pf-v5-c-login__container::before {
+  content: '';
+  position: fixed;
+  top: 40%;
+  left: -120px;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(234,90,12,.06) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+  animation: hpFloat 7s ease-in-out infinite 1.5s;
 }
 
 /* ── Header / brand ── */
 #kc-header {
   padding-top: 40px;
-  padding-bottom: 8px;
+  padding-bottom: 4px;
   position: relative;
   z-index: 1;
+  animation: hpFadeUp .5s ease-out both;
 }
 
 #kc-header-wrapper {
-  font-size: 0 !important;          /* hide the default text */
+  font-size: 0 !important;
   color: transparent !important;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 0;
 }
 
+/* Logo icon */
 #kc-header-wrapper::before {
   content: '';
   display: block;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   background: url('../img/logo.svg') no-repeat center / contain;
   flex-shrink: 0;
+  margin-bottom: 10px;
+  filter: drop-shadow(0 4px 12px rgba(47,107,255,.35));
 }
 
+/* Brand name */
 #kc-header-wrapper::after {
   content: 'HiddenPath';
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--hp-ink);
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  background: var(--hp-gradient);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
   font-family: 'Roboto', 'Helvetica Neue', Arial, sans-serif;
 }
 
@@ -120,8 +172,10 @@ body.kc-login::after {
 .pf-v5-c-login__main,
 #kc-login.pf-v5-c-login__main,
 .card-pf {
-  background: var(--hp-card) !important;
-  border: 1px solid var(--hp-border) !important;
+  background: rgba(255,255,255,.85) !important;
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255,255,255,.6) !important;
   border-radius: var(--hp-radius) !important;
   box-shadow: var(--hp-shadow) !important;
   padding: 36px 40px !important;
@@ -130,17 +184,34 @@ body.kc-login::after {
   position: relative;
   z-index: 1;
   /* remove the 4px top-border from keycloak.v2 */
-  border-top: 1px solid var(--hp-border) !important;
+  border-top: 1px solid rgba(255,255,255,.6) !important;
+  /* Gradient accent bar at the very top */
+  overflow: hidden;
+  animation: hpFadeUp .5s ease-out .1s both;
+}
+
+/* Gradient accent strip at the top of the card */
+.pf-v5-c-login__main::before,
+#kc-login.pf-v5-c-login__main::before,
+.card-pf::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--hp-gradient);
+  border-radius: var(--hp-radius) var(--hp-radius) 0 0;
 }
 
 /* Wider card for the registration page */
-body[data-page-id="login-register"],
-body[data-page-id="login-login-register"] {
-  .pf-v5-c-login__main,
-  #kc-login.pf-v5-c-login__main,
-  .card-pf {
-    max-width: 520px;
-  }
+body[data-page-id="login-register"] .pf-v5-c-login__main,
+body[data-page-id="login-register"] #kc-login.pf-v5-c-login__main,
+body[data-page-id="login-register"] .card-pf,
+body[data-page-id="login-login-register"] .pf-v5-c-login__main,
+body[data-page-id="login-login-register"] #kc-login.pf-v5-c-login__main,
+body[data-page-id="login-login-register"] .card-pf {
+  max-width: 520px;
 }
 
 /* ── Page title ── */
@@ -149,8 +220,21 @@ body[data-page-id="login-login-register"] {
   font-weight: 800 !important;
   letter-spacing: -0.02em;
   color: var(--hp-ink) !important;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
   line-height: 1.25;
+}
+
+/* Subtitle instruction text */
+.pf-v5-c-login__main-header-desc,
+#kc-header .kc-header-title + * {
+  font-size: 14px;
+  color: var(--hp-muted);
+  margin-bottom: 8px;
+}
+
+/* ── Form groups – tighter spacing ── */
+.pf-v5-c-form__group {
+  margin-bottom: 16px !important;
 }
 
 /* ── Inputs ── */
@@ -164,15 +248,15 @@ body[data-page-id="login-login-register"] {
 .pf-v5-c-form-control > textarea,
 input.pf-v5-c-form-control,
 select.pf-v5-c-form-control {
-  height: 44px !important;
+  height: 46px !important;
   border-radius: 10px !important;
-  border: 1px solid #d0d5dd !important;
+  border: 1.5px solid #d0d5dd !important;
   padding: 8px 14px !important;
   font-size: 15px;
   font-family: 'Roboto', 'Helvetica Neue', Arial, sans-serif;
-  background: var(--hp-card);
+  background: rgba(255,255,255,.8);
   color: var(--hp-ink);
-  transition: border-color .15s ease, box-shadow .15s ease;
+  transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
 }
 
 .pf-v5-c-form-control > input:focus,
@@ -181,7 +265,12 @@ input.pf-v5-c-form-control:focus,
 select.pf-v5-c-form-control:focus {
   border-color: var(--hp-blue) !important;
   box-shadow: 0 0 0 4px var(--hp-blue-soft) !important;
+  background: #ffffff;
   outline: none !important;
+}
+
+.pf-v5-c-form-control > input::placeholder {
+  color: #98a2b3;
 }
 
 /* Neutralise PatternFly's bottom-border decorations on form controls */
@@ -197,28 +286,47 @@ select.pf-v5-c-form-control:focus {
   color: var(--hp-ink);
 }
 
+/* ── Checkbox / remember-me ── */
+.pf-v5-c-check__input {
+  accent-color: var(--hp-blue);
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+.pf-v5-c-check__label {
+  font-size: 14px;
+  color: var(--hp-muted);
+}
+
 /* ── Primary button ── */
 .pf-v5-c-button.pf-m-primary,
 #kc-login .pf-v5-c-button.pf-m-primary,
 input[type="submit"].pf-v5-c-button.pf-m-primary {
   width: 100%;
-  height: 44px;
+  height: 46px;
   border-radius: 10px !important;
-  background-color: var(--hp-blue) !important;
-  border-color: var(--hp-blue) !important;
+  background: var(--hp-gradient) !important;
+  border: none !important;
   color: #fff !important;
   font-weight: 600;
   font-size: 15px;
   font-family: 'Roboto', 'Helvetica Neue', Arial, sans-serif;
-  transition: background-color .15s ease, transform .15s ease, box-shadow .15s ease;
+  transition: transform .2s ease, box-shadow .2s ease, opacity .2s ease;
   cursor: pointer;
+  position: relative;
+  overflow: hidden;
 }
 
 .pf-v5-c-button.pf-m-primary:hover {
-  background-color: var(--hp-blue-hover) !important;
-  border-color: var(--hp-blue-hover) !important;
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px -4px rgba(47,107,255,.4);
+  box-shadow: 0 6px 20px -4px rgba(47,107,255,.45);
+  opacity: .95;
+}
+
+.pf-v5-c-button.pf-m-primary:active {
+  transform: translateY(0);
+  box-shadow: 0 2px 8px -2px rgba(47,107,255,.3);
 }
 
 .pf-v5-c-button.pf-m-primary:focus-visible {
@@ -233,6 +341,7 @@ input[type="submit"].pf-v5-c-button.pf-m-primary {
 a.pf-v5-c-button.pf-m-link {
   color: var(--hp-blue) !important;
   font-weight: 500;
+  transition: color .15s ease;
 }
 
 .pf-v5-c-button.pf-m-link:hover,
@@ -243,6 +352,7 @@ a.pf-v5-c-button.pf-m-link {
 /* ── Links ── */
 a {
   color: var(--hp-blue);
+  transition: color .15s ease;
 }
 
 a:hover {
@@ -264,6 +374,12 @@ a:hover {
   text-decoration: underline;
 }
 
+/* ── Forgot password link ── */
+#kc-form-options {
+  margin-top: -4px;
+  margin-bottom: 8px;
+}
+
 /* ── Language select ── */
 #kc-locale ul,
 .kc-locale-dropdown .pf-v5-c-menu__content,
@@ -271,6 +387,8 @@ a:hover {
   border-radius: 10px !important;
   border: 1px solid var(--hp-border);
   box-shadow: var(--hp-shadow);
+  background: rgba(255,255,255,.95);
+  backdrop-filter: blur(12px);
 }
 
 #kc-locale-dropdown > a,
@@ -289,6 +407,7 @@ a:hover {
   border: 1px solid var(--hp-rose) !important;
   border-radius: 10px !important;
   color: var(--hp-rose) !important;
+  animation: hpFadeUp .3s ease-out;
 }
 
 .pf-v5-c-alert.pf-m-danger .pf-v5-c-alert__title,
@@ -302,6 +421,7 @@ a:hover {
   border: 1px solid var(--hp-green) !important;
   border-radius: 10px !important;
   color: var(--hp-green) !important;
+  animation: hpFadeUp .3s ease-out;
 }
 
 .pf-v5-c-alert.pf-m-success .pf-v5-c-alert__title,
@@ -313,40 +433,59 @@ a:hover {
   background-color: #fff4dc !important;
   border: 1px solid #e08a00 !important;
   border-radius: 10px !important;
+  animation: hpFadeUp .3s ease-out;
 }
 
 .pf-v5-c-alert.pf-m-info {
   background-color: var(--hp-blue-soft) !important;
   border: 1px solid var(--hp-blue) !important;
   border-radius: 10px !important;
+  animation: hpFadeUp .3s ease-out;
 }
 
 /* ── Password visibility toggle ── */
 .pf-v5-c-input-group .pf-v5-c-button {
   border-radius: 0 10px 10px 0 !important;
-  border: 1px solid #d0d5dd !important;
+  border: 1.5px solid #d0d5dd !important;
   border-left: none !important;
   color: var(--hp-muted) !important;
-  background: var(--hp-card) !important;
+  background: rgba(255,255,255,.8) !important;
+  transition: color .15s ease;
+}
+
+.pf-v5-c-input-group .pf-v5-c-button:hover {
+  color: var(--hp-ink) !important;
 }
 
 .pf-v5-c-input-group .pf-v5-c-form-control > input {
   border-radius: 10px 0 0 10px !important;
 }
 
+/* ── Dividers / separators ── */
+.pf-v5-c-login__main-footer-links::before {
+  content: '';
+  display: block;
+  height: 1px;
+  background: var(--hp-border);
+  margin: 16px 0;
+}
+
 /* ── Info band / registration footer ── */
 #kc-info,
 .pf-v5-c-login__main-footer-band {
   text-align: center;
-  margin-top: 16px;
+  margin-top: 20px;
   font-size: 14px;
   color: var(--hp-muted);
+  animation: hpFadeUp .5s ease-out .25s both;
+  position: relative;
+  z-index: 1;
 }
 
 #kc-info a,
 .pf-v5-c-login__main-footer-band a {
   color: var(--hp-blue) !important;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 /* ── Footer copyright ── */
@@ -358,9 +497,9 @@ a:hover {
 }
 
 .pf-v5-c-login__footer::after {
-  content: '\00A9  HiddenPath';
+  content: '\00A9  HiddenPath \2014  Discover hidden experiences';
   display: block;
-  font-size: 13px;
+  font-size: 12px;
   color: var(--hp-muted);
   margin-top: 24px;
   font-family: 'Roboto', 'Helvetica Neue', Arial, sans-serif;
@@ -368,10 +507,10 @@ a:hover {
 
 /* Fallback: if the page doesn't have .pf-v5-c-login__footer, add it via the container */
 .pf-v5-c-login__container::after {
-  content: '\00A9  HiddenPath';
+  content: '\00A9  HiddenPath \2014  Discover hidden experiences';
   display: block;
   text-align: center;
-  font-size: 13px;
+  font-size: 12px;
   color: var(--hp-muted);
   padding: 24px 0;
   font-family: 'Roboto', 'Helvetica Neue', Arial, sans-serif;
@@ -381,6 +520,23 @@ a:hover {
 .pf-v5-c-login__footer ~ .pf-v5-c-login__container::after,
 .pf-v5-c-login__container:has(.pf-v5-c-login__footer)::after {
   display: none;
+}
+
+/* ── Social / identity provider buttons ── */
+.pf-v5-c-login__main-footer-links-item-link,
+#kc-social-providers a {
+  border-radius: 10px !important;
+  border: 1.5px solid var(--hp-border) !important;
+  font-weight: 500;
+  padding: 10px 16px !important;
+  transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+
+.pf-v5-c-login__main-footer-links-item-link:hover,
+#kc-social-providers a:hover {
+  border-color: var(--hp-blue) !important;
+  box-shadow: 0 2px 8px rgba(47,107,255,.12);
+  transform: translateY(-1px);
 }
 
 /* ── Focus rings (accessibility) ── */
@@ -397,25 +553,26 @@ textarea:focus-visible {
   box-shadow: 0 0 0 4px var(--hp-blue-soft) !important;
 }
 
-/* ── Social / identity provider buttons ── */
-.pf-v5-c-login__main-footer-links-item-link,
-#kc-social-providers a {
-  border-radius: 10px !important;
-  border: 1px solid var(--hp-border) !important;
-  font-weight: 500;
-}
-
 /* ── Responsive ── */
 @media (max-width: 600px) {
   #kc-header {
-    padding-top: 24px;
+    padding-top: 28px;
+  }
+
+  #kc-header-wrapper::before {
+    width: 36px;
+    height: 36px;
+  }
+
+  #kc-header-wrapper::after {
+    font-size: 20px;
   }
 
   .pf-v5-c-login__main,
   #kc-login.pf-v5-c-login__main,
   .card-pf {
     margin: 0 16px !important;
-    padding: 28px 20px !important;
+    padding: 28px 22px !important;
     max-width: none !important;
     border-radius: 16px !important;
   }
@@ -456,5 +613,16 @@ textarea:focus-visible {
   *::after {
     transition: none !important;
     animation: none !important;
+  }
+
+  .pf-v5-c-login__main,
+  #kc-login.pf-v5-c-login__main,
+  .card-pf,
+  #kc-header,
+  #kc-info,
+  .pf-v5-c-login__main-footer-band {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
   }
 }
