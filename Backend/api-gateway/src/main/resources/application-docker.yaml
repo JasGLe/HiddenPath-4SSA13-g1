@@ -1,0 +1,15 @@
+# Profile "docker": the gateway as a container on the hiddenpath-net network.
+# Finds the services through the two Eureka containers and registers with its container
+# hostname (not 127.0.0.1). Routes, load balancers and CORS come from application.yaml.
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://eureka-1:8761/eureka/,http://eureka-2:8762/eureka/}
+  instance:
+    prefer-ip-address: false
+    hostname: ${HOSTNAME:api-gateway}
+    instance-id: ${spring.application.name}:${HOSTNAME:api-gateway}:${server.port}
+
+logging:
+  file:
+    name: /app/logs/api-gateway-${HOSTNAME:local}.log
