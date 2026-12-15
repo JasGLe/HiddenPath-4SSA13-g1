@@ -1,6 +1,15 @@
 # Profile "docker": the gateway as a container on the hiddenpath-net network.
 # Finds the services through the two Eureka containers and registers with its container
 # hostname (not 127.0.0.1). Routes, load balancers and CORS come from application.yaml.
+# The container can't reach localhost:8180: keys come from Keycloak's container name, the
+# issuer (iss claim) stays the public URL http://localhost:8180/realms/hiddenpath.
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://keycloak:8080/realms/hiddenpath/protocol/openid-connect/certs}
+
 eureka:
   client:
     service-url:

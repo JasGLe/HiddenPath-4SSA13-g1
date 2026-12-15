@@ -7,6 +7,7 @@ import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
+import com.hiddenpath.userreputationservice.security.BearerTokens;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
@@ -95,6 +96,8 @@ public class DomainEventOutbox {
                 .aggregateId(aggregateId)
                 .envelope(jsonMapper.writeValueAsString(envelope))
                 .createdAt(now)
+                // token of the user who caused the event, sent as AMQP header by the relay, then erased
+                .authToken(BearerTokens.current().orElse(null))
                 .build());
         log.info("Outbox: {} for {} (event {})", envelope.routingKey(), aggregateId, envelope.eventId());
     }

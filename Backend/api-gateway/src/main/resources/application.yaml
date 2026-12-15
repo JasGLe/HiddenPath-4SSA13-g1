@@ -5,6 +5,14 @@ server:
 spring:
   application:
     name: api-gateway
+  # Keycloak: every token must have iss = this issuer (Keycloak's fixed public URL, see
+  # infra/docker-compose.yml KC_HOSTNAME). Keys are downloaded from the JWK set URI.
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/hiddenpath}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/hiddenpath/protocol/openid-connect/certs}
   cloud:
     gateway:
       server:
@@ -40,6 +48,42 @@ spring:
                     statusCodes:
                       - 500
                       - 503
+
+            # User & Reputation (2 replicas, Random load balancer). Filters run in this order:
+            # CircuitBreaker wraps Retry, so one client call = one call for the circuit breaker.
+            - id: user-reputation-circuit-breaker
+              order: -1
+              uri: lb://USER-REPUTATION-SERVICE
+              metadata:
+                # A stopped container's IP doesn't answer at all: without a short connect timeout
+                # the call would hang (Netty default 45 s) instead of moving to the other replica.
+                connect-timeout: 2000
+                # A replica that accepts the connection but doesn't answer within 4 s = failure.
+                response-timeout: 4000
+              predicates:
+                - Path=/user-reputation-service/**
+              filters:
+                - StripPrefix=1
+                - name: CircuitBreaker
+                  args:
+                    name: userReputationCircuitBreaker
+                    fallbackUri: forward:/fallback/user-reputation
+                    # gateway-level failures only: a 500 from the service is a real error
+                    # (bug, validation...) and is returned to the client as is
+                    statusCodes:
+                      - 502
+                      - 503
+                      - 504
+                # GET only (idempotent): a replica that can't be reached is retried once on the
+                # other replica (RetryAwareRandomLoadBalancer skips the one that just failed).
+                # POST/PUT/DELETE are never replayed: the first call may already have changed data.
+                - name: Retry
+                  args:
+                    retries: 1
+                    methods: GET
+                    series:
+                    statuses: BAD_GATEWAY, SERVICE_UNAVAILABLE, GATEWAY_TIMEOUT
+                    exceptions: java.io.IOException, java.util.concurrent.TimeoutException, org.springframework.cloud.gateway.support.TimeoutException
 
             - id: notification-swagger
               order: -1
@@ -122,3 +166,23 @@ resilience4j:
         failureRateThreshold: 50
         waitDurationInOpenState: 10s
         permittedNumberOfCallsInHalfOpenState: 2
+
+      # User & Reputation: over the last 10 calls (at least 5), 50 % failures -> OPEN.
+      # OPEN for 15 s: every call gets the fallback at once, without touching the replicas.
+      # Then HALF_OPEN: 3 test calls decide between CLOSED (service back) and OPEN again.
+      userReputationCircuitBreaker:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 15s
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+
+  timelimiter:
+    instances:
+      # Whole call (retry included) longer than 10 s -> fallback "Délai de réponse dépassé".
+      # Must cover 2 attempts (connect 2 s / response 4 s each, see the route metadata).
+      # Resilience4j's default (1 s) is too short for calls that go on to booking/experience.
+      userReputationCircuitBreaker:
+        timeoutDuration: 10s

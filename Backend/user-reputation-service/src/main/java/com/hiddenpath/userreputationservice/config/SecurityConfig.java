@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain filterChain(HttpSecurity http, JwtAuthenticationConverter jwtAuthConverter) throws Exception {
         return http
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(a -> a
@@ -34,11 +34,17 @@ public class SecurityConfig {
                         ).permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o
-                        .jwt(j -> j.jwtAuthenticationConverter(jwtAuthConverter())))
+                        .jwt(j -> j.jwtAuthenticationConverter(jwtAuthConverter)))
                 .build();
     }
 
-    private JwtAuthenticationConverter jwtAuthConverter() {
+    /**
+     * Keycloak puts the realm roles in realm_access.roles; Spring expects authorities "ROLE_x".
+     * admin -> ROLE_admin, so hasRole('admin') works. A bean so that RabbitMQ listeners
+     * (RabbitListenerSecurityAdvice) build exactly the same authentication as HTTP requests.
+     */
+    @Bean
+    public JwtAuthenticationConverter jwtAuthenticationConverter() {
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(jwt -> {
             Map<String, Object> realmAccess = jwt.getClaim("realm_access");
@@ -46,6 +52,7 @@ public class SecurityConfig {
                 return List.of();
             }
 
+            @SuppressWarnings("unchecked")
             Collection<String> roles =
                     (Collection<String>) realmAccess.get("roles");
 

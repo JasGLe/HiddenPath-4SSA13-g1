@@ -237,7 +237,7 @@ Les données sont stockées dans les volumes Docker `hiddenpath-infra_mongo_data
 ## 7. Personnaliser (ports, mots de passe, version)
 
 Créer un fichier `.env` dans `infra/` (ex. `KEYCLOAK_PORT=8181`) : `docker compose` le lit automatiquement.
-Variables disponibles : `KEYCLOAK_VERSION`, `KEYCLOAK_PORT`, `KEYCLOAK_ADMIN`, `KEYCLOAK_ADMIN_PASSWORD`,
+Variables disponibles : `KEYCLOAK_VERSION`, `KEYCLOAK_PORT`, `KEYCLOAK_PUBLIC_URL`, `KEYCLOAK_ADMIN`, `KEYCLOAK_ADMIN_PASSWORD`,
 `MONGO_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `RABBITMQ_PORT`, `RABBITMQ_UI_PORT`,
 `MAILPIT_VERSION`, `MAILPIT_SMTP_PORT`, `MAILPIT_UI_PORT`.
 Si vous changez un port ou un identifiant, pensez à adapter la configuration du service correspondant
@@ -250,7 +250,10 @@ Si vous changez un port ou un identifiant, pensez à adapter la configuration du
   Exportez d'abord le realm Keycloak si besoin (§5.1), puis : `docker rm -f hiddenpath_keycloak hiddenpath-mongodb hiddenpath-rabbitmq hiddenpath-mailpit`.
 - **`port is already allocated`** : un autre programme utilise le port ; arrêtez-le ou changez le port dans `.env`.
 - **Token refusé (401) par un service** : l'`iss` du token doit être exactement
-  `http://localhost:8180/realms/hiddenpath`. Obtenez le token via `localhost:8180`, pas via `127.0.0.1` ni une IP.
+  `http://localhost:8180/realms/hiddenpath`. Keycloak a une URL publique fixe (`KC_HOSTNAME`), donc
+  l'`iss` est le même que le token soit demandé via `localhost:8180`, `127.0.0.1:8180` ou `keycloak:8080`
+  (depuis un conteneur). Si vous changez `KEYCLOAK_PORT`, mettez aussi `KEYCLOAK_PUBLIC_URL` dans `.env`
+  et l'`issuer-uri` des services. Vérifiez l'`iss` sur https://jwt.io ou avec `jq` (voir SECURITY-TESTS).
 - **Keycloak reste `starting`** : `docker compose logs keycloak` ; le premier démarrage peut prendre jusqu'à une minute.
 - **« Keycloak admin client is not configured »** à l'approbation d'un guide : `KEYCLOAK_ADMIN_CLIENT_SECRET`
   n'est pas défini (§5.5). Une erreur 503 « admin API call failed » : secret faux ou realm ancien → §2.1.
