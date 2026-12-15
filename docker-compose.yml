@@ -1,0 +1,156 @@
+# HiddenPath - whole platform in Docker
+#
+#   cp .env.example .env            # then set DB_PASSWORD and KEYCLOAK_ADMIN_CLIENT_SECRET
+#   docker compose up -d            # pulls the jasserr/* images from Docker Hub
+#   docker compose up -d --build    # or builds them from the sources of this repo
+#
+# Start order (depends_on + healthchecks):
+#   postgres / rabbitmq / keycloak / mailpit / mongodb
+#     -> eureka-1 + eureka-2
+#       -> user-reputation (2 replicas)
+#         -> api-gateway
+#           -> web
+#
+# Every container is on the "hiddenpath-net" network and has its own volume.
+# Run guide: RUN-DOCKER.md
+name: hiddenpath
+
+# Keycloak, RabbitMQ, MongoDB, Mailpit (shared infra, also usable on its own)
+include:
+  - infra/docker-compose.yml
+
+x-java-service: &java-service
+  restart: unless-stopped
+  networks: [hiddenpath-net]
+
+services:
+  # ---------- Databases (one per microservice) ----------
+  postgres-user-reputation:
+    image: postgres:17
+    container_name: hiddenpath-postgres-user-reputation
+    restart: unless-stopped
+    networks: [hiddenpath-net]
+    environment:
+      POSTGRES_DB: user_reputation_db
+      POSTGRES_USER: hiddenpath
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    ports:
+      # Optional, for DBeaver / psql from the Mac. 5434 so it doesn't clash with the local Postgres (5433).
+      - "${USER_REPUTATION_DB_PORT:-5434}:5432"
+    volumes:
+      - user_reputation_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hiddenpath -d user_reputation_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ---------- Service discovery: 2 Eureka servers replicating each other ----------
+  eureka-1:
+    <<: *java-service
+    image: jasserr/hiddenpath-eureka-server:${TAG:-1.0.0}
+    build: ./Backend/eureka-server
+    container_name: hiddenpath-eureka-1
+    hostname: eureka-1
+    environment:
+      SERVER_PORT: 8761
+      EUREKA_HOSTNAME: eureka-1
+      EUREKA_PEER_URL: http://eureka-2:8762/eureka/
+    ports:
+      - "8761:8761"
+    volumes:
+      - eureka_logs:/app/logs
+
+  eureka-2:
+    <<: *java-service
+    image: jasserr/hiddenpath-eureka-server:${TAG:-1.0.0}
+    build: ./Backend/eureka-server   # same image as eureka-1 (build cache makes it instant)
+    container_name: hiddenpath-eureka-2
+    hostname: eureka-2
+    environment:
+      SERVER_PORT: 8762
+      EUREKA_HOSTNAME: eureka-2
+      EUREKA_PEER_URL: http://eureka-1:8761/eureka/
+    ports:
+      - "8762:8762"
+    volumes:
+      - eureka_logs:/app/logs
+
+  # ---------- Microservices ----------
+  user-reputation:
+    <<: *java-service
+    image: jasserr/hiddenpath-user-reputation:${TAG:-1.0.0}
+    build: ./Backend/user-reputation-service
+    # 2 instances behind the gateway (Random load balancer). No container_name and no host
+    # port: each replica gets its own name and both are only reached through the gateway.
+    deploy:
+      replicas: ${USER_REPUTATION_REPLICAS:-2}
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD}
+      KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:-}
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+    volumes:
+      - user_reputation_logs:/app/logs
+    depends_on:
+      postgres-user-reputation:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+      eureka-1:
+        condition: service_healthy
+      eureka-2:
+        condition: service_healthy
+
+  # Teammates: add your service the same way (own database container + depends_on + volume), e.g.
+  # postgres-booking: ...
+  # booking-service:
+  #   <<: *java-service
+  #   image: <dockerhub-user>/hiddenpath-booking:1.0.0
+  #   build: ./Backend/booking-service
+  #   depends_on: { postgres-booking: { condition: service_healthy }, eureka-1: { condition: service_healthy } }
+  # experience-service, guide-service, itinerary-service, notification-service (uses mongodb): same pattern.
+
+  # ---------- Single entry point ----------
+  api-gateway:
+    <<: *java-service
+    image: jasserr/hiddenpath-api-gateway:${TAG:-1.0.0}
+    build: ./Backend/api-gateway
+    container_name: hiddenpath-api-gateway
+    ports:
+      - "8888:8888"
+    volumes:
+      - gateway_logs:/app/logs
+    depends_on:
+      eureka-1:
+        condition: service_healthy
+      eureka-2:
+        condition: service_healthy
+      user-reputation:
+        condition: service_healthy
+
+  # ---------- Frontend (calls the APIs only through the gateway) ----------
+  web:
+    image: jasserr/hiddenpath-web:${TAG:-1.0.0}
+    build: ./Frontend/hiddenpath-web
+    container_name: hiddenpath-web
+    restart: unless-stopped
+    networks: [hiddenpath-net]
+    ports:
+      - "4200:80"   # same URL as ng serve, so Keycloak redirects and gateway CORS work unchanged
+    volumes:
+      - web_logs:/var/log/nginx
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+
+volumes:
+  user_reputation_pgdata:
+  user_reputation_logs:
+  eureka_logs:
+  gateway_logs:
+  web_logs:

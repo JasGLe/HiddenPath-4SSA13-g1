@@ -3,12 +3,12 @@ package com.hiddenpath.userreputationservice.messaging;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
-import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.FanoutExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
+import org.springframework.amqp.support.converter.MessageConversionException;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.boot.amqp.autoconfigure.RabbitListenerRetrySettingsCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -30,7 +30,8 @@ public class RabbitConfig {
 
     /**
      * Listener retry (spring.rabbitmq.listener.simple.retry.*) skips messages that can never succeed:
-     * an AmqpRejectAndDontRequeueException (e.g. invalid mail request) goes to the DLQ at once.
+     * an AmqpRejectAndDontRequeueException (e.g. invalid mail request, invalid domain event) or a
+     * body that cannot be converted (not JSON) goes to the DLQ at once.
      */
     @Bean
     public RabbitListenerRetrySettingsCustomizer noRetryForRejectedMessages() {
@@ -39,47 +40,11 @@ public class RabbitConfig {
 
     static boolean isRetryable(Throwable error) {
         for (Throwable t = error; t != null; t = t.getCause()) {
-            if (t instanceof AmqpRejectAndDontRequeueException) {
+            if (t instanceof AmqpRejectAndDontRequeueException || t instanceof MessageConversionException) {
                 return false;
             }
         }
         return true;
-    }
-
-    // ---- reputation.events: internal async trust-level recompute (F5) ----
-
-    @Bean
-    public TopicExchange reputationExchange() {
-        return new TopicExchange(REPUTATION_EXCHANGE, true, false);
-    }
-
-    @Bean
-    public DirectExchange reputationDeadLetterExchange() {
-        return new DirectExchange(REPUTATION_DLX, true, false);
-    }
-
-    @Bean
-    public Queue trustRecomputeQueue() {
-        return QueueBuilder.durable(TRUST_RECOMPUTE_QUEUE)
-                .deadLetterExchange(REPUTATION_DLX)
-                .deadLetterRoutingKey(TRUST_RECOMPUTE_DLQ)
-                .build();
-    }
-
-    @Bean
-    public Queue trustRecomputeDeadLetterQueue() {
-        return QueueBuilder.durable(TRUST_RECOMPUTE_DLQ).build();
-    }
-
-    @Bean
-    public Binding trustRecomputeBinding() {
-        return BindingBuilder.bind(trustRecomputeQueue()).to(reputationExchange()).with(REVIEW_CREATED_KEY);
-    }
-
-    @Bean
-    public Binding trustRecomputeDeadLetterBinding() {
-        return BindingBuilder.bind(trustRecomputeDeadLetterQueue())
-                .to(reputationDeadLetterExchange()).with(TRUST_RECOMPUTE_DLQ);
     }
 
     // ---- hiddenpath.notifications: shared notification-service channel (F5, F6, F7) ----

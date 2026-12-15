@@ -73,8 +73,12 @@ public class UserController {
     @Value("${server.port}")
     private String port;
 
+    @Value("${eureka.instance.instance-id:${spring.application.name}:${server.port}}")
+    private String instanceId;
+
+    /** Load-balancing demo: says which instance (port locally, container in Docker) answered. */
     @GetMapping("/instance")
     public String getInstance() {
-        return "Request handled by port: " + port;
+        return "Request handled by instance: " + instanceId + " (port " + port + ")";
     }
 }

@@ -1,6 +1,8 @@
 @use '@angular/material' as mat;
 // Light design layer of the user-reputation pages (all selectors prefixed ur-).
 @use './app/microservices/user-reputation/ui/ur-theme';
+// Landing page tokens and reveal animations (all selectors prefixed lp-).
+@use './app/core/pages/landing/landing';
 
 /* Light only: the app no longer follows the OS dark mode. */
 html {

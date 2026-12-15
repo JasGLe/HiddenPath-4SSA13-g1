@@ -2,6 +2,7 @@
   "id": "d2a7affb-273a-481d-8ea5-affbf3f621ea",
   "realm": "hiddenpath",
   "displayName": "HiddenPath",
+  "loginTheme": "hiddenpath",
   "notBefore": 0,
   "defaultSignatureAlgorithm": "RS256",
   "revokeRefreshToken": false,

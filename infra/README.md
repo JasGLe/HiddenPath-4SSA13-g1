@@ -186,6 +186,38 @@ quand un admin approuve une candidature. Le secret n'est pas dans le realm : Key
 ⚠️ Le secret **change à chaque fois que Keycloak est recréé** (§2.1) : recopiez-le et relancez
 user-reputation-service. Uniquement utile à la personne qui lance user-reputation-service.
 
+### 5.6 Theme de connexion `hiddenpath`
+
+Les fichiers du theme sont dans `keycloak/themes/hiddenpath/login/` et montes en lecture seule dans le
+conteneur via un volume Docker. En mode `start-dev`, Keycloak ne met pas les themes en cache :
+**toute modification CSS ou FTL est visible apres un simple rafraichissement du navigateur**
+(pas besoin de redemarrer le conteneur).
+
+Fichiers :
+
+| Fichier | Role |
+|---|---|
+| `theme.properties` | Herite de `keycloak.v2`, charge `hiddenpath.css` apres les styles PatternFly |
+| `resources/css/hiddenpath.css` | Surcharges CSS (couleurs, typographie, carte, boutons, responsive) |
+| `resources/img/logo.svg` | Logo chip (carre arrondi gradient + boussole blanche) |
+| `messages/messages_fr.properties` | Titres personnalises en francais |
+| `messages/messages_en.properties` | Titres personnalises en anglais |
+
+**Appliquer le theme :**
+
+- **Premiere installation / recréation** : le realm JSON contient `"loginTheme": "hiddenpath"`,
+  donc `docker compose up -d --wait keycloak` (ou `--force-recreate`) l'applique automatiquement.
+- **Sur un Keycloak existant (sans recréer)** : admin console http://localhost:8180/admin → realm
+  **hiddenpath** → **Realm settings** → **Themes** → *Login theme* = `hiddenpath` → **Save**.
+  Ou en ligne de commande :
+  ```zsh
+  docker exec hiddenpath_keycloak /opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master --user admin --password admin
+  docker exec hiddenpath_keycloak /opt/keycloak/bin/kcadm.sh update realms/hiddenpath -s loginTheme=hiddenpath
+  ```
+
+Si le theme n'apparait pas dans la liste, le volume n'est pas monte :
+`docker exec hiddenpath_keycloak ls /opt/keycloak/themes/hiddenpath/login`.
+
 ## 6. Commandes utiles
 
 | Action | Commande (dans `infra/`) |

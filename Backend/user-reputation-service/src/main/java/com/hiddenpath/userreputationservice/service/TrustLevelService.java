@@ -1,18 +1,16 @@
 package com.hiddenpath.userreputationservice.service;
 
-import com.hiddenpath.userreputationservice.client.ExperienceClient;
-import com.hiddenpath.userreputationservice.client.dto.ExperienceDto;
 import com.hiddenpath.userreputationservice.dto.UserResponse;
 import com.hiddenpath.userreputationservice.entity.User;
 import com.hiddenpath.userreputationservice.entity.enums.TrustLevel;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
+import com.hiddenpath.userreputationservice.events.projection.ExperienceReadModel;
 import com.hiddenpath.userreputationservice.exception.BadRequestException;
 import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
 import com.hiddenpath.userreputationservice.repository.ReviewRepository;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
-import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -24,7 +22,8 @@ import java.util.UUID;
 
 /**
  * Recomputes a guide's trust level from local review stats and from the number of
- * reviewed experiences that are still PUBLISHED in experience-service (OpenFeign).
+ * reviewed experiences that are still PUBLISHED (local snapshot from experience.* events,
+ * OpenFeign to experience-service as fallback).
  */
 @Slf4j
 @Service
@@ -35,7 +34,7 @@ public class TrustLevelService {
 
     private final UserRepository userRepository;
     private final ReviewRepository reviewRepository;
-    private final ExperienceClient experienceClient;
+    private final ExperienceReadModel experienceReadModel;
     private final ApplicationEventPublisher events;
 
     @Transactional
@@ -72,21 +71,12 @@ public class TrustLevelService {
     }
 
     /**
-     * One Feign call per reviewed experience. A removed experience (404) just counts as
-     * not published; any other remote failure propagates (mapped to 503 by the handler).
+     * Local snapshot first, one Feign call per unknown experience. A removed experience just counts
+     * as not published; any other remote failure propagates (mapped to 503 by the handler).
      */
     private long countPublishedExperiences(List<UUID> experienceIds) {
-        long published = 0;
-        for (UUID id : experienceIds) {
-            try {
-                ExperienceDto experience = experienceClient.getById(id);
-                if (experience != null && experience.isPublished()) {
-                    published++;
-                }
-            } catch (FeignException.NotFound e) {
-                log.debug("Experience {} no longer exists in experience-service", id);
-            }
-        }
-        return published;
+        return experienceIds.stream()
+                .filter(id -> experienceReadModel.find(id).map(e -> e.isPublished()).orElse(false))
+                .count();
     }
 }
