@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { MatTableModule } from '@angular/material/table';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
+import { MatIconModule } from '@angular/material/icon';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { PageHeader } from '@shared/ui/page-header';
@@ -14,48 +14,67 @@ import { ToastService } from '@shared/ui/toast.service';
 import { ReviewsApi } from '../data-access/reviews.api';
 import { Review } from '../data-access/models';
 import { StarRating } from '../ui/star-rating';
+import { Avatar } from '../ui/avatar';
+import { EmptyIllustration } from '../ui/empty-illustration';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** GET /api/reviews?guideId=&experienceId= · DELETE /api/reviews/{id} (admin) */
 @Component({
   selector: 'app-reviews-admin',
-  imports: [DatePipe, RouterLink, FormsModule, MatTableModule, MatPaginatorModule, MatButtonModule, MatCardModule, MatFormFieldModule,
-    MatInputModule, PageHeader, StarRating],
+  imports: [DatePipe, RouterLink, FormsModule, MatTableModule, MatPaginatorModule, MatButtonModule, MatFormFieldModule,
+    MatInputModule, MatIconModule, PageHeader, StarRating, Avatar, EmptyIllustration],
   template: `
-    <div class="page">
-      <app-page-header title="Reviews" [subtitle]="total() + ' review(s)'" />
-      <form class="filters" (ngSubmit)="apply()">
+    <div class="ur-page">
+      <app-page-header title="Reviews" [subtitle]="total() + ' review' + (total() === 1 ? '' : 's') + ' published'" />
+      <form class="ur-card filters" (ngSubmit)="apply()">
+        <mat-icon class="fi">filter_list</mat-icon>
         <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Guide id</mat-label><input matInput name="guide" [(ngModel)]="guideId" placeholder="UUID"></mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Experience id</mat-label><input matInput name="exp" [(ngModel)]="experienceId" placeholder="UUID"></mat-form-field>
-        <button mat-stroked-button type="submit">Filter</button>
+        <button mat-flat-button type="submit">Apply</button>
         <button mat-button type="button" (click)="clear()">Clear</button>
+        @if (invalid()) { <span class="error"><mat-icon>error</mat-icon> Ids must be UUIDs.</span> }
       </form>
-      @if (invalid()) { <p class="error">Ids must be UUIDs.</p> }
-      <mat-card class="table-box">
-        <table mat-table [dataSource]="rows()" class="full">
-          <ng-container matColumnDef="date"><th mat-header-cell *matHeaderCellDef>Date</th><td mat-cell *matCellDef="let r">{{ r.createdAt | date: 'mediumDate' }}</td></ng-container>
-          <ng-container matColumnDef="author"><th mat-header-cell *matHeaderCellDef>Author</th>
-            <td mat-cell *matCellDef="let r"><a [routerLink]="['/admin/reputation/users', r.authorId]">{{ r.authorName }}</a></td></ng-container>
-          <ng-container matColumnDef="guide"><th mat-header-cell *matHeaderCellDef>Guide</th>
-            <td mat-cell *matCellDef="let r"><a [routerLink]="['/admin/reputation/users', r.guideId]">profile</a></td></ng-container>
-          <ng-container matColumnDef="rating"><th mat-header-cell *matHeaderCellDef>Rating</th><td mat-cell *matCellDef="let r"><app-star-rating [value]="r.rating" /></td></ng-container>
-          <ng-container matColumnDef="comment"><th mat-header-cell *matHeaderCellDef>Comment</th><td mat-cell *matCellDef="let r">{{ r.comment || '–' }}</td></ng-container>
-          <ng-container matColumnDef="actions"><th mat-header-cell *matHeaderCellDef></th><td mat-cell *matCellDef="let r"><button mat-button class="danger" (click)="remove(r)">Delete</button></td></ng-container>
-          <tr mat-header-row *matHeaderRowDef="cols"></tr>
-          <tr mat-row *matRowDef="let row; columns: cols"></tr>
-        </table>
-        <mat-paginator [length]="total()" [pageSize]="size" [pageIndex]="page()" [pageSizeOptions]="[10, 20, 50]" (page)="onPage($event)" />
-      </mat-card>
+      <div class="ur-card ur-table-card">
+        @if (total() === 0) {
+          <app-empty icon="reviews" title="No reviews" message="No review matches these filters." />
+        } @else {
+          <div class="ur-scroll">
+            <table mat-table [dataSource]="rows()" class="ur-table">
+              <ng-container matColumnDef="author"><th mat-header-cell *matHeaderCellDef>Author</th>
+                <td mat-cell *matCellDef="let r"><a class="who" [routerLink]="['/admin/reputation/users', r.authorId]">
+                  <app-avatar [name]="r.authorName" [size]="32" />{{ r.authorName }}</a></td></ng-container>
+              <ng-container matColumnDef="rating"><th mat-header-cell *matHeaderCellDef>Rating</th><td mat-cell *matCellDef="let r"><app-star-rating [value]="r.rating" /></td></ng-container>
+              <ng-container matColumnDef="comment"><th mat-header-cell *matHeaderCellDef>Comment</th><td mat-cell *matCellDef="let r" class="comment">{{ r.comment || '–' }}</td></ng-container>
+              <ng-container matColumnDef="guide"><th mat-header-cell *matHeaderCellDef>Guide</th>
+                <td mat-cell *matCellDef="let r"><a mat-button [routerLink]="['/admin/reputation/users', r.guideId]">View guide</a></td></ng-container>
+              <ng-container matColumnDef="date"><th mat-header-cell *matHeaderCellDef>Date</th><td mat-cell *matCellDef="let r" class="ur-muted">{{ r.createdAt | date: 'd MMM y' }}</td></ng-container>
+              <ng-container matColumnDef="actions"><th mat-header-cell *matHeaderCellDef></th>
+                <td mat-cell *matCellDef="let r"><button mat-icon-button class="ur-danger-text del" (click)="remove(r)" aria-label="Delete review"><mat-icon>delete_outline</mat-icon></button></td></ng-container>
+              <tr mat-header-row *matHeaderRowDef="cols"></tr>
+              <tr mat-row *matRowDef="let row; columns: cols"></tr>
+            </table>
+          </div>
+          <mat-paginator [length]="total()" [pageSize]="size" [pageIndex]="page()" [pageSizeOptions]="[10, 20, 50]" (page)="onPage($event)" />
+        }
+      </div>
     </div>
   `,
-  styles: `.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; } .error { color: var(--mat-sys-error); margin: 0; } .danger { color: var(--mat-sys-error); }`,
+  styles: `
+    .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 18px; }
+    .fi { color: #98a2b3; }
+    .error { display: inline-flex; align-items: center; gap: 4px; color: #e02d55; font-size: 13px; }
+    .error mat-icon { font-size: 18px; width: 18px; height: 18px; }
+    .who { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: #101828; font-weight: 500; }
+    .comment { max-width: 420px; color: #344054; }
+    .del { color: #e02d55; }
+  `,
 })
 export class ReviewsPage implements OnInit {
   private readonly api = inject(ReviewsApi);
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
-  protected readonly cols = ['date', 'author', 'guide', 'rating', 'comment', 'actions'];
+  protected readonly cols = ['author', 'rating', 'comment', 'guide', 'date', 'actions'];
   protected readonly rows = signal<Review[]>([]);
   protected readonly total = signal(0);
   protected readonly page = signal(0);

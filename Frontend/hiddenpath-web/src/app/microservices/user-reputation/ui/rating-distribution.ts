@@ -8,24 +8,32 @@ import { StarRating } from './star-rating';
   selector: 'app-rating-distribution',
   imports: [StarRating, DecimalPipe],
   template: `
-    <div class="avg"><span class="big">{{ rep().averageRating | number: '1.1-1' }}</span>
-      <app-star-rating [value]="rep().averageRating" /><span class="muted">{{ rep().totalReviews }} reviews</span></div>
+    <div class="avg">
+      <span class="big">{{ rep().averageRating | number: '1.1-1' }}</span>
+      <div class="meta">
+        <app-star-rating [value]="rep().averageRating" />
+        <span class="ur-muted">{{ rep().totalReviews }} review{{ rep().totalReviews === 1 ? '' : 's' }}</span>
+      </div>
+    </div>
     @for (row of rows(); track row.star) {
       <div class="row">
-        <span class="star">{{ row.star }}★</span>
+        <span class="star">{{ row.star }} <span class="s">★</span></span>
         <div class="track"><div class="fill" [style.width.%]="row.percent"></div></div>
         <span class="n">{{ row.count }}</span>
       </div>
     }
   `,
   styles: `
-    :host { display: flex; flex-direction: column; gap: 8px; }
-    .avg { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-    .big { font-size: 40px; font-weight: 700; }
-    .row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
-    .star { width: 28px; } .n { width: 28px; text-align: right; color: var(--mat-sys-on-surface-variant); }
-    .track { flex: 1; height: 10px; border-radius: 5px; background: var(--mat-sys-surface-container-high); }
-    .fill { height: 10px; border-radius: 5px; background: #b45309; }
+    :host { display: flex; flex-direction: column; gap: 10px; }
+    .avg { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+    .big { font-size: 44px; font-weight: 700; letter-spacing: -0.03em; color: #101828; line-height: 1; }
+    .meta { display: flex; flex-direction: column; gap: 2px; font-size: 18px; }
+    .row { display: grid; grid-template-columns: 34px 1fr 28px; align-items: center; gap: 10px; font-size: 13px; }
+    .star { color: #344054; font-weight: 500; } .s { color: #f5a524; }
+    .n { text-align: right; color: #667085; }
+    .track { height: 8px; border-radius: 999px; background: #f2f4f7; overflow: hidden; }
+    .fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ffc94d, #f59e0b);
+      transition: width .8s cubic-bezier(0.2, 0.7, 0.2, 1); }
   `,
 })
 export class RatingDistribution {

@@ -4,20 +4,11 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { AuthService } from '@core/auth/auth.service';
 
-const centered = `:host { display: flex; justify-content: center; padding: 64px 16px; }
-  mat-card { max-width: 480px; width: 100%; padding: 16px; text-align: center; }`;
+export { WelcomePage } from './landing/landing';
 
-@Component({
-  selector: 'app-welcome',
-  imports: [MatButtonModule, MatCardModule],
-  template: `<mat-card>
-    <h1>HiddenPath</h1>
-    <p>Discover hidden experiences with local guides.</p>
-    <button mat-flat-button (click)="auth.login('/')">Log in</button>
-  </mat-card>`,
-  styles: centered,
-})
-export class WelcomePage { protected readonly auth = inject(AuthService); }
+const centered = `:host { display: flex; justify-content: center; padding: 64px 16px; }
+  mat-card { max-width: 480px; width: 100%; padding: 16px; text-align: center; }
+  .actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }`;
 
 @Component({
   selector: 'app-front-home',

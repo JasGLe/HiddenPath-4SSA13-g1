@@ -24,7 +24,7 @@ interface MenuGroup { name: string; items: MenuItem[]; }
       @if (handset()) {
         <button mat-icon-button aria-label="Menu" (click)="nav.toggle()"><mat-icon>menu</mat-icon></button>
       }
-      <a routerLink="/" class="brand">HiddenPath</a>
+      <a routerLink="/" class="brand"><span class="logo"><mat-icon>explore</mat-icon></span>HiddenPath</a>
       @if (area() === 'admin') { <span class="tag">Back office</span> }
       <span class="spacer"></span>
       @if (auth.hasRole('admin')) {
@@ -46,7 +46,7 @@ interface MenuGroup { name: string; items: MenuItem[]; }
           <div class="group">{{ g.name }}</div>
           <mat-nav-list>
             @for (item of g.items; track item.link) {
-              <a mat-list-item [routerLink]="item.link" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: false }"
+              <a mat-list-item [routerLink]="item.link" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: exact(item) }"
                  (click)="handset() && nav.close()">
                 <mat-icon matListItemIcon>{{ item.icon }}</mat-icon>
                 <span matListItemTitle>{{ item.label }}</span>
@@ -60,17 +60,22 @@ interface MenuGroup { name: string; items: MenuItem[]; }
   `,
   styles: `
     :host { display: flex; flex-direction: column; height: 100vh; }
-    .bar { gap: 8px; border-bottom: 1px solid var(--mat-sys-outline-variant); background: var(--mat-sys-surface); }
-    .bar.admin { background: var(--mat-sys-inverse-surface); color: var(--mat-sys-inverse-on-surface); }
-    .bar.admin a, .bar.admin button { color: inherit; }
-    .brand { font-weight: 700; text-decoration: none; color: inherit; }
-    .tag { font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--mat-sys-tertiary); color: var(--mat-sys-on-tertiary); }
+    .bar { gap: 8px; height: 64px; border-bottom: 1px solid #e7e9f0; background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: saturate(180%) blur(12px); color: #101828; position: relative; z-index: 2; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -0.02em; text-decoration: none; color: inherit; }
+    .logo { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: #fff;
+      background: linear-gradient(135deg, #2f6bff, #7a4cf0); box-shadow: 0 4px 12px -4px rgba(47, 107, 255, 0.6); }
+    .logo mat-icon { font-size: 20px; width: 20px; height: 20px; }
+    .tag { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: #f0eaff; color: #7a4cf0; }
     .spacer { flex: 1; }
-    .container { flex: 1; }
-    .side { width: 250px; padding-top: 8px; }
-    .group { font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: .04em; padding: 12px 16px 0; color: var(--mat-sys-on-surface-variant); }
-    .active { background: var(--mat-sys-secondary-container); }
-    .content { padding: 24px 32px; box-sizing: border-box; }
+    .container { flex: 1; background: #f5f6fa; }
+    .side { width: 256px; padding: 8px 12px; border-right: 1px solid #e7e9f0; background: #ffffff; }
+    .group { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; padding: 16px 12px 4px; color: #98a2b3; }
+    .side a.mat-mdc-list-item { border-radius: 12px; margin: 2px 0; }
+    .active { background: #e8efff; }
+    .active, .active .mat-icon { color: #2f6bff !important; }
+    .active span { color: #2f6bff; font-weight: 600; }
+    .content { padding: 28px 32px; box-sizing: border-box; background: #f5f6fa; }
     @media (max-width: 600px) { .content { padding: 16px; } }
   `,
 })
@@ -81,9 +86,15 @@ export class Shell {
   protected readonly handset = toSignal(
     inject(BreakpointObserver).observe('(max-width: 800px)').pipe(map((r) => r.matches)), { initialValue: false });
 
+  /** A link that is the parent of another menu link is only active on its own page. */
+  protected exact(item: MenuItem): boolean {
+    return this.all.flat().some((i) => i.link.startsWith(item.link + '/'));
+  }
+
   protected readonly groups = computed<MenuGroup[]>(() => {
     const items = this.all.flat()
-      .filter((i) => i.area === this.area() && this.auth.hasAnyRole(i.roles ?? []))
+      .filter((i) => i.area === this.area() && this.auth.hasAnyRole(i.roles ?? [])
+        && !(i.hideForRoles ?? []).some((r) => this.auth.roles().includes(r)))
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     const byGroup = new Map<string, MenuItem[]>();
     for (const i of items) {

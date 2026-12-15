@@ -7,6 +7,7 @@ export interface MenuItem {
   icon: string;            // Material icon name
   link: string;            // absolute router link
   roles?: string[];        // any of these realm roles; empty = everyone in the area
+  hideForRoles?: string[]; // hidden when the user has any of these roles (e.g. "Become a guide" for guides)
   group?: string;          // section title in the menu, usually the microservice name
   order?: number;
 }

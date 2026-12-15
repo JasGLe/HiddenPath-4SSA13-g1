@@ -1,18 +1,16 @@
 package com.hiddenpath.userreputationservice.service;
 
-import com.hiddenpath.userreputationservice.client.BookingClient;
-import com.hiddenpath.userreputationservice.client.ExperienceClient;
 import com.hiddenpath.userreputationservice.client.dto.BookingDto;
-import com.hiddenpath.userreputationservice.client.dto.ExperienceDto;
 import com.hiddenpath.userreputationservice.dto.TravelerProfileResponse;
 import com.hiddenpath.userreputationservice.entity.User;
 import com.hiddenpath.userreputationservice.entity.enums.TravelerBadge;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
+import com.hiddenpath.userreputationservice.events.projection.BookingReadModel;
+import com.hiddenpath.userreputationservice.events.projection.ExperienceReadModel;
 import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
 import com.hiddenpath.userreputationservice.repository.ReviewRepository;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
-import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -27,9 +25,9 @@ import java.util.TreeSet;
 import java.util.UUID;
 
 /**
- * Traveler-side reputation computed from booking-service (completed / cancelled
- * bookings), experience-service (cities of completed experiences) and local reviews.
- * Computed on demand, not persisted.
+ * Traveler-side reputation computed from bookings (completed / cancelled), cities of the
+ * completed experiences and local reviews. Bookings and experiences come from the local
+ * snapshots (booking.* / experience.* events), OpenFeign as fallback. Computed on demand.
  */
 @Slf4j
 @Service
@@ -39,8 +37,8 @@ public class TravelerProfileService {
 
     private final UserRepository userRepository;
     private final ReviewRepository reviewRepository;
-    private final BookingClient bookingClient;
-    private final ExperienceClient experienceClient;
+    private final BookingReadModel bookingReadModel;
+    private final ExperienceReadModel experienceReadModel;
 
     public TravelerProfileResponse profile(UUID userId) {
         User user = userRepository.findById(userId)
@@ -49,7 +47,7 @@ public class TravelerProfileService {
             throw new ConflictException("Traveler profile unavailable for banned user");
         }
 
-        List<BookingDto> bookings = bookingClient.getByUser(userId);
+        List<BookingDto> bookings = bookingReadModel.bookingsOf(userId);
         long completed = bookings.stream().filter(BookingDto::isCompleted).count();
         long cancelled = bookings.stream().filter(BookingDto::isCancelled).count();
         Double reliability = (completed + cancelled) == 0 ? null
@@ -76,14 +74,9 @@ public class TravelerProfileService {
     private List<String> citiesOf(Set<UUID> experienceIds) {
         Set<String> cities = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (UUID id : experienceIds) {
-            try {
-                ExperienceDto experience = experienceClient.getById(id);
-                if (experience != null && experience.city() != null && !experience.city().isBlank()) {
-                    cities.add(experience.city().trim());
-                }
-            } catch (FeignException.NotFound e) {
-                log.debug("Experience {} no longer exists, skipped", id);
-            }
+            experienceReadModel.find(id)
+                    .filter(experience -> experience.city() != null && !experience.city().isBlank())
+                    .ifPresent(experience -> cities.add(experience.city().trim()));
         }
         return new ArrayList<>(cities);
     }
