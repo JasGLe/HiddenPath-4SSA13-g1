@@ -1,8 +1,13 @@
 
 using MongoDB.Driver;
+using NotificationService.Clients;
+using NotificationService.Exceptions;
 using NotificationService.Health;
+using NotificationService.Messaging;
 using NotificationService.Models;
+using NotificationService.Services;
 using Steeltoe.Discovery.Eureka;
+using Steeltoe.Discovery.HttpClients;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -53,15 +58,56 @@ builder.Services.AddSingleton<IMongoCollection<Notification>>(
     }
 );
 
-// MongoDB health check
+// Notification business services
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<INotificationStore, MongoNotificationStore>();
+builder.Services.AddSingleton<NotificationWriter>();
+builder.Services.AddHostedService<MongoIndexInitializer>();
+builder.Services.AddScoped<ReputationDigestService>();
+
+// Async #1: RabbitMQ consumer of the Spring services' notifications
+builder.Services.Configure<RabbitMqOptions>(
+    builder.Configuration.GetSection(RabbitMqOptions.SectionName));
+builder.Services.AddSingleton<NotificationMessageHandler>();
+builder.Services.AddSingleton<ReputationNotificationConsumer>();
+builder.Services.AddHostedService(
+    serviceProvider => serviceProvider.GetRequiredService<ReputationNotificationConsumer>());
+
+// Sync #1: HTTP client to user-reputation-service, resolved through Eureka
+var userReputationUrl =
+    builder.Configuration["UserReputation:BaseUrl"] ?? "http://user-reputation-service/";
+
+var userReputationClient = builder.Services.AddHttpClient<IUserReputationClient, UserReputationClient>(
+    client => client.BaseAddress = new Uri(userReputationUrl));
+
+// Outer handler: timeout per attempt, 2 retries on 5xx/timeouts, circuit breaker.
+userReputationClient.AddStandardResilienceHandler(options =>
+{
+    options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(5);
+    options.Retry.MaxRetryAttempts = 2;
+    options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(20);
+});
+
+// Inner handler: replaces "user-reputation-service" with an instance found in Eureka
+// (resolved again on every retry).
+userReputationClient.AddServiceDiscovery();
+
+// Business errors -> ProblemDetails (401/404/409/503)
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+
+// Health checks (MongoDB + RabbitMQ)
 builder.Services
     .AddHealthChecks()
-    .AddCheck<MongoHealthCheck>("mongodb");
+    .AddCheck<MongoHealthCheck>("mongodb")
+    .AddCheck<RabbitMqHealthCheck>("rabbitmq");
 
 // Eureka Discovery Client
 builder.Services.AddEurekaDiscoveryClient();
 
 var app = builder.Build();
+
+app.UseExceptionHandler();
 
 // Swagger
 app.UseSwagger();

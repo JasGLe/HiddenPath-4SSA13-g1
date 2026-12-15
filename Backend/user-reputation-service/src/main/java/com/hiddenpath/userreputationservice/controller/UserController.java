@@ -1,5 +1,12 @@
 package com.hiddenpath.userreputationservice.controller;
 
+import com.hiddenpath.userreputationservice.dto.PageResponse;
+import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.web.bind.annotation.RequestParam;
+
 import com.hiddenpath.userreputationservice.dto.UserCreateRequest;
 import com.hiddenpath.userreputationservice.dto.UserResponse;
 import com.hiddenpath.userreputationservice.dto.UserStatusRequest;
@@ -31,6 +38,16 @@ public class UserController {
         return ResponseEntity.created(URI.create("/api/users/" + created.id())).body(created);
     }
 
+    /** Admin back office: paginated user list, optional status filter and text search. */
+    @PreAuthorize("hasRole('admin')")
+    @GetMapping
+    public PageResponse<UserResponse> list(
+            @RequestParam(required = false) UserStatus status,
+            @RequestParam(required = false) String q,
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        return userService.search(status, q, pageable);
+    }
+
     @GetMapping("/me")
     public UserResponse me(@AuthenticationPrincipal Jwt jwt) {
         return userService.getByKeycloakId(jwt.getSubject());
@@ -56,8 +73,12 @@ public class UserController {
     @Value("${server.port}")
     private String port;
 
+    @Value("${eureka.instance.instance-id:${spring.application.name}:${server.port}}")
+    private String instanceId;
+
+    /** Load-balancing demo: says which instance (port locally, container in Docker) answered. */
     @GetMapping("/instance")
     public String getInstance() {
-        return "Request handled by port: " + port;
+        return "Request handled by instance: " + instanceId + " (port " + port + ")";
     }
 }

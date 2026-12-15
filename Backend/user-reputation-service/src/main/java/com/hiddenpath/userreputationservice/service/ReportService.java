@@ -8,6 +8,8 @@ import com.hiddenpath.userreputationservice.dto.ReportUpdateRequest;
 import com.hiddenpath.userreputationservice.entity.Report;
 import com.hiddenpath.userreputationservice.entity.User;
 import com.hiddenpath.userreputationservice.entity.enums.ReportStatus;
+import com.hiddenpath.userreputationservice.entity.enums.ReportTargetType;
+import org.springframework.data.jpa.domain.Specification;
 import com.hiddenpath.userreputationservice.exception.BadRequestException;
 import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
@@ -31,6 +33,7 @@ public class ReportService {
     private final ReviewRepository reviewRepository;
     private final UserRepository userRepository;
     private final UserService userService;
+    private final ModerationService moderationService;
 
     public ReportResponse create(Jwt jwt, ReportCreateRequest req) {
         User reporter = userService.requireCurrentUser(jwt);
@@ -67,20 +70,33 @@ public class ReportService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<ReportResponse> list(ReportStatus status, Pageable pageable) {
-        Page<Report> page = (status == null)
-                ? reportRepository.findAll(pageable)
-                : reportRepository.findByStatus(status, pageable);
+    public PageResponse<ReportResponse> list(ReportStatus status, ReportTargetType targetType, UUID targetId,
+                                             Pageable pageable) {
+        Specification<Report> spec = (root, query, cb) -> cb.conjunction();
+        if (status != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), status));
+        }
+        if (targetType != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("targetType"), targetType));
+        }
+        if (targetId != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("targetId"), targetId));
+        }
+        Page<Report> page = reportRepository.findAll(spec, pageable);
         return PageResponse.from(page.map(ReportResponse::from));
     }
 
     public ReportResponse update(UUID id, ReportUpdateRequest req) {
         Report report = reportRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Report not found: " + id));
+        ReportStatus previous = report.getStatus();
         report.setStatus(req.status());
         if (req.adminNote() != null) report.setAdminNote(req.adminNote());
         boolean closed = req.status() == ReportStatus.RESOLVED || req.status() == ReportStatus.REJECTED;
         report.setResolvedAt(closed ? Instant.now() : null);
+        if (previous != ReportStatus.RESOLVED && req.status() == ReportStatus.RESOLVED) {
+            moderationService.onReportConfirmed(report); // F7
+        }
         return ReportResponse.from(report);
     }
 }

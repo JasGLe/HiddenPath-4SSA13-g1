@@ -1,5 +1,6 @@
 package com.hiddenpath.userreputationservice.entity;
 
+import com.hiddenpath.userreputationservice.entity.enums.TrustLevel;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
 import jakarta.persistence.*;
 import lombok.*;
@@ -46,6 +47,11 @@ public class User {
     @Column(nullable = false)
     @Builder.Default
     private UserStatus status = UserStatus.ACTIVE;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    @Builder.Default
+    private TrustLevel trustLevel = TrustLevel.NEWCOMER;
 
     @CreationTimestamp
     @Column(updatable = false)
