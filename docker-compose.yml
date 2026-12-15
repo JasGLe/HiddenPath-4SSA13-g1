@@ -48,7 +48,7 @@ services:
   # ---------- Service discovery: 2 Eureka servers replicating each other ----------
   eureka-1:
     <<: *java-service
-    image: jasserr/hiddenpath-eureka-server:${TAG:-1.0.0}
+    image: jasserr/hiddenpath-eureka-server:${EUREKA_TAG:-${TAG:-1.0.0}}
     build: ./Backend/eureka-server
     container_name: hiddenpath-eureka-1
     hostname: eureka-1
@@ -63,7 +63,7 @@ services:
 
   eureka-2:
     <<: *java-service
-    image: jasserr/hiddenpath-eureka-server:${TAG:-1.0.0}
+    image: jasserr/hiddenpath-eureka-server:${EUREKA_TAG:-${TAG:-1.0.0}}
     build: ./Backend/eureka-server   # same image as eureka-1 (build cache makes it instant)
     container_name: hiddenpath-eureka-2
     hostname: eureka-2
@@ -79,7 +79,7 @@ services:
   # ---------- Microservices ----------
   user-reputation:
     <<: *java-service
-    image: jasserr/hiddenpath-user-reputation:${TAG:-1.0.0}
+    image: jasserr/hiddenpath-user-reputation:${USER_REPUTATION_TAG:-${TAG:-1.0.0}}
     build: ./Backend/user-reputation-service
     # 2 instances behind the gateway (Random load balancer). No container_name and no host
     # port: each replica gets its own name and both are only reached through the gateway.
@@ -118,7 +118,7 @@ services:
   # ---------- Single entry point ----------
   api-gateway:
     <<: *java-service
-    image: jasserr/hiddenpath-api-gateway:${TAG:-1.0.0}
+    image: jasserr/hiddenpath-api-gateway:${GATEWAY_TAG:-${TAG:-1.0.0}}
     build: ./Backend/api-gateway
     container_name: hiddenpath-api-gateway
     ports:
@@ -138,7 +138,7 @@ services:
 
   # ---------- Frontend (calls the APIs only through the gateway) ----------
   web:
-    image: jasserr/hiddenpath-web:${TAG:-1.0.0}
+    image: jasserr/hiddenpath-web:${WEB_TAG:-${TAG:-1.0.0}}
     build: ./Frontend/hiddenpath-web
     container_name: hiddenpath-web
     restart: unless-stopped

@@ -139,11 +139,12 @@ the small runtime layer is made per platform, so the amd64 build stays fast.
 
 ```zsh
 docker login -u jasserr
-docker buildx create --name hiddenpath --use     # once (multi-platform builder)
+docker buildx create --name hiddenpath     # once: the multi-platform builder
 
 TAG=1.0.0
-push() { docker buildx build --platform linux/amd64,linux/arm64 \
-           -t "jasserr/${1}:${TAG}" -t "jasserr/${1}:latest" --push "$2"; }
+# --builder hiddenpath: the default builder (desktop-linux) can't build for 2 platforms,
+# and Docker Desktop often switches back to it, so the function names the builder itself.
+push() { docker buildx build --builder hiddenpath --platform linux/amd64,linux/arm64 -t "jasserr/${1}:${TAG}" -t "jasserr/${1}:latest" --push "$2"; }
 push hiddenpath-user-reputation Backend/user-reputation-service
 push hiddenpath-eureka-server   Backend/eureka-server
 push hiddenpath-api-gateway     Backend/api-gateway
@@ -154,6 +155,33 @@ Check on https://hub.docker.com/u/jasserr (4 repositories, tags `1.0.0` and `lat
 Then, on any machine with the repo: `docker compose pull && docker compose up -d`.
 
 The Docker Hub repositories are created by the first push (public by default on a free account).
+
+### After a code change: push a new version
+
+Push only the images whose code changed, under a new tag, then point the compose at it.
+Example after the Keycloak security change (user-reputation + api-gateway):
+
+```zsh
+TAG=1.1.0
+push hiddenpath-user-reputation Backend/user-reputation-service
+push hiddenpath-api-gateway     Backend/api-gateway
+```
+
+Then in `.env`:
+
+```
+USER_REPUTATION_TAG=1.1.0
+GATEWAY_TAG=1.1.0
+```
+
+and `docker compose up -d` (Eureka and web stay on `TAG=1.0.0`). Never reuse a tag for different code:
+`1.0.0` must stay what it was, only `latest` moves.
+
+### The builder container
+
+`buildx_buildkit_hiddenpath0` (in Docker Desktop's container list) is the `hiddenpath` builder. It is not
+part of the app: stop it when you're not pushing (`docker stop buildx_buildkit_hiddenpath0`) to free memory.
+The next `push` starts it again by itself. Its download cache stays.
 
 ## 7. What changed in the code for Docker
 
