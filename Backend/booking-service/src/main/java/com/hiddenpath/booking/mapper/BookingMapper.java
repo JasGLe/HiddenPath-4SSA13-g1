@@ -1,4 +1,3 @@
-
 package com.hiddenpath.booking.mapper;
 
 import com.hiddenpath.booking.dto.BookingParticipantResponse;
@@ -13,19 +12,16 @@ import java.util.stream.Collectors;
 public class BookingMapper {
 
     private BookingMapper() {
-        // Utility class: no instances needed
     }
 
     public static BookingResponse toResponse(Booking booking) {
-
         if (booking == null) {
             return null;
         }
 
-        List<BookingParticipantResponse> participants =
-                booking.getParticipants() == null
-                        ? Collections.emptyList()
-                        : booking.getParticipants()
+        List<BookingParticipantResponse> participants = booking.getParticipants() == null
+                ? Collections.emptyList()
+                : booking.getParticipants()
                         .stream()
                         .map(BookingMapper::toParticipantResponse)
                         .collect(Collectors.toList());
@@ -35,6 +31,7 @@ public class BookingMapper {
                 booking.getUserId(),
                 booking.getExperienceId(),
                 booking.getBookingDate(),
+                booking.getStartTime(),
                 booking.getNumberOfParticipants(),
                 booking.getTotalPrice(),
                 booking.getStatus(),
@@ -42,9 +39,7 @@ public class BookingMapper {
         );
     }
 
-    private static BookingParticipantResponse toParticipantResponse(
-            BookingParticipant participant) {
-
+    private static BookingParticipantResponse toParticipantResponse(BookingParticipant participant) {
         if (participant == null) {
             return null;
         }
