@@ -5,12 +5,11 @@
 FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /build
 
-# Dependencies first: this layer is reused as long as pom.xml doesn't change
 COPY pom.xml .
-RUN --mount=type=cache,target=/root/.m2 mvn -B -q dependency:go-offline
-
 COPY src ./src
-RUN --mount=type=cache,target=/root/.m2 mvn -B -q -DskipTests package \
+# The Maven repository lives in a BuildKit cache: downloaded once, reused by every later build
+# (even after an interrupted one). The log shows every artifact being downloaded.
+RUN --mount=type=cache,target=/root/.m2 mvn -B -DskipTests package \
     && cp target/*.jar /build/app.jar
 
 # ---- Stage 2: run it on a JRE only ----
