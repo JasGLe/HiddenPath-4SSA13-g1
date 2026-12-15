@@ -143,7 +143,7 @@ docker buildx create --name hiddenpath --use     # once (multi-platform builder)
 
 TAG=1.0.0
 push() { docker buildx build --platform linux/amd64,linux/arm64 \
-           -t jasserr/$1:$TAG -t jasserr/$1:latest --push $2; }
+           -t "jasserr/${1}:${TAG}" -t "jasserr/${1}:latest" --push "$2"; }
 push hiddenpath-user-reputation Backend/user-reputation-service
 push hiddenpath-eureka-server   Backend/eureka-server
 push hiddenpath-api-gateway     Backend/api-gateway
