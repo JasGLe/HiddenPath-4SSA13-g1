@@ -1,5 +1,9 @@
 package com.hiddenpath.userreputationservice.service;
 
+import com.hiddenpath.userreputationservice.dto.PageResponse;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+
 import com.hiddenpath.userreputationservice.dto.UserCreateRequest;
 import com.hiddenpath.userreputationservice.dto.UserResponse;
 import com.hiddenpath.userreputationservice.dto.UserUpdateRequest;
@@ -9,6 +13,7 @@ import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
 import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
+import com.hiddenpath.userreputationservice.messaging.event.UserCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -47,7 +52,9 @@ public class UserService {
                 .avatarUrl(req != null ? req.avatarUrl() : null)
                 .bio(req != null ? req.bio() : null)
                 .build();
-        return UserResponse.from(userRepository.save(user));
+        User saved = userRepository.save(user);
+        events.publishEvent(new UserCreatedEvent(saved.getId()));   // welcome email after commit
+        return UserResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
@@ -65,6 +72,23 @@ public class UserService {
                         "No profile for this account yet, call POST /api/users first"));
     }
 
+
+    /** Admin list: optional status filter and case-insensitive search on email, first and last name. */
+    @Transactional(readOnly = true)
+    public PageResponse<UserResponse> search(UserStatus status, String q, Pageable pageable) {
+        Specification<User> spec = (root, query, cb) -> cb.conjunction();
+        if (status != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), status));
+        }
+        if (q != null && !q.isBlank()) {
+            String like = "%" + q.trim().toLowerCase() + "%";
+            spec = spec.and((root, query, cb) -> cb.or(
+                    cb.like(cb.lower(root.get("email")), like),
+                    cb.like(cb.lower(root.get("firstName")), like),
+                    cb.like(cb.lower(root.get("lastName")), like)));
+        }
+        return PageResponse.from(userRepository.findAll(spec, pageable).map(UserResponse::from));
+    }
 
     @Transactional(readOnly = true)
     public UserResponse getById(UUID id) {

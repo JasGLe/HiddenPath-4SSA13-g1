@@ -1,7 +1,7 @@
 package com.hiddenpath.userreputationservice.service;
 
-import com.hiddenpath.userreputationservice.client.BookingClient;
-import com.hiddenpath.userreputationservice.client.ExperienceClient;
+import com.hiddenpath.userreputationservice.events.projection.BookingReadModel;
+import com.hiddenpath.userreputationservice.events.projection.ExperienceReadModel;
 import com.hiddenpath.userreputationservice.client.dto.BookingDto;
 import com.hiddenpath.userreputationservice.dto.ReviewableExperienceResponse;
 import com.hiddenpath.userreputationservice.entity.User;
@@ -18,6 +18,7 @@ import org.springframework.security.access.AccessDeniedException;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static com.hiddenpath.userreputationservice.service.FeignTestSupport.*;
@@ -31,8 +32,8 @@ class ReviewEligibilityServiceTest {
 
     @Mock UserService userService;
     @Mock ReviewRepository reviewRepository;
-    @Mock BookingClient bookingClient;
-    @Mock ExperienceClient experienceClient;
+    @Mock BookingReadModel bookingReadModel;
+    @Mock ExperienceReadModel experienceReadModel;
 
     @InjectMocks ReviewEligibilityService service;
 
@@ -50,39 +51,39 @@ class ReviewEligibilityServiceTest {
         UUID e1 = UUID.randomUUID(), e2 = UUID.randomUUID();
         BookingDto older = booking(me.getId(), e1, "COMPLETED", today.minusDays(30));
         BookingDto newer = booking(me.getId(), e1, "COMPLETED", today);
-        when(bookingClient.getByUser(me.getId())).thenReturn(List.of(older, newer,
+        when(bookingReadModel.bookingsOf(me.getId())).thenReturn(List.of(older, newer,
                 booking(me.getId(), e2, "COMPLETED", today.minusDays(5))));
-        when(experienceClient.getById(e1)).thenReturn(experience(e1, "PUBLISHED"));
-        when(experienceClient.getById(e2)).thenReturn(experience(e2, "PUBLISHED"));
+        when(experienceReadModel.find(e1)).thenReturn(Optional.of(experience(e1, "PUBLISHED")));
+        when(experienceReadModel.find(e2)).thenReturn(Optional.of(experience(e2, "PUBLISHED")));
 
         List<ReviewableExperienceResponse> res = service.reviewableFor(null);
 
         assertThat(res).extracting(ReviewableExperienceResponse::experienceId).containsExactly(e1, e2);
         assertThat(res.get(0).bookingId()).isEqualTo(newer.id()); // deduplicated, most recent booking kept
-        verify(experienceClient, times(1)).getById(e1);
+        verify(experienceReadModel, times(1)).find(e1);
     }
 
     @Test
     void reviewable_excludesReviewedAndNonCompleted() {
         UUID reviewed = UUID.randomUUID(), cancelled = UUID.randomUUID(), pending = UUID.randomUUID();
-        when(bookingClient.getByUser(me.getId())).thenReturn(List.of(
+        when(bookingReadModel.bookingsOf(me.getId())).thenReturn(List.of(
                 booking(me.getId(), reviewed, "COMPLETED", today),
                 booking(me.getId(), cancelled, "CANCELLED", today),
                 booking(me.getId(), pending, "PENDING", today)));
         when(reviewRepository.existsByAuthorIdAndExperienceId(me.getId(), reviewed)).thenReturn(true);
 
         assertThat(service.reviewableFor(null)).isEmpty();
-        verifyNoInteractions(experienceClient);
+        verifyNoInteractions(experienceReadModel);
     }
 
     @Test
     void reviewable_skipsUnpublishedAndRemoved() {
         UUID draft = UUID.randomUUID(), removed = UUID.randomUUID();
-        when(bookingClient.getByUser(me.getId())).thenReturn(List.of(
+        when(bookingReadModel.bookingsOf(me.getId())).thenReturn(List.of(
                 booking(me.getId(), draft, "COMPLETED", today),
                 booking(me.getId(), removed, "COMPLETED", today)));
-        when(experienceClient.getById(draft)).thenReturn(experience(draft, "DRAFT"));
-        when(experienceClient.getById(removed)).thenThrow(notFound(removed));
+        when(experienceReadModel.find(draft)).thenReturn(Optional.of(experience(draft, "DRAFT")));
+        when(experienceReadModel.find(removed)).thenReturn(Optional.empty());
 
         assertThat(service.reviewableFor(null)).isEmpty();
     }
@@ -92,12 +93,12 @@ class ReviewEligibilityServiceTest {
         me.setStatus(UserStatus.SUSPENDED);
 
         assertThatThrownBy(() -> service.reviewableFor(null)).isInstanceOf(AccessDeniedException.class);
-        verifyNoInteractions(bookingClient, experienceClient);
+        verifyNoInteractions(bookingReadModel, experienceReadModel);
     }
 
     @Test
     void reviewable_bookingServiceDown() {
-        when(bookingClient.getByUser(me.getId())).thenThrow(serviceDown(me.getId()));
+        when(bookingReadModel.bookingsOf(me.getId())).thenThrow(serviceDown(me.getId()));
 
         assertThatThrownBy(() -> service.reviewableFor(null)).isInstanceOf(RetryableException.class);
     }
