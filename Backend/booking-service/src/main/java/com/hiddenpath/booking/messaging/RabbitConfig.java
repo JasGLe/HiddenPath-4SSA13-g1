@@ -1,8 +1,6 @@
 package com.hiddenpath.booking.messaging;
 
 import org.springframework.amqp.core.*;
-import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
-import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -11,12 +9,60 @@ import static com.hiddenpath.booking.messaging.MessagingNames.*;
 @Configuration
 public class RabbitConfig {
 
+    // ---- hiddenpath.events (domain events, shared by all services) ----
+
     @Bean
-    public MessageConverter jsonMessageConverter() {
-        return new Jackson2JsonMessageConverter();
+    public TopicExchange domainEventsExchange() {
+        return new TopicExchange(DOMAIN_EXCHANGE, true, false);
     }
 
-    // ---- Shared hiddenpath.notifications channel ----
+    @Bean
+    public TopicExchange domainEventsDeadLetterExchange() {
+        return new TopicExchange(DOMAIN_DLX, true, false);
+    }
+
+    @Bean
+    public Queue experienceEventsQueue() {
+        return QueueBuilder.durable(BOOKING_EXPERIENCE_QUEUE)
+                .deadLetterExchange(DOMAIN_DLX)
+                .deadLetterRoutingKey(BOOKING_EXPERIENCE_DLQ)
+                .build();
+    }
+
+    @Bean
+    public Queue experienceEventsDeadLetterQueue() {
+        return QueueBuilder.durable(BOOKING_EXPERIENCE_DLQ).build();
+    }
+
+    @Bean
+    public Binding experiencePublishedBinding() {
+        return BindingBuilder.bind(experienceEventsQueue())
+                .to(domainEventsExchange())
+                .with(EXPERIENCE_PUBLISHED_KEY);
+    }
+
+    @Bean
+    public Binding experienceUnpublishedBinding() {
+        return BindingBuilder.bind(experienceEventsQueue())
+                .to(domainEventsExchange())
+                .with(EXPERIENCE_UNPUBLISHED_KEY);
+    }
+
+    @Bean
+    public Binding experienceDeletedBinding() {
+        return BindingBuilder.bind(experienceEventsQueue())
+                .to(domainEventsExchange())
+                .with(EXPERIENCE_DELETED_KEY);
+    }
+
+    @Bean
+    public Binding experienceEventsDeadLetterBinding() {
+        return BindingBuilder.bind(experienceEventsDeadLetterQueue())
+                .to(domainEventsDeadLetterExchange())
+                .with(BOOKING_EXPERIENCE_DLQ);
+    }
+
+    // ---- hiddenpath.notifications (notification-service channel, unchanged) ----
 
     @Bean
     public TopicExchange notificationExchange() {
@@ -48,44 +94,5 @@ public class RabbitConfig {
     @Bean
     public Binding notificationDeadLetterBinding() {
         return BindingBuilder.bind(notificationDeadLetterQueue()).to(notificationDeadLetterExchange());
-    }
-
-    // ---- Consumed experience.events (ExperiencePublished) ----
-
-    @Bean
-    public TopicExchange experienceExchange() {
-        return new TopicExchange(EXPERIENCE_EXCHANGE, true, false);
-    }
-
-    @Bean
-    public DirectExchange experienceDeadLetterExchange() {
-        return new DirectExchange(EXPERIENCE_DLX, true, false);
-    }
-
-    @Bean
-    public Queue experiencePublishedQueue() {
-        return QueueBuilder.durable(BOOKING_EXPERIENCE_PUBLISHED_QUEUE)
-                .deadLetterExchange(EXPERIENCE_DLX)
-                .deadLetterRoutingKey(BOOKING_EXPERIENCE_PUBLISHED_DLQ)
-                .build();
-    }
-
-    @Bean
-    public Queue experiencePublishedDeadLetterQueue() {
-        return QueueBuilder.durable(BOOKING_EXPERIENCE_PUBLISHED_DLQ).build();
-    }
-
-    @Bean
-    public Binding experiencePublishedBinding() {
-        return BindingBuilder.bind(experiencePublishedQueue())
-                .to(experienceExchange())
-                .with(EXPERIENCE_PUBLISHED_KEY);
-    }
-
-    @Bean
-    public Binding experiencePublishedDeadLetterBinding() {
-        return BindingBuilder.bind(experiencePublishedDeadLetterQueue())
-                .to(experienceDeadLetterExchange())
-                .with(BOOKING_EXPERIENCE_PUBLISHED_DLQ);
     }
 }

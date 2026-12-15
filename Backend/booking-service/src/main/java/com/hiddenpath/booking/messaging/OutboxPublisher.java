@@ -6,12 +6,16 @@ import com.hiddenpath.booking.messaging.event.BookingEventPayload;
 import com.hiddenpath.booking.repository.OutboxEventRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageDeliveryMode;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 
@@ -45,8 +49,11 @@ public class OutboxPublisher {
 
         for (OutboxEvent event : pending) {
             try {
-                BookingEventPayload payload = objectMapper.readValue(event.getPayload(), BookingEventPayload.class);
-                rabbitTemplate.convertAndSend(event.getExchangeName(), event.getRoutingKey(), payload);
+                if (MessagingNames.DOMAIN_EXCHANGE.equals(event.getExchangeName())) {
+                    sendDomainEvent(event);
+                } else {
+                    sendNotificationEvent(event);
+                }
                 event.setStatus(OutboxEvent.OutboxStatus.SENT);
                 event.setSentAt(Instant.now());
                 event.setLastError(null);
@@ -65,5 +72,22 @@ public class OutboxPublisher {
                 }
             }
         }
+    }
+
+    private void sendDomainEvent(OutboxEvent event) {
+        byte[] body = event.getPayload().getBytes(StandardCharsets.UTF_8);
+        MessageProperties props = new MessageProperties();
+        props.setMessageId(event.getId().toString());
+        props.setType(event.getRoutingKey());
+        props.setAppId(MessagingNames.SOURCE);
+        props.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+        props.setContentEncoding(StandardCharsets.UTF_8.name());
+        props.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
+        rabbitTemplate.send(event.getExchangeName(), event.getRoutingKey(), new Message(body, props));
+    }
+
+    private void sendNotificationEvent(OutboxEvent event) throws Exception {
+        BookingEventPayload payload = objectMapper.readValue(event.getPayload(), BookingEventPayload.class);
+        rabbitTemplate.convertAndSend(event.getExchangeName(), event.getRoutingKey(), payload);
     }
 }
