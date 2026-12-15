@@ -118,8 +118,69 @@ docker stop hiddenpath-eureka-1            # registry still served by eureka-2
 docker start hiddenpath-user-reputation-2 hiddenpath-eureka-1
 ```
 
-Right after a stop, a call or two can fail (500) until the gateway's Eureka cache drops the stopped
-instance (up to ~30 s). After that every call succeeds.
+Right after a stop, the gateway's Eureka cache still lists the stopped replica (up to ~30 s). A GET
+sent to it is retried on the other replica (about 2 s slower), so it still succeeds; a POST/PUT/DELETE
+gets the fallback below instead (never replayed). After that every call goes to the live replica.
+
+### Circuit breaker, retry and fallback (gateway 1.2.0)
+
+The gateway route `/user-reputation-service/**` has 3 protections (`Backend/api-gateway/.../application.yaml`):
+
+| | What it does |
+|---|---|
+| **Retry** | GET only: a replica that can't be reached (connect > 2 s, no answer in 4 s, 502/503/504) is retried **once on the other replica** (`RetryAwareRandomLoadBalancer` skips the one that just failed) |
+| **Circuit breaker** `userReputationCircuitBreaker` | over the last 10 calls (min. 5), 50 % failures → **OPEN** for 15 s: answers at once without calling the replicas, then **HALF_OPEN** (3 test calls) → CLOSED or OPEN again. Whole call limited to 10 s |
+| **Fallback** `/fallback/user-reputation` | 503 + JSON in French instead of a raw gateway error |
+
+The token is still checked first: without a JWT it's 401, never the fallback. A 500 from the service
+itself (a bug, a validation error) is returned as is: only "service unreachable" counts as a failure.
+
+Demo (needs a token, see section 4; it lives 5 minutes):
+
+```zsh
+cb() { curl -s http://localhost:8888/actuator/circuitbreakers | python3 -m json.tool | grep -A10 userReputation; }
+me() { curl -s -w '  -> HTTP %{http_code} in %{time_total}s\n' -H "Authorization: Bearer $TOKEN" \
+         http://localhost:8888/user-reputation-service/api/users/me; }
+
+cb                                          # state CLOSED
+
+# 1) Retry / failover: one replica down, every GET still answers (some ~2 s slower = retried)
+docker stop hiddenpath-user-reputation-2
+repeat 10 { curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' http://localhost:8888/user-reputation-service/api/users/instance }
+
+# 2) Fallback + circuit breaker: both replicas down
+docker stop hiddenpath-user-reputation-1
+repeat 8 { me }                             # first calls ~4 s, "reason": "Instance injoignable",
+                                            # then instant, "reason": "Circuit ouvert : ..."
+cb                                          # state OPEN, failedCalls / notPermittedCalls
+curl -s http://localhost:8888/actuator/circuitbreakerevents/userReputationCircuitBreaker | python3 -m json.tool | grep stateTransition
+
+# 3) Recovery
+docker start hiddenpath-user-reputation-1 hiddenpath-user-reputation-2
+# wait until both are healthy + ~30 s (Eureka cache), then:
+repeat 3 { me }                             # 200 (or 404 = no profile yet)
+cb                                          # HALF_OPEN -> CLOSED after 3 successful calls
+```
+
+Fallback body:
+
+```json
+{
+  "timestamp": "2026-12-15T13:24:14.24Z",
+  "status": 503,
+  "error": "Service Unavailable",
+  "service": "USER-REPUTATION-SERVICE",
+  "message": "Le service réputation est momentanément indisponible. Veuillez réessayer dans quelques instants.",
+  "reason": "Instance injoignable",
+  "path": "/user-reputation-service/api/users/me"
+}
+```
+
+`reason`: `Instance injoignable` (stopped replica still in the Eureka cache), `Aucune instance disponible
+dans Eureka` (both evicted), `Délai de réponse dépassé` (too slow), `Circuit ouvert : ...` (OPEN).
+
+Postman: folder **15. Docker: circuit breaker + retry**, one request at a time (the docker command to run
+first is in each request name).
 
 More replicas: `docker compose up -d --scale user-reputation=3`.
 
@@ -174,7 +235,13 @@ USER_REPUTATION_TAG=1.1.0
 GATEWAY_TAG=1.1.0
 ```
 
-and `docker compose up -d` (Eureka and web stay on `TAG=1.0.0`). Never reuse a tag for different code:
+and `docker compose up -d` (Eureka and web stay on `TAG=1.0.0`).
+
+Circuit breaker on the user-reputation route (only api-gateway changed): `TAG=1.2.0`,
+`push hiddenpath-api-gateway Backend/api-gateway`, then `GATEWAY_TAG=1.2.0` in `.env` and
+`docker compose up -d api-gateway`.
+
+Never reuse a tag for different code:
 `1.0.0` must stay what it was, only `latest` moves.
 
 ### The builder container

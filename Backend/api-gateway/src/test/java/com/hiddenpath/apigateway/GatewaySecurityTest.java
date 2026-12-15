@@ -61,6 +61,31 @@ class GatewaySecurityTest {
     }
 
     @Test
+    void validToken_noReplicaRunning_circuitBreakerFallback() {
+        // no user-reputation instance in Eureka: the circuit breaker answers with the French JSON
+        client.get().uri("/user-reputation-service/api/users/me")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer valid")
+                .exchange()
+                .expectStatus().isEqualTo(503)
+                .expectBody()
+                .jsonPath("$.service").isEqualTo("USER-REPUTATION-SERVICE")
+                .jsonPath("$.message").isEqualTo(
+                        "Le service réputation est momentanément indisponible. Veuillez réessayer dans quelques instants.")
+                .jsonPath("$.reason").isEqualTo("Aucune instance disponible dans Eureka")
+                .jsonPath("$.path").isEqualTo("/user-reputation-service/api/users/me");
+    }
+
+    @Test
+    void fallbackAlsoForPost_butNeverWithoutToken() {
+        client.post().uri("/user-reputation-service/api/reviews")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer valid")
+                .exchange().expectStatus().isEqualTo(503)
+                .expectBody().jsonPath("$.service").isEqualTo("USER-REPUTATION-SERVICE");
+        // the token is checked before the route: no token = 401, not the fallback
+        client.post().uri("/user-reputation-service/api/reviews").exchange().expectStatus().isUnauthorized();
+    }
+
+    @Test
     void healthAndCorsPreflight_public() {
         client.get().uri("/actuator/health").exchange().expectStatus().isOk();
         client.options().uri("/user-reputation-service/api/users/me")
