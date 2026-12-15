@@ -3,6 +3,7 @@
   "realm": "hiddenpath",
   "displayName": "HiddenPath",
   "loginTheme": "hiddenpath",
+  "emailTheme": "hiddenpath",
   "notBefore": 0,
   "defaultSignatureAlgorithm": "RS256",
   "revokeRefreshToken": false,
