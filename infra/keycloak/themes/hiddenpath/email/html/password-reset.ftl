@@ -29,7 +29,6 @@
               </a>
             </p>
             <p style="margin:0 0 16px;color:#8a8a8a;font-size:13px;">${msg("passwordResetLinkExpiration", linkExpirationFormatter(linkExpiration))}</p>
-            <p style="margin:0 0 4px;color:#8a8a8a;font-size:12px;word-break:break-all;">${link}</p>
           </td>
         </tr>
         <!-- Separator -->
