@@ -1,11 +1,12 @@
 package com.hiddenpath.experience.messaging;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hiddenpath.experience.entities.Experience;
 import com.hiddenpath.experience.enums.ExperienceStatus;
-import com.hiddenpath.experience.messaging.ExperienceEvents.ExperienceSubmittedEvent;
 import com.hiddenpath.experience.repositories.ExperienceRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Component
 public class ExperienceValidationListener {
@@ -21,19 +23,35 @@ public class ExperienceValidationListener {
 
     private final ExperienceRepository experienceRepository;
     private final ExperienceEventPublisher publisher;
+    private final ObjectMapper objectMapper;
 
     public ExperienceValidationListener(ExperienceRepository experienceRepository,
-                                        ExperienceEventPublisher publisher) {
+                                        ExperienceEventPublisher publisher,
+                                        ObjectMapper objectMapper) {
         this.experienceRepository = experienceRepository;
         this.publisher = publisher;
+        this.objectMapper = objectMapper;
     }
 
     @RabbitListener(queues = RabbitConfig.Q_VALIDATION)
     @Transactional
-    public void onSubmitted(ExperienceSubmittedEvent event) {
-        Experience e = experienceRepository.findById(event.experienceId()).orElse(null);
+    public void onSubmitted(Message message) {
+        EventEnvelope envelope;
+        try {
+            envelope = objectMapper.readValue(message.getBody(), EventEnvelope.class);
+        } catch (Exception ex) {
+            log.warn("Invalid event JSON on validation queue: {}", ex.getMessage());
+            return;
+        }
+        if (envelope.payload() == null || envelope.payload().get("experienceId") == null) {
+            log.warn("Validation ignored: missing experienceId in payload");
+            return;
+        }
+        UUID experienceId = UUID.fromString(envelope.payload().get("experienceId").toString());
+
+        Experience e = experienceRepository.findById(experienceId).orElse(null);
         if (e == null) {
-            log.warn("Validation ignoree : experience {} introuvable", event.experienceId());
+            log.warn("Validation ignoree : experience {} introuvable", experienceId);
             return;
         }
         if (e.getStatus() != ExperienceStatus.PENDING_REVIEW) {
@@ -50,7 +68,7 @@ public class ExperienceValidationListener {
             reason = String.join("; ", problems);
         }
         experienceRepository.save(e);
-        publisher.publishStatusChanged(e, reason);
+        publisher.publishStatusChanged(e, reason, envelope.eventId());
     }
 
     private List<String> validate(Experience e) {

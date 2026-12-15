@@ -5,8 +5,6 @@ import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
-import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
-import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -14,14 +12,30 @@ import org.springframework.context.annotation.Configuration;
 public class RabbitConfig {
 
     public static final String EXCHANGE = "hiddenpath.events";
+    public static final int V1 = 1;
+    public static final String SOURCE = "experience-service";
 
-    public static final String RK_SUBMITTED = "experience.submitted.v1";
-    public static final String RK_PUBLISHED = "experience.published.v1";
-    public static final String RK_UPDATED = "experience.updated.v1";
-    public static final String RK_ARCHIVED = "experience.archived.v1";
-    public static final String RK_REJECTED = "experience.rejected.v1";
-    public static final String RK_REVIEW_CREATED = "review.created.v1";
+    // Event types (base names, without version suffix)
+    public static final String TYPE_SUBMITTED = "experience.submitted";
+    public static final String TYPE_PUBLISHED = "experience.published";
+    public static final String TYPE_UPDATED = "experience.updated";
+    public static final String TYPE_UNPUBLISHED = "experience.unpublished";
+    public static final String TYPE_DELETED = "experience.deleted";
+    public static final String TYPE_ARCHIVED = "experience.archived";
+    public static final String TYPE_REJECTED = "experience.rejected";
+    public static final String TYPE_REVIEW_CREATED = "review.created";
 
+    // Routing keys = type + ".v1"
+    public static final String RK_SUBMITTED = TYPE_SUBMITTED + ".v1";
+    public static final String RK_PUBLISHED = TYPE_PUBLISHED + ".v1";
+    public static final String RK_UPDATED = TYPE_UPDATED + ".v1";
+    public static final String RK_UNPUBLISHED = TYPE_UNPUBLISHED + ".v1";
+    public static final String RK_DELETED = TYPE_DELETED + ".v1";
+    public static final String RK_ARCHIVED = TYPE_ARCHIVED + ".v1";
+    public static final String RK_REJECTED = TYPE_REJECTED + ".v1";
+    public static final String RK_REVIEW_CREATED = TYPE_REVIEW_CREATED + ".v1";
+
+    // Queues owned by experience-service
     public static final String Q_VALIDATION = "experience.validation.queue";
     public static final String Q_BOOKING = "booking.experience-status.queue";
     public static final String Q_REVIEWS = "experience.reviews.queue";
@@ -74,10 +88,5 @@ public class RabbitConfig {
     @Bean
     public Binding reviewsBinding() {
         return BindingBuilder.bind(reviewsQueue()).to(hiddenpathExchange()).with(RK_REVIEW_CREATED);
-    }
-
-    @Bean
-    public MessageConverter messageConverter() {
-        return new JacksonJsonMessageConverter();
     }
 }

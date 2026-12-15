@@ -1,14 +1,16 @@
 package com.hiddenpath.experience.messaging;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hiddenpath.experience.entities.Experience;
-import com.hiddenpath.experience.messaging.GuideEvents.GuideSuspendedEvent;
 import com.hiddenpath.experience.services.ExperienceArchivalService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.UUID;
 
 @Component
 public class GuideSuspendedListener {
@@ -17,21 +19,33 @@ public class GuideSuspendedListener {
 
     private final ExperienceArchivalService archivalService;
     private final ExperienceEventPublisher publisher;
+    private final ObjectMapper objectMapper;
 
     public GuideSuspendedListener(ExperienceArchivalService archivalService,
-                                  ExperienceEventPublisher publisher) {
+                                  ExperienceEventPublisher publisher,
+                                  ObjectMapper objectMapper) {
         this.archivalService = archivalService;
         this.publisher = publisher;
+        this.objectMapper = objectMapper;
     }
 
     @RabbitListener(queues = GuideEventsConfig.Q_GUIDE_SUSPENDED)
-    public void onGuideSuspended(GuideSuspendedEvent event) {
-        if (event == null || event.guideId() == null) {
-            log.warn("GuideSuspended ignore : guideId manquant");
+    public void onGuideSuspended(Message message) {
+        EventEnvelope envelope;
+        try {
+            envelope = objectMapper.readValue(message.getBody(), EventEnvelope.class);
+        } catch (Exception ex) {
+            log.warn("Invalid event JSON on guide-suspended queue: {}", ex.getMessage());
             return;
         }
-        List<Experience> archived = archivalService.archivePublishedByGuide(event.guideId());
-        archived.forEach(publisher::publishArchived);
-        log.info("Guide {} suspendu : {} experience(s) archivee(s)", event.guideId(), archived.size());
+        if (envelope.payload() == null || envelope.payload().get("guideId") == null) {
+            log.warn("GuideSuspended ignored: missing guideId in payload");
+            return;
+        }
+        UUID guideId = UUID.fromString(envelope.payload().get("guideId").toString());
+
+        List<Experience> archived = archivalService.archivePublishedByGuide(guideId);
+        archived.forEach(publisher::publishUnpublished);
+        log.info("Guide {} suspended: {} experience(s) unpublished", guideId, archived.size());
     }
 }

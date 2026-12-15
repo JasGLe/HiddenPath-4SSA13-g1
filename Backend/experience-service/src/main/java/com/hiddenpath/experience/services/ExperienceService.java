@@ -157,9 +157,12 @@ public class ExperienceService {
             case PUBLISHED -> {
                 experience.setStatus(ExperienceStatus.ARCHIVED);
                 Experience saved = experienceRepository.save(experience);
-                afterCommit(() -> publisher.publishArchived(saved));
+                afterCommit(() -> publisher.publishUnpublished(saved));
             }
-            default -> experienceRepository.delete(experience);
+            default -> {
+                afterCommit(() -> publisher.publishDeleted(experience));
+                experienceRepository.delete(experience);
+            }
         }
     }
 
