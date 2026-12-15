@@ -51,6 +51,19 @@ class OutboxRelayTest {
     }
 
     @Test
+    void userToken_sentAsHeaderThenErased() {
+        first.setAuthToken("user-jwt");
+
+        relay.relay();
+
+        verify(ops).send(eq("hiddenpath.events"), eq("user.status-changed.v1"),
+                argThat((Message m) -> "Bearer user-jwt".equals(m.getMessageProperties().getHeader("Authorization"))));
+        verify(ops).send(eq("hiddenpath.events"), eq("review.created.v1"),
+                argThat((Message m) -> m.getMessageProperties().getHeader("Authorization") == null));
+        assertThat(first.getAuthToken()).isNull();
+    }
+
+    @Test
     void brokerDown_keepsRowsForTheNextRun() {
         doThrow(new AmqpConnectException(new ConnectException("Connection refused")))
                 .when(ops).send(anyString(), anyString(), any(Message.class));

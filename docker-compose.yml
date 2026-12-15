@@ -8,7 +8,7 @@
 #   postgres / rabbitmq / keycloak / mailpit / mongodb
 #     -> eureka-1 + eureka-2
 #       -> user-reputation (2 replicas)
-#         -> api-gateway
+#         -> api-gateway (also waits for keycloak: it checks every JWT)
 #           -> web
 #
 # Every container is on the "hiddenpath-net" network and has its own volume.
@@ -126,6 +126,9 @@ services:
     volumes:
       - gateway_logs:/app/logs
     depends_on:
+      # the gateway checks every token: Keycloak must be up to serve its signing keys
+      keycloak:
+        condition: service_healthy
       eureka-1:
         condition: service_healthy
       eureka-2:

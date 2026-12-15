@@ -1,6 +1,7 @@
 package com.hiddenpath.userreputationservice.events.outbox;
 
 import com.hiddenpath.userreputationservice.events.DomainEvents;
+import com.hiddenpath.userreputationservice.security.BearerTokens;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageDeliveryMode;
@@ -55,6 +56,7 @@ public class OutboxRelay {
                 publish(event);
                 event.setSentAt(Instant.now());
                 event.setLastError(null);
+                event.setAuthToken(null); // not needed any more, don't keep tokens in the database
                 sent++;
             } catch (RuntimeException e) { // AmqpException (broker down, no confirm) or anything unexpected
                 event.setAttempts(event.getAttempts() + 1);
@@ -91,6 +93,10 @@ public class OutboxRelay {
         props.setContentEncoding(StandardCharsets.UTF_8.name());
         props.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
         props.setTimestamp(Date.from(event.getCreatedAt()));
+        if (event.getAuthToken() != null) {
+            // token propagation: the consumer runs as the user who caused the event (if still valid)
+            props.setHeader(BearerTokens.HEADER, BearerTokens.PREFIX + event.getAuthToken());
+        }
         Message message = new Message(event.getEnvelope().getBytes(StandardCharsets.UTF_8), props);
 
         // publisher confirm (spring.rabbitmq.publisher-confirm-type=simple): the broker has the message

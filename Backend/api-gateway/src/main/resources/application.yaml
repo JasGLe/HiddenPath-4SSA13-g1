@@ -5,6 +5,14 @@ server:
 spring:
   application:
     name: api-gateway
+  # Keycloak: every token must have iss = this issuer (Keycloak's fixed public URL, see
+  # infra/docker-compose.yml KC_HOSTNAME). Keys are downloaded from the JWK set URI.
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/hiddenpath}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/hiddenpath/protocol/openid-connect/certs}
   cloud:
     gateway:
       server:

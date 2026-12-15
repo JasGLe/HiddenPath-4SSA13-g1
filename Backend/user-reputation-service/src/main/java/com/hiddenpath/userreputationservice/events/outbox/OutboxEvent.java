@@ -57,6 +57,14 @@ public class OutboxEvent {
     @Column(length = 500)
     private String lastError;
 
+    /**
+     * Keycloak access token of the user who caused the event (null for system events). The relay
+     * sends it as "Authorization: Bearer" header and erases it once the event is sent: it only
+     * lives in the table for the few seconds (or minutes, if RabbitMQ is down) before relaying.
+     */
+    @Column(columnDefinition = "text")
+    private String authToken;
+
     public boolean isSent() {
         return sentAt != null;
     }

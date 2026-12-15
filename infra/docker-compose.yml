@@ -18,6 +18,12 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
       KC_HEALTH_ENABLED: "true"
+      # Fixed public URL = the "iss" claim of every token, whichever URL the token was requested on
+      # (http://localhost:8180 from the Mac/browser/Postman, http://keycloak:8080 from a container).
+      # All services check iss = http://localhost:8180/realms/hiddenpath. BACKCHANNEL_DYNAMIC lets
+      # containers keep calling Keycloak on http://keycloak:8080 (keys, service account tokens).
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
     ports:
       - "${KEYCLOAK_PORT:-8180}:8080"
     volumes:
