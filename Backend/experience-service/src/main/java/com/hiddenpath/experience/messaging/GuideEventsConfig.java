@@ -11,7 +11,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class GuideEventsConfig {
 
-    public static final String RK_GUIDE_SUSPENDED = "guide.suspended";
+    public static final String RK_GUIDE_SUSPENDED = "guide.suspended.v1";
     public static final String Q_GUIDE_SUSPENDED = "experience.guide-suspended.queue";
 
     @Bean

@@ -15,12 +15,12 @@ public class RabbitConfig {
 
     public static final String EXCHANGE = "hiddenpath.events";
 
-    public static final String RK_SUBMITTED = "experience.submitted";
-    public static final String RK_PUBLISHED = "experience.published";
-    public static final String RK_UPDATED = "experience.updated";
-    public static final String RK_ARCHIVED = "experience.archived";
-    public static final String RK_REJECTED = "experience.rejected";
-    public static final String RK_REVIEW_CREATED = "review.created";
+    public static final String RK_SUBMITTED = "experience.submitted.v1";
+    public static final String RK_PUBLISHED = "experience.published.v1";
+    public static final String RK_UPDATED = "experience.updated.v1";
+    public static final String RK_ARCHIVED = "experience.archived.v1";
+    public static final String RK_REJECTED = "experience.rejected.v1";
+    public static final String RK_REVIEW_CREATED = "review.created.v1";
 
     public static final String Q_VALIDATION = "experience.validation.queue";
     public static final String Q_BOOKING = "booking.experience-status.queue";
