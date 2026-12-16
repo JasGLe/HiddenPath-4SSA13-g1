@@ -3,14 +3,12 @@ import { CurrencyPipe } from '@angular/common';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { EmptyState } from '@shared/ui/empty-state';
-import { PageHeader } from '@shared/ui/page-header';
 import { CategoriesApi } from '../data-access/categories.api';
 import { ExperiencesApi } from '../data-access/experiences.api';
 import { Category, Experience } from '../data-access/models';
@@ -19,59 +17,64 @@ import { Category, Experience } from '../data-access/models';
 @Component({
   selector: 'app-experiences-list',
   imports: [
-    ReactiveFormsModule, RouterLink, CurrencyPipe, MatCardModule, MatButtonModule, MatFormFieldModule,
-    MatInputModule, MatSelectModule, MatPaginatorModule, MatProgressSpinnerModule, PageHeader, EmptyState,
+    ReactiveFormsModule, RouterLink, CurrencyPipe, MatButtonModule, MatFormFieldModule, MatIconModule,
+    MatInputModule, MatSelectModule, MatPaginatorModule, EmptyState,
   ],
   template: `
-    <div class="page">
-      <app-page-header title="Discover experiences" subtitle="Local experiences hosted by our guides" />
+    <div class="ex-page">
+      <section class="ex-hero">
+        <span class="ex-kicker">HiddenPath</span>
+        <h1 class="ex-hero-title">Discover experiences</h1>
+        <p class="ex-muted">Local experiences hosted by our guides</p>
 
-      <form class="filters" [formGroup]="form" (ngSubmit)="load(0)">
-        <mat-form-field><mat-label>Search</mat-label><input matInput formControlName="q" /></mat-form-field>
-        <mat-form-field><mat-label>City</mat-label><input matInput formControlName="city" /></mat-form-field>
-        <mat-form-field>
-          <mat-label>Category</mat-label>
-          <mat-select formControlName="categoryId">
-            <mat-option value="">All</mat-option>
-            @for (c of categories(); track c.id) { <mat-option [value]="c.id">{{ c.name }}</mat-option> }
-          </mat-select>
-        </mat-form-field>
-        <mat-form-field class="price"><mat-label>Min price</mat-label><input matInput type="number" min="0" formControlName="minPrice" /></mat-form-field>
-        <mat-form-field class="price"><mat-label>Max price</mat-label><input matInput type="number" min="0" formControlName="maxPrice" /></mat-form-field>
-        <button mat-flat-button type="submit">Search</button>
-      </form>
+        <form class="ex-filters" [formGroup]="form" (ngSubmit)="load(0)">
+          <mat-form-field subscriptSizing="dynamic"><mat-label>Search</mat-label><input matInput formControlName="q" /></mat-form-field>
+          <mat-form-field subscriptSizing="dynamic"><mat-label>City</mat-label><input matInput formControlName="city" /></mat-form-field>
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-label>Category</mat-label>
+            <mat-select formControlName="categoryId">
+              <mat-option value="">All</mat-option>
+              @for (c of categories(); track c.id) { <mat-option [value]="c.id">{{ c.name }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field class="ex-price-field" subscriptSizing="dynamic"><mat-label>Min price</mat-label><input matInput type="number" min="0" formControlName="minPrice" /></mat-form-field>
+          <mat-form-field class="ex-price-field" subscriptSizing="dynamic"><mat-label>Max price</mat-label><input matInput type="number" min="0" formControlName="maxPrice" /></mat-form-field>
+          <button mat-flat-button type="submit"><mat-icon>search</mat-icon> Search</button>
+        </form>
+      </section>
 
-      @if (loading()) { <mat-spinner diameter="40" /> }
-      @else if (items().length === 0) {
+      @if (loading()) {
+        <div class="ex-grid">@for (s of skeletons; track s) { <div class="ex-skel"></div> }</div>
+      } @else if (items().length === 0) {
         <app-empty-state icon="explore_off" message="No experience matches your search." />
       } @else {
-        <div class="grid">
+        <p class="ex-muted">{{ total() }} experience(s) found</p>
+        <div class="ex-grid ex-stagger">
           @for (e of items(); track e.id) {
-            <mat-card class="card">
-              @if (e.coverImageUrl) { <img mat-card-image [src]="e.coverImageUrl" [alt]="e.title" /> }
-              <mat-card-header>
-                <mat-card-title>{{ e.title }}</mat-card-title>
-                <mat-card-subtitle>{{ e.city }}@if (e.categoryName) { · {{ e.categoryName }} }</mat-card-subtitle>
-              </mat-card-header>
-              <mat-card-content>
-                <p class="muted">{{ e.durationMinutes }} min · up to {{ e.maxParticipants }} people</p>
-                <strong>{{ e.price | currency: 'EUR' }}</strong>
-              </mat-card-content>
-              <mat-card-actions align="end">
+            <article class="ex-card ex-lift">
+              <div class="ex-cover">
+                @if (e.coverImageUrl) { <img [src]="e.coverImageUrl" [alt]="e.title" loading="lazy" /> }
+                @else { <mat-icon>landscape</mat-icon> }
+                @if (e.categoryName) { <span class="ex-chip">{{ e.categoryName }}</span> }
+              </div>
+              <div class="ex-body">
+                <h3 class="ex-card-title">{{ e.title }}</h3>
+                <p class="ex-loc"><mat-icon>place</mat-icon>{{ e.city }}</p>
+                <div class="ex-meta">
+                  <span><mat-icon>schedule</mat-icon>{{ e.durationMinutes }} min</span>
+                  <span><mat-icon>group</mat-icon>up to {{ e.maxParticipants }}</span>
+                </div>
+              </div>
+              <div class="ex-foot">
+                <strong class="ex-price">{{ e.price | currency: 'EUR' }}</strong>
                 <a mat-flat-button [routerLink]="['/app/experiences', e.id]">View</a>
-              </mat-card-actions>
-            </mat-card>
+              </div>
+            </article>
           }
         </div>
         <mat-paginator [length]="total()" [pageSize]="size" [pageIndex]="page()" hidePageSize (page)="onPage($event)" />
       }
     </div>
-  `,
-  styles: `
-    .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0 8px; }
-    .price { width: 130px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
-    .card { display: flex; flex-direction: column; justify-content: space-between; }
   `,
 })
 export class ExperiencesListPage implements OnInit {
@@ -80,6 +83,7 @@ export class ExperiencesListPage implements OnInit {
   private readonly fb = inject(NonNullableFormBuilder);
 
   protected readonly size = 12;
+  protected readonly skeletons = [1, 2, 3, 4, 5, 6];
   protected readonly items = signal<Experience[]>([]);
   protected readonly categories = signal<Category[]>([]);
   protected readonly total = signal(0);

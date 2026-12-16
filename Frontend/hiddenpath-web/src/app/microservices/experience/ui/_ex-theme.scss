@@ -1,0 +1,75 @@
+// Design layer for the experience pages. Every selector is prefixed "ex-" (no clash with other services).
+:root {
+  --ex-card: #ffffff;
+  --ex-border: #e7e9f0;
+  --ex-ink: #101828;
+  --ex-muted: #667085;
+  --ex-soft: #f2f4f7;
+  --ex-radius: 18px;
+  --ex-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 6px 20px -10px rgba(16, 24, 40, 0.10);
+  --ex-shadow-hover: 0 2px 4px rgba(16, 24, 40, 0.04), 0 18px 36px -14px rgba(16, 24, 40, 0.22);
+  --ex-hero: linear-gradient(120deg, #e9f7ef 0%, #eef4ff 55%, #fff4ea 100%);
+  --ex-cover: linear-gradient(115deg, #d9e5ff 0%, #e3f7ea 50%, #ffe3cc 100%);
+  --ex-green: #12a150;  --ex-green-soft: #e3f7ea;
+  --ex-blue: #2f6bff;   --ex-blue-soft: #e8efff;
+}
+
+.ex-page {
+  display: flex; flex-direction: column; gap: 20px;
+  max-width: 1280px; margin: 0 auto; width: 100%;
+  animation: exRise 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.ex-hero {
+  position: relative; overflow: hidden; border-radius: 24px; padding: 28px;
+  background: var(--ex-hero); border: 1px solid #e3ecf5;
+  &::after {
+    content: ''; position: absolute; right: -60px; top: -80px; width: 260px; height: 260px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(18, 161, 80, 0.14), transparent 70%); pointer-events: none;
+  }
+}
+.ex-kicker { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ex-muted); }
+.ex-hero-title { margin: 4px 0 4px; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; color: var(--ex-ink); }
+.ex-muted { color: var(--ex-muted); font-size: 13px; margin: 0; }
+
+.ex-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 18px; }
+.ex-filters .mat-mdc-form-field { background: transparent; }
+.ex-price-field { width: 130px; }
+
+.ex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 20px; }
+.ex-card {
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--ex-card); border: 1px solid var(--ex-border); border-radius: var(--ex-radius); box-shadow: var(--ex-shadow);
+}
+.ex-lift { transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease; }
+.ex-lift:hover { transform: translateY(-3px); box-shadow: var(--ex-shadow-hover); border-color: transparent; }
+
+.ex-cover {
+  position: relative; height: 170px; display: grid; place-items: center; background: var(--ex-cover); color: #7b8aa5;
+  img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .mat-icon { font-size: 44px; width: 44px; height: 44px; }
+}
+.ex-chip {
+  position: absolute; left: 12px; top: 12px; padding: 4px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; background: rgba(255, 255, 255, 0.92); color: var(--ex-green);
+}
+.ex-body { padding: 16px 18px 4px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.ex-card-title { margin: 0; font: 600 17px/1.35 Roboto, sans-serif; color: var(--ex-ink); letter-spacing: -0.01em; }
+.ex-loc, .ex-meta span { display: inline-flex; align-items: center; gap: 4px; color: var(--ex-muted); font-size: 13px; margin: 0; }
+.ex-loc .mat-icon, .ex-meta .mat-icon { font-size: 16px; width: 16px; height: 16px; }
+.ex-meta { display: flex; flex-wrap: wrap; gap: 14px; }
+.ex-foot { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px 16px; }
+.ex-price { font-size: 18px; color: var(--ex-ink); }
+
+.ex-skel {
+  height: 300px; border-radius: var(--ex-radius);
+  background: linear-gradient(90deg, #eef0f4 25%, #f7f8fa 50%, #eef0f4 75%);
+  background-size: 200% 100%; animation: exShimmer 1.4s ease-in-out infinite;
+}
+@keyframes exRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes exShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+.ex-stagger > * { opacity: 0; animation: exRise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+@for $i from 1 through 12 { .ex-stagger > *:nth-child(#{$i}) { animation-delay: #{($i - 1) * 55}ms; } }
+@media (prefers-reduced-motion: reduce) {
+  .ex-page, .ex-stagger > *, .ex-skel { animation: none !important; opacity: 1 !important; }
+  .ex-lift, .ex-lift:hover { transition: none; transform: none; }
+}
