@@ -2,12 +2,11 @@ import { Component, inject, input, OnInit, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { CurrentUserStore } from '@ms/user-reputation';
-import { PageHeader } from '@shared/ui/page-header';
 import { ToastService } from '@shared/ui/toast.service';
 import { CategoriesApi } from '../data-access/categories.api';
 import { ExperiencesApi } from '../data-access/experiences.api';
@@ -16,15 +15,22 @@ import { Category } from '../data-access/models';
 /** POST /api/experiences (new) or PUT /api/experiences/:id (edit). */
 @Component({
   selector: 'app-experience-form',
-  imports: [ReactiveFormsModule, RouterLink, MatCardModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, PageHeader],
+  imports: [ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule],
   template: `
-    <div class="page">
-      <app-page-header [title]="id() ? 'Edit experience' : 'New experience'" subtitle="Describe what travelers will live" />
-      <mat-card class="card">
-        <form class="form" [formGroup]="form" (ngSubmit)="submit()">
+    <div class="ex-page">
+      <a class="ex-back" routerLink="/app/experiences/mine"><mat-icon>arrow_back</mat-icon> Back to my experiences</a>
+      <section class="ex-hero">
+        <span class="ex-kicker">Guide space</span>
+        <h1 class="ex-hero-title">{{ id() ? 'Edit experience' : 'New experience' }}</h1>
+        <p class="ex-muted">Describe what travelers will live</p>
+      </section>
+
+      <div class="ex-grid-12">
+        <form class="ex-panel ex-pad ex-span-8 ex-form" [formGroup]="form" (ngSubmit)="submit()">
+          <h2 class="ex-section-title">Basics</h2>
           <mat-form-field><mat-label>Title</mat-label><input matInput formControlName="title" maxlength="255" /></mat-form-field>
-          <mat-form-field><mat-label>Description</mat-label><textarea matInput rows="5" formControlName="description"></textarea></mat-form-field>
-          <div class="row">
+          <mat-form-field><mat-label>Description</mat-label><textarea matInput rows="6" formControlName="description"></textarea></mat-form-field>
+          <div class="ex-form-row">
             <mat-form-field><mat-label>City</mat-label><input matInput formControlName="city" maxlength="255" /></mat-form-field>
             <mat-form-field>
               <mat-label>Category</mat-label>
@@ -33,24 +39,29 @@ import { Category } from '../data-access/models';
               </mat-select>
             </mat-form-field>
           </div>
-          <div class="row">
+          <h2 class="ex-section-title">Practical details</h2>
+          <div class="ex-form-row">
             <mat-form-field><mat-label>Price</mat-label><input matInput type="number" min="0" step="0.01" formControlName="price" /></mat-form-field>
             <mat-form-field><mat-label>Duration (minutes)</mat-label><input matInput type="number" min="1" formControlName="durationMinutes" /></mat-form-field>
             <mat-form-field><mat-label>Max participants</mat-label><input matInput type="number" min="1" formControlName="maxParticipants" /></mat-form-field>
           </div>
-          <div class="actions">
+          <div class="ex-form-actions">
             <a mat-button routerLink="/app/experiences/mine">Cancel</a>
             <button mat-flat-button type="submit" [disabled]="form.invalid || saving()">{{ id() ? 'Save' : 'Create' }}</button>
           </div>
         </form>
-      </mat-card>
+
+        <aside class="ex-panel ex-pad ex-span-4">
+          <h2 class="ex-section-title">Tips</h2>
+          <ul class="ex-tips">
+            <li>Use a clear title that says what travelers will do.</li>
+            <li>Describe the meeting point, the steps and what is included.</li>
+            <li>Set a realistic duration and group size.</li>
+            <li>Publish from "My experiences" when you are ready.</li>
+          </ul>
+        </aside>
+      </div>
     </div>
-  `,
-  styles: `
-    .card { max-width: 820px; margin-top: 16px; padding: 16px; }
-    .form { display: flex; flex-direction: column; gap: 4px; }
-    .row { display: flex; flex-wrap: wrap; gap: 12px; } .row mat-form-field { flex: 1 1 180px; }
-    .actions { display: flex; justify-content: flex-end; gap: 8px; }
   `,
 })
 export class ExperienceFormPage implements OnInit {
