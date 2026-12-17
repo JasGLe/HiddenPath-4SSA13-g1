@@ -99,9 +99,13 @@ export class MyExperiencesPage implements OnInit {
   }
 
   protected submit(e: Experience): void {
-    this.api.submit(e.id).subscribe((updated) => {
-      this.items.update((list) => list.map((x) => (x.id === updated.id ? updated : x)));
+    this.api.submit(e.id).subscribe((r) => {
+      this.items.update((list) => list.map((x) => (x.id === e.id ? { ...x, status: r.status } : x)));
       this.toast.success('Submitted for review');
+      const guideId = this.me.id();
+      if (guideId) {
+        setTimeout(() => this.api.search({ guideId, size: 100, sort: 'title,asc' }).subscribe((p) => this.items.set(p.content)), 1500);
+      }
     });
   }
 

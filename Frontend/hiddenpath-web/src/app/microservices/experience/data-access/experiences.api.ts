@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { cleanParams, Page, serviceUrl } from '@core/http/gateway';
-import { Experience, ExperienceFilter, ExperienceRequest, PageQuery } from './models';
+import { Experience, ExperienceFilter, ExperienceRequest, ExperienceStatus, PageQuery } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class ExperiencesApi {
@@ -25,8 +25,8 @@ export class ExperiencesApi {
     return this.http.put<Experience>(`${this.base}/${id}`, body);
   }
 
-  submit(id: string): Observable<Experience> {
-    return this.http.put<Experience>(`${this.base}/${id}/submit`, {});
+  submit(id: string): Observable<{ experienceId: string; status: ExperienceStatus; message: string }> {
+    return this.http.post<{ experienceId: string; status: ExperienceStatus; message: string }>(`${this.base}/${id}/submit`, {});
   }
 
   publish(id: string): Observable<Experience> {
