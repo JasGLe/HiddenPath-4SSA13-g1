@@ -25,6 +25,10 @@ export class ExperiencesApi {
     return this.http.put<Experience>(`${this.base}/${id}`, body);
   }
 
+  submit(id: string): Observable<Experience> {
+    return this.http.put<Experience>(`${this.base}/${id}/submit`, {});
+  }
+
   publish(id: string): Observable<Experience> {
     return this.http.put<Experience>(`${this.base}/${id}/publish`, {});
   }

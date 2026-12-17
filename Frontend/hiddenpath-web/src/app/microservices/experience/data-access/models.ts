@@ -49,3 +49,14 @@ export interface PageQuery {
   size?: number;
   sort?: string;
 }
+export interface ExperienceImage {
+  id: string;
+  url: string;
+  cover: boolean;
+  experienceId: string;
+}
+
+export interface ExperienceImageRequest {
+  url: string;
+  cover: boolean;
+}

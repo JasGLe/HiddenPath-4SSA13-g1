@@ -11,11 +11,12 @@ import { ToastService } from '@shared/ui/toast.service';
 import { CategoriesApi } from '../data-access/categories.api';
 import { ExperiencesApi } from '../data-access/experiences.api';
 import { Category } from '../data-access/models';
+import { ExperienceImagesComponent } from '../ui/experience-images';
 
 /** POST /api/experiences (new) or PUT /api/experiences/:id (edit). */
 @Component({
   selector: 'app-experience-form',
-  imports: [ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule],
+  imports: [ExperienceImagesComponent, ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule],
   template: `
     <div class="ex-page">
       <a class="ex-back" routerLink="/app/experiences/mine"><mat-icon>arrow_back</mat-icon> Back to my experiences</a>
@@ -50,6 +51,9 @@ import { Category } from '../data-access/models';
             <button mat-flat-button type="submit" [disabled]="form.invalid || saving()">{{ id() ? 'Save' : 'Create' }}</button>
           </div>
         </form>
+        @if (id(); as eid) {
+          <app-experience-images class="ex-span-8" [experienceId]="eid" />
+        }
 
         <aside class="ex-panel ex-pad ex-span-4">
           <h2 class="ex-section-title">Tips</h2>

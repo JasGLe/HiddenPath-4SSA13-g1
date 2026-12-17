@@ -22,7 +22,7 @@ import { ExperienceStatusChip } from '../ui/experience-status';
           <div>
             <span class="ex-kicker">Guide space</span>
             <h1 class="ex-hero-title">My experiences</h1>
-            <p class="ex-muted">Create, edit and publish your experiences</p>
+            <p class="ex-muted">Create, edit and submit your experiences for review</p>
           </div>
           <a mat-flat-button routerLink="/app/experiences/new"><mat-icon>add</mat-icon> New experience</a>
         </div>
@@ -58,9 +58,9 @@ import { ExperienceStatusChip } from '../ui/experience-status';
               </div>
               <div class="ex-card-actions">
                 <a mat-button [routerLink]="['/app/experiences', e.id]">View</a>
-                <a mat-button [routerLink]="['/app/experiences', e.id, 'edit']">Edit</a>
-                @if (e.status !== 'PUBLISHED') { <button mat-flat-button (click)="publish(e)">Publish</button> }
-                <button mat-button class="ex-danger" (click)="remove(e)">Delete</button>
+                @if (canEdit(e)) { <a mat-button [routerLink]="['/app/experiences', e.id, 'edit']">Edit</a> }
+                @if (canSubmit(e)) { <button mat-flat-button (click)="submit(e)">Submit for review</button> }
+                @if (canEdit(e)) { <button mat-button class="ex-danger" (click)="remove(e)">Delete</button> }
               </div>
             </article>
           }
@@ -90,10 +90,18 @@ export class MyExperiencesPage implements OnInit {
     });
   }
 
-  protected publish(e: Experience): void {
-    this.api.publish(e.id).subscribe((updated) => {
+  protected canEdit(e: Experience): boolean {
+    return e.status !== 'PENDING_REVIEW' && e.status !== 'ARCHIVED';
+  }
+
+  protected canSubmit(e: Experience): boolean {
+    return e.status === 'DRAFT' || e.status === 'REJECTED';
+  }
+
+  protected submit(e: Experience): void {
+    this.api.submit(e.id).subscribe((updated) => {
       this.items.update((list) => list.map((x) => (x.id === updated.id ? updated : x)));
-      this.toast.success('Experience updated');
+      this.toast.success('Submitted for review');
     });
   }
 
