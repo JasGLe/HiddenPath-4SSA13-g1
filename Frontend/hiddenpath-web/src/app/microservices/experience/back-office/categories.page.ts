@@ -1,5 +1,5 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormControl, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -16,7 +16,9 @@ import { Category } from '../data-access/models';
 /** CRUD on /api/categories. */
 @Component({
   selector: 'app-admin-categories',
-  imports: [ReactiveFormsModule, MatCardModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, PageHeader, EmptyState],
+  // FormsModule provides NgForm on the bare <form>: without it (ngSubmit) never fires and
+  // clicking Add does a native submit that reloads the page.
+  imports: [FormsModule, ReactiveFormsModule, MatCardModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, PageHeader, EmptyState],
   template: `
     <div class="page">
       <app-page-header title="Categories" subtitle="Categories available for experiences" />
