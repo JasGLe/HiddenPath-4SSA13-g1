@@ -20,69 +20,90 @@ public class ExperienceImageService {
     private final ExperienceRepository experienceRepository;
     private final ExperienceImageRepository imageRepository;
 
-    public ExperienceImageService(
-            ExperienceRepository experienceRepository,
-            ExperienceImageRepository imageRepository
-    ) {
+    public ExperienceImageService(ExperienceRepository experienceRepository,
+                                  ExperienceImageRepository imageRepository) {
         this.experienceRepository = experienceRepository;
         this.imageRepository = imageRepository;
     }
 
     @Transactional
-    public ExperienceImageResponse create(
-            UUID experienceId,
-            ExperienceImageCreateRequest request
-    ) {
+    public ExperienceImageResponse create(UUID experienceId, ExperienceImageCreateRequest request) {
         Experience experience = findExperience(experienceId);
-
+        boolean first = imageRepository.findAllByExperience_Id(experienceId).isEmpty();
+        boolean cover = request.cover() || first;
+        if (cover) {
+            unsetCovers(experienceId, null);
+        }
         ExperienceImage image = new ExperienceImage();
         image.setUrl(request.url().trim());
-        image.setCover(request.cover());
+        image.setCover(cover);
         image.setExperience(experience);
-
         return toResponse(imageRepository.save(image));
     }
 
     @Transactional(readOnly = true)
     public List<ExperienceImageResponse> findAll(UUID experienceId) {
         findExperience(experienceId);
+        return imageRepository.findAllByExperience_Id(experienceId).stream().map(this::toResponse).toList();
+    }
 
-        return imageRepository.findAllByExperience_Id(experienceId)
-                .stream()
-                .map(this::toResponse)
-                .toList();
+    @Transactional(readOnly = true)
+    public ExperienceImageResponse findById(UUID experienceId, UUID imageId) {
+        findExperience(experienceId);
+        return toResponse(findImage(experienceId, imageId));
+    }
+
+    @Transactional
+    public ExperienceImageResponse update(UUID experienceId, UUID imageId,
+                                          ExperienceImageCreateRequest request) {
+        findExperience(experienceId);
+        ExperienceImage image = findImage(experienceId, imageId);
+        if (request.cover()) {
+            unsetCovers(experienceId, imageId);
+        } else if (image.isCover()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Definissez une autre image de couverture plutot que de retirer celle-ci.");
+        }
+        image.setUrl(request.url().trim());
+        image.setCover(request.cover());
+        return toResponse(imageRepository.save(image));
     }
 
     @Transactional
     public void delete(UUID experienceId, UUID imageId) {
         findExperience(experienceId);
-
-        ExperienceImage image = imageRepository.findById(imageId)
-                .filter(item ->
-                        item.getExperience().getId().equals(experienceId)
-                )
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Image introuvable pour cette experience."
-                ));
-
+        ExperienceImage image = findImage(experienceId, imageId);
+        boolean wasCover = image.isCover();
         imageRepository.delete(image);
+        if (wasCover) {
+            imageRepository.findAllByExperience_Id(experienceId).stream()
+                    .filter(item -> !item.getId().equals(imageId))
+                    .findFirst()
+                    .ifPresent(item -> item.setCover(true));
+        }
+    }
+
+    private void unsetCovers(UUID experienceId, UUID exceptId) {
+        imageRepository.findAllByExperience_Id(experienceId).stream()
+                .filter(item -> item.isCover() && !item.getId().equals(exceptId))
+                .forEach(item -> item.setCover(false));
+    }
+
+    private ExperienceImage findImage(UUID experienceId, UUID imageId) {
+        return imageRepository.findById(imageId)
+                .filter(item -> item.getExperience().getId().equals(experienceId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Image introuvable pour cette experience."));
     }
 
     private Experience findExperience(UUID experienceId) {
         return experienceRepository.findById(experienceId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Experience introuvable."
-                ));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Experience introuvable."));
     }
 
     private ExperienceImageResponse toResponse(ExperienceImage image) {
-        return new ExperienceImageResponse(
-                image.getId(),
-                image.getUrl(),
-                image.isCover(),
-                image.getExperience().getId()
-        );
+        return new ExperienceImageResponse(image.getId(), image.getUrl(), image.isCover(),
+                image.getExperience().getId());
     }
 }

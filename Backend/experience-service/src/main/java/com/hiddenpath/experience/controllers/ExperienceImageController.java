@@ -24,24 +24,31 @@ public class ExperienceImageController {
     @PostMapping
     public ResponseEntity<ExperienceImageResponse> create(
             @PathVariable("experienceId") UUID experienceId,
-            @Valid @RequestBody ExperienceImageCreateRequest request
-    ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(imageService.create(experienceId, request));
+            @Valid @RequestBody ExperienceImageCreateRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(imageService.create(experienceId, request));
     }
 
     @GetMapping
-    public List<ExperienceImageResponse> findAll(
-            @PathVariable("experienceId") UUID experienceId
-    ) {
+    public List<ExperienceImageResponse> findAll(@PathVariable("experienceId") UUID experienceId) {
         return imageService.findAll(experienceId);
     }
 
+    @GetMapping("/{imageId}")
+    public ExperienceImageResponse findById(@PathVariable("experienceId") UUID experienceId,
+                                            @PathVariable("imageId") UUID imageId) {
+        return imageService.findById(experienceId, imageId);
+    }
+
+    @PutMapping("/{imageId}")
+    public ExperienceImageResponse update(@PathVariable("experienceId") UUID experienceId,
+                                          @PathVariable("imageId") UUID imageId,
+                                          @Valid @RequestBody ExperienceImageCreateRequest request) {
+        return imageService.update(experienceId, imageId, request);
+    }
+
     @DeleteMapping("/{imageId}")
-    public ResponseEntity<Void> delete(
-            @PathVariable("experienceId") UUID experienceId,
-            @PathVariable("imageId") UUID imageId
-    ) {
+    public ResponseEntity<Void> delete(@PathVariable("experienceId") UUID experienceId,
+                                       @PathVariable("imageId") UUID imageId) {
         imageService.delete(experienceId, imageId);
         return ResponseEntity.noContent().build();
     }

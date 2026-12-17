@@ -115,6 +115,50 @@ services:
   #   depends_on: { postgres-booking: { condition: service_healthy }, eureka-1: { condition: service_healthy } }
   # experience-service, guide-service, itinerary-service, notification-service (uses mongodb): same pattern.
 
+  postgres-experience:
+    image: postgres:17
+    container_name: hiddenpath-postgres-experience
+    restart: unless-stopped
+    networks: [hiddenpath-net]
+    environment:
+      POSTGRES_DB: experience_db
+      POSTGRES_USER: hiddenpath
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    ports:
+      - "${EXPERIENCE_DB_PORT:-5435}:5432"
+    volumes:
+      - experience_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hiddenpath -d experience_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  experience-service:
+    <<: *java-service
+    image: ${DOCKERHUB_USER:-jasserr}/hiddenpath-experience-service:${EXPERIENCE_TAG:-${TAG:-1.0.0}}
+    build: ./Backend/experience-service
+    deploy:
+      replicas: ${EXPERIENCE_REPLICAS:-2}
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD}
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+    volumes:
+      - experience_logs:/app/logs
+    depends_on:
+      postgres-experience:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-1:
+        condition: service_healthy
+      eureka-2:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
   # ---------- Single entry point ----------
   api-gateway:
     <<: *java-service
@@ -135,6 +179,8 @@ services:
         condition: service_healthy
       user-reputation:
         condition: service_healthy
+      experience-service:
+        condition: service_healthy
 
   # ---------- Frontend (calls the APIs only through the gateway) ----------
   web:
@@ -154,6 +200,8 @@ services:
 volumes:
   user_reputation_pgdata:
   user_reputation_logs:
+  experience_pgdata:
+  experience_logs:
   eureka_logs:
   gateway_logs:
   web_logs:

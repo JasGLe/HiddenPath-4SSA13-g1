@@ -4,6 +4,7 @@ import com.hiddenpath.booking.entity.BookingStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -14,6 +15,7 @@ public class BookingResponse {
     private UUID userId;
     private UUID experienceId;
     private LocalDate bookingDate;
+    private LocalTime startTime;
     private int numberOfParticipants;
     private BigDecimal totalPrice;
     private BookingStatus status;
@@ -27,6 +29,7 @@ public class BookingResponse {
             UUID userId,
             UUID experienceId,
             LocalDate bookingDate,
+            LocalTime startTime,
             int numberOfParticipants,
             BigDecimal totalPrice,
             BookingStatus status,
@@ -36,6 +39,7 @@ public class BookingResponse {
         this.userId = userId;
         this.experienceId = experienceId;
         this.bookingDate = bookingDate;
+        this.startTime = startTime;
         this.numberOfParticipants = numberOfParticipants;
         this.totalPrice = totalPrice;
         this.status = status;
@@ -72,6 +76,14 @@ public class BookingResponse {
 
     public void setBookingDate(LocalDate bookingDate) {
         this.bookingDate = bookingDate;
+    }
+
+    public LocalTime getStartTime() {
+        return startTime;
+    }
+
+    public void setStartTime(LocalTime startTime) {
+        this.startTime = startTime;
     }
 
     public int getNumberOfParticipants() {
