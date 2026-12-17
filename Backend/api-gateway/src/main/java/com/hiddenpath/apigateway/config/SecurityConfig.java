@@ -36,7 +36,8 @@ public class SecurityConfig {
                                 // circuit breaker fallback (internal forward)
                                 "/fallback/**",
                                 // load-balancing demo (Postman folder 13): which replica answered
-                                "/user-reputation-service/api/users/instance"
+                                "/user-reputation-service/api/users/instance",
+                                "/experience-service/api/experiences/instance"
                         ).permitAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))

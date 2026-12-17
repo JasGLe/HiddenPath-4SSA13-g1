@@ -144,6 +144,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       RABBITMQ_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
     volumes:
       - experience_logs:/app/logs
     depends_on:
@@ -155,6 +156,9 @@ services:
         condition: service_healthy
       eureka-2:
         condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
   # ---------- Single entry point ----------
   api-gateway:
     <<: *java-service
