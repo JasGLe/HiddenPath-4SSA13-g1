@@ -85,7 +85,9 @@ public class ExperienceIntegrationService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Seule une experience en brouillon peut etre soumise.");
         }
-        call("guide-service", () -> guideClient.getGuide(guideProfileId));
+        if (guideProfileId != null) {
+            call("guide-service", () -> guideClient.getGuide(guideProfileId));
+        }
         ReputationDto rep = call("user-reputation-service",
                 () -> reputationClient.getReputation(e.getGuideId()));
         if (!reputationOk(rep)) {

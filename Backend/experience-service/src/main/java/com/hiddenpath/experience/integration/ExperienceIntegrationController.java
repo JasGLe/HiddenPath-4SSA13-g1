@@ -31,9 +31,14 @@ public class ExperienceIntegrationController {
         return service.guideAvailability(id, guideProfileId, start, end);
     }
 
+    /**
+     * guideProfileId (guide-service id) is optional: the web UI only knows the
+     * guide's user UUID (Experience.guideId). When absent, the guide-service
+     * check is skipped and only the reputation check applies.
+     */
     @PostMapping("/{id}/submit")
     public SubmissionResult submit(@PathVariable("id") UUID id,
-                                   @RequestParam("guideProfileId") Long guideProfileId) {
+                                   @RequestParam(value = "guideProfileId", required = false) Long guideProfileId) {
         return service.submit(id, guideProfileId);
     }
 
