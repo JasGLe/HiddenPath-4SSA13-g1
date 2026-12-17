@@ -1,0 +1,121 @@
+// Design layer for the experience pages. Every selector is prefixed "ex-" (no clash with other services).
+:root {
+  --ex-card: #ffffff;
+  --ex-border: #e7e9f0;
+  --ex-ink: #101828;
+  --ex-muted: #667085;
+  --ex-soft: #f2f4f7;
+  --ex-radius: 18px;
+  --ex-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 6px 20px -10px rgba(16, 24, 40, 0.10);
+  --ex-shadow-hover: 0 2px 4px rgba(16, 24, 40, 0.04), 0 18px 36px -14px rgba(16, 24, 40, 0.22);
+  --ex-hero: linear-gradient(120deg, #e9f7ef 0%, #eef4ff 55%, #fff4ea 100%);
+  --ex-cover: linear-gradient(115deg, #d9e5ff 0%, #e3f7ea 50%, #ffe3cc 100%);
+  --ex-green: #12a150;  --ex-green-soft: #e3f7ea;
+  --ex-blue: #2f6bff;   --ex-blue-soft: #e8efff;
+}
+
+.ex-page {
+  display: flex; flex-direction: column; gap: 20px;
+  max-width: 1280px; margin: 0 auto; width: 100%;
+  animation: exRise 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.ex-hero {
+  position: relative; overflow: hidden; border-radius: 24px; padding: 28px;
+  background: var(--ex-hero); border: 1px solid #e3ecf5;
+  &::after {
+    content: ''; position: absolute; right: -60px; top: -80px; width: 260px; height: 260px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(18, 161, 80, 0.14), transparent 70%); pointer-events: none;
+  }
+}
+.ex-kicker { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ex-muted); }
+.ex-hero-title { margin: 4px 0 4px; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; color: var(--ex-ink); }
+.ex-muted { color: var(--ex-muted); font-size: 13px; margin: 0; }
+
+.ex-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 18px; }
+.ex-filters .mat-mdc-form-field { background: transparent; }
+.ex-price-field { width: 130px; }
+
+.ex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 20px; }
+.ex-card {
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--ex-card); border: 1px solid var(--ex-border); border-radius: var(--ex-radius); box-shadow: var(--ex-shadow);
+}
+.ex-lift { transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease; }
+.ex-lift:hover { transform: translateY(-3px); box-shadow: var(--ex-shadow-hover); border-color: transparent; }
+
+.ex-cover {
+  position: relative; height: 170px; display: grid; place-items: center; background: var(--ex-cover); color: #7b8aa5;
+  img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .mat-icon { font-size: 44px; width: 44px; height: 44px; }
+}
+.ex-chip {
+  position: absolute; left: 12px; top: 12px; padding: 4px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; background: rgba(255, 255, 255, 0.92); color: var(--ex-green);
+}
+.ex-body { padding: 16px 18px 4px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.ex-card-title { margin: 0; font: 600 17px/1.35 Roboto, sans-serif; color: var(--ex-ink); letter-spacing: -0.01em; }
+.ex-loc, .ex-meta span { display: inline-flex; align-items: center; gap: 4px; color: var(--ex-muted); font-size: 13px; margin: 0; }
+.ex-loc .mat-icon, .ex-meta .mat-icon { font-size: 16px; width: 16px; height: 16px; }
+.ex-meta { display: flex; flex-wrap: wrap; gap: 14px; }
+.ex-foot { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px 16px; }
+.ex-price { font-size: 18px; color: var(--ex-ink); }
+
+.ex-skel {
+  height: 300px; border-radius: var(--ex-radius);
+  background: linear-gradient(90deg, #eef0f4 25%, #f7f8fa 50%, #eef0f4 75%);
+  background-size: 200% 100%; animation: exShimmer 1.4s ease-in-out infinite;
+}
+@keyframes exRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes exShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+.ex-stagger > * { opacity: 0; animation: exRise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+@for $i from 1 through 12 { .ex-stagger > *:nth-child(#{$i}) { animation-delay: #{($i - 1) * 55}ms; } }
+@media (prefers-reduced-motion: reduce) {
+  .ex-page, .ex-stagger > *, .ex-skel { animation: none !important; opacity: 1 !important; }
+  .ex-lift, .ex-lift:hover { transition: none; transform: none; }
+}
+/* ---------- detail page ---------- */
+.ex-back { display: inline-flex; align-items: center; gap: 4px; color: var(--ex-muted); font-size: 13px; text-decoration: none; }
+.ex-back:hover { color: var(--ex-ink); }
+.ex-back .mat-icon { font-size: 18px; width: 18px; height: 18px; }
+.ex-detail-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.ex-detail-head .ex-head-text { flex: 1 1 320px; }
+.ex-detail-title { margin: 4px 0 6px; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; color: var(--ex-ink); }
+.ex-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--ex-muted); font-size: 14px; }
+.ex-sub .mat-icon { font-size: 18px; width: 18px; height: 18px; vertical-align: middle; }
+.ex-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ex-grid-12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.ex-span-8 { grid-column: span 8; } .ex-span-4 { grid-column: span 4; }
+@media (max-width: 1000px) { .ex-grid-12 > * { grid-column: 1 / -1; } }
+.ex-panel { background: var(--ex-card); border: 1px solid var(--ex-border); border-radius: var(--ex-radius); box-shadow: var(--ex-shadow); overflow: hidden; }
+.ex-pad { padding: 22px 24px; }
+.ex-detail-cover { height: 340px; display: grid; place-items: center; background: var(--ex-cover); color: #7b8aa5;
+  img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .mat-icon { font-size: 64px; width: 64px; height: 64px; } }
+.ex-section-title { margin: 0 0 10px; font: 600 16px/1.4 Roboto, sans-serif; color: var(--ex-ink); }
+.ex-desc { margin: 0; white-space: pre-line; line-height: 1.7; color: #344054; }
+.ex-side { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 16px; }
+.ex-price-big { font-size: 30px; font-weight: 700; color: var(--ex-ink); letter-spacing: -0.02em; }
+.ex-tiles { display: flex; flex-direction: column; gap: 12px; }
+.ex-tile { display: flex; align-items: center; gap: 12px; }
+.ex-icon-tile { width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; flex-shrink: 0;
+  background: var(--ex-green-soft); color: var(--ex-green);
+  .mat-icon { font-size: 22px; width: 22px; height: 22px; } }
+.ex-tile-label { font-size: 12px; color: var(--ex-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.ex-tile-value { font-size: 15px; font-weight: 600; color: var(--ex-ink); }
+.ex-side .mat-mdc-button, .ex-side .mat-mdc-outlined-button { width: 100%; }
+/* ---------- my experiences + form ---------- */
+.ex-hero-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; position: relative; z-index: 1; }
+.ex-stats { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; position: relative; z-index: 1; }
+.ex-stat { background: rgba(255, 255, 255, 0.85); border: 1px solid var(--ex-border); border-radius: 14px; padding: 10px 16px; min-width: 120px; }
+.ex-stat-value { font-size: 22px; font-weight: 700; color: var(--ex-ink); }
+.ex-stat-label { font-size: 12px; color: var(--ex-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.ex-cover-sm { height: 130px; }
+.ex-cover-sm .mat-icon { font-size: 36px; width: 36px; height: 36px; }
+.ex-status-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ex-card-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px 14px; justify-content: flex-end; border-top: 1px solid var(--ex-border); margin-top: 10px; }
+.ex-danger { --mat-button-text-label-text-color: #e02d55; }
+.ex-form { display: flex; flex-direction: column; gap: 6px; }
+.ex-form-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.ex-form-row > * { flex: 1 1 180px; }
+.ex-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.ex-tips { margin: 0; padding-left: 18px; color: #344054; line-height: 1.7; font-size: 14px; }

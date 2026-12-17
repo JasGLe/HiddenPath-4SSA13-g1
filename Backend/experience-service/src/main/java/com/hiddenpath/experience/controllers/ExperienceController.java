@@ -13,6 +13,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -27,6 +28,7 @@ public class ExperienceController {
         this.experienceService = experienceService;
     }
 
+    @PreAuthorize("hasAnyRole('guide','admin')")
     @PostMapping
     public ResponseEntity<ExperienceResponse> create(
             @Valid @RequestBody ExperienceCreateRequest request
@@ -55,6 +57,7 @@ public class ExperienceController {
         return experienceService.findById(id);
     }
 
+    @PreAuthorize("hasAnyRole('guide','admin')")
     @PutMapping("/{id}")
     public ExperienceResponse update(
             @PathVariable("id") UUID id,
@@ -63,11 +66,13 @@ public class ExperienceController {
         return experienceService.update(id, request);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}/publish")
     public ExperienceResponse publish(@PathVariable("id") UUID id) {
         return experienceService.publish(id);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}/reject")
     public ExperienceResponse reject(
             @PathVariable("id") UUID id,
@@ -76,6 +81,7 @@ public class ExperienceController {
         return experienceService.reject(id, request.reason());
     }
 
+    @PreAuthorize("hasAnyRole('guide','admin')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable("id") UUID id) {
         experienceService.delete(id);

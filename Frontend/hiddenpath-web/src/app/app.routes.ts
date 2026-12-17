@@ -20,7 +20,7 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', component: FrontHomePage },
       { path: 'account', loadChildren: () => import('@ms/user-reputation').then((m) => m.FRONT_ROUTES) },
-      // { path: 'experiences', loadChildren: () => import('@ms/experience').then((m) => m.FRONT_ROUTES) },
+      { path: 'experiences', loadChildren: () => import('@ms/experience').then((m) => m.FRONT_ROUTES) },
     ],
   },
   {
@@ -31,6 +31,7 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', component: AdminHomePage },
       { path: 'reputation', loadChildren: () => import('@ms/user-reputation').then((m) => m.ADMIN_ROUTES) },
+      { path: 'experiences', loadChildren: () => import('@ms/experience').then((m) => m.ADMIN_ROUTES) },
     ],
   },
   { path: '**', component: NotFoundPage },
