@@ -92,6 +92,22 @@ userReputationClient.AddStandardResilienceHandler(options =>
 // (resolved again on every retry).
 userReputationClient.AddServiceDiscovery();
 
+// Async #2: RabbitMQ consumer of experience-service events
+builder.Services.AddSingleton<ExperienceEventHandler>();
+builder.Services.AddHostedService<ExperienceEventsConsumer>();
+
+// Sync #2: HTTP client to experience-service, resolved through Eureka
+builder.Services.AddScoped<ExperienceReadinessService>();
+var experienceUrl = builder.Configuration["Experience:BaseUrl"] ?? "http://experience-service/";
+var experienceClient = builder.Services.AddHttpClient<IExperienceClient, ExperienceClient>(
+    client => client.BaseAddress = new Uri(experienceUrl));
+experienceClient.AddStandardResilienceHandler(options =>
+{
+    options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(5);
+    options.Retry.MaxRetryAttempts = 2;
+    options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(20);
+});
+experienceClient.AddServiceDiscovery();
 // Business errors -> ProblemDetails (401/404/409/503)
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
@@ -128,3 +144,4 @@ app.MapGet("/", () =>
 );
 
 app.Run();
+
