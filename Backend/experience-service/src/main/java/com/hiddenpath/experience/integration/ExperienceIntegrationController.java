@@ -3,10 +3,19 @@ package com.hiddenpath.experience.integration;
 import com.hiddenpath.experience.integration.IntegrationDtos.*;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+@Tag(name = "Integration")
+@ApiResponse(responseCode = "401", description = "Jeton invalide ou refuse")
+@ApiResponse(responseCode = "403", description = "Role insuffisant ou non proprietaire")
+@ApiResponse(responseCode = "404", description = "Introuvable")
+@ApiResponse(responseCode = "503", description = "Service distant indisponible")
 @RestController
 @RequestMapping("/api/experiences")
 public class ExperienceIntegrationController {
@@ -17,10 +26,18 @@ public class ExperienceIntegrationController {
         this.service = service;
     }
 
+    @Operation(summary = "Reputation du guide (1 MS)")
+
+    @PreAuthorize("hasAnyRole('traveler','guide','admin')")
+
     @GetMapping("/{id}/guide-reputation")
     public GuideReputationView guideReputation(@PathVariable("id") UUID id) {
         return service.guideReputation(id);
     }
+
+    @Operation(summary = "Disponibilite du guide (1 MS)")
+
+    @PreAuthorize("hasAnyRole('traveler','guide','admin')")
 
     @GetMapping("/{id}/guide-availability")
     public GuideAvailabilityView guideAvailability(
@@ -36,11 +53,19 @@ public class ExperienceIntegrationController {
      * guide's user UUID (Experience.guideId). When absent, the guide-service
      * check is skipped and only the reputation check applies.
      */
+    @Operation(summary = "Soumettre (2 MS, proprietaire ou admin)")
+    @ApiResponse(responseCode = "409", description = "Statut incompatible")
+    @ApiResponse(responseCode = "422", description = "Reputation insuffisante")
+    @PreAuthorize("hasAnyRole('guide','admin')")
     @PostMapping("/{id}/submit")
     public SubmissionResult submit(@PathVariable("id") UUID id,
                                    @RequestParam(value = "guideProfileId", required = false) Long guideProfileId) {
         return service.submit(id, guideProfileId);
     }
+
+    @Operation(summary = "Reservabilite (2 MS)")
+
+    @PreAuthorize("hasAnyRole('traveler','guide','admin')")
 
     @GetMapping("/{id}/booking-readiness")
     public BookingReadiness bookingReadiness(

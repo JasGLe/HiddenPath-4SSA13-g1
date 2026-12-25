@@ -6,6 +6,7 @@ import com.hiddenpath.experience.entities.Category;
 import com.hiddenpath.experience.services.CategoryService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -19,6 +20,8 @@ import java.util.UUID;
 public class CategoryController {
 
     private final CategoryService categoryService;
+
+    @PreAuthorize("hasRole('admin')")
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -36,11 +39,15 @@ public class CategoryController {
         return toResponse(categoryService.findById(id));
     }
 
+    @PreAuthorize("hasRole('admin')")
+
     @PutMapping("/{id}")
     public CategoryResponse update(@PathVariable("id") UUID id,
                                    @Valid @RequestBody CategoryRequest request) {
         return toResponse(categoryService.update(id, request.name()));
     }
+
+    @PreAuthorize("hasRole('admin')")
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable("id") UUID id) {

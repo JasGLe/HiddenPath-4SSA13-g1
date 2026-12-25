@@ -12,6 +12,8 @@ import org.springframework.context.annotation.Configuration;
 public class RabbitConfig {
 
     public static final String EXCHANGE = "hiddenpath.events";
+    /** Same DLX as user-reputation-service (topic, durable). */
+    public static final String DLX = "hiddenpath.events.dlx";
     public static final int V1 = 1;
     public static final String SOURCE = "experience-service";
 
@@ -39,6 +41,8 @@ public class RabbitConfig {
     public static final String Q_VALIDATION = "experience.validation.queue";
     public static final String Q_BOOKING = "booking.experience-status.queue";
     public static final String Q_REVIEWS = "experience.reviews.queue";
+    public static final String Q_VALIDATION_DLQ = Q_VALIDATION + ".dlq";
+    public static final String Q_GUIDE_SUSPENDED_DLQ = GuideEventsConfig.Q_GUIDE_SUSPENDED + ".dlq";
 
     @Bean
     public TopicExchange hiddenpathExchange() {
@@ -83,6 +87,46 @@ public class RabbitConfig {
     @Bean
     public Binding bookingRejectedBinding() {
         return BindingBuilder.bind(bookingStatusQueue()).to(hiddenpathExchange()).with(RK_REJECTED);
+    }
+
+    // published by delete()/guide suspension: aligned with the publisher (archived is kept for compatibility)
+    @Bean
+    public Binding bookingUnpublishedBinding() {
+        return BindingBuilder.bind(bookingStatusQueue()).to(hiddenpathExchange()).with(RK_UNPUBLISHED);
+    }
+
+    @Bean
+    public Binding bookingDeletedBinding() {
+        return BindingBuilder.bind(bookingStatusQueue()).to(hiddenpathExchange()).with(RK_DELETED);
+    }
+
+    // ---- Dead letters. The source queues already exist WITHOUT x-dead-letter-* arguments:
+    // re-declaring them with arguments would fail with PRECONDITION_FAILED, so the listeners
+    // republish a poisoned message to the DLX themselves (ReliableEventProcessor).
+    @Bean
+    public TopicExchange hiddenpathDeadLetterExchange() {
+        return new TopicExchange(DLX, true, false);
+    }
+
+    @Bean
+    public Queue validationDeadLetterQueue() {
+        return QueueBuilder.durable(Q_VALIDATION_DLQ).build();
+    }
+
+    @Bean
+    public Queue guideSuspendedDeadLetterQueue() {
+        return QueueBuilder.durable(Q_GUIDE_SUSPENDED_DLQ).build();
+    }
+
+    @Bean
+    public Binding validationDeadLetterBinding() {
+        return BindingBuilder.bind(validationDeadLetterQueue()).to(hiddenpathDeadLetterExchange()).with(Q_VALIDATION_DLQ);
+    }
+
+    @Bean
+    public Binding guideSuspendedDeadLetterBinding() {
+        return BindingBuilder.bind(guideSuspendedDeadLetterQueue()).to(hiddenpathDeadLetterExchange())
+                .with(Q_GUIDE_SUSPENDED_DLQ);
     }
 
     @Bean

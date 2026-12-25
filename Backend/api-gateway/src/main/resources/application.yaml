@@ -45,9 +45,12 @@ spring:
                   args:
                     name: experienceCircuitBreaker
                     fallbackUri: forward:/fallback/experience
+                    # 503 not counted: experience-service answers 503 itself when one of ITS
+                    # dependencies is down (user-reputation, guide...); counting it would open this
+                    # circuit and cut the whole Experience API. A stopped instance still counts
+                    # (connection error).
                     statusCodes:
                       - 500
-                      - 503
 
             # User & Reputation (2 replicas, Random load balancer). Filters run in this order:
             # CircuitBreaker wraps Retry, so one client call = one call for the circuit breaker.
@@ -185,4 +188,8 @@ resilience4j:
       # Must cover 2 attempts (connect 2 s / response 4 s each, see the route metadata).
       # Resilience4j's default (1 s) is too short for calls that go on to booking/experience.
       userReputationCircuitBreaker:
+        timeoutDuration: 10s
+      # Experience route only (default 1 s): submit and booking-readiness call other services
+      # with their own retries, a slow POST/PUT must not end in the fallback.
+      experienceCircuitBreaker:
         timeoutDuration: 10s

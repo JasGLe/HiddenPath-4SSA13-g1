@@ -86,6 +86,7 @@ public class NotificationWriter
             IsRead = false,
             CreatedAt = message.OccurredAt?.ToUniversalTime() ?? _time.GetUtcNow().UtcDateTime,
             EventId = message.EventId,
+            ReferenceId = message.ReferenceId,
             Source = message.Source
         };
 

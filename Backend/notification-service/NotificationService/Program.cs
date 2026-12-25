@@ -1,130 +1,236 @@
-
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.OpenApi;
 using MongoDB.Driver;
 using NotificationService.Clients;
 using NotificationService.Exceptions;
 using NotificationService.Health;
 using NotificationService.Messaging;
 using NotificationService.Models;
+using NotificationService.Security;
 using NotificationService.Services;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
 using Steeltoe.Discovery.Eureka;
 using Steeltoe.Discovery.HttpClients;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Controllers
+// ---------- Eureka: unique instance-id per instance (name:host:port), several instances allowed ----------
+EurekaInstance.Configure(builder.Configuration);
+
+// Controllers + validation errors as ProblemDetails (400 with field errors)
 builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 
-// Swagger
+// Swagger with the Keycloak Bearer scheme
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
-
-// MongoDB configuration
-var mongoConnectionString =
-    builder.Configuration["MongoDb:ConnectionString"]
-    ?? throw new InvalidOperationException(
-        "MongoDB connection string is missing."
-    );
-
-var databaseName =
-    builder.Configuration["MongoDb:DatabaseName"]
-    ?? throw new InvalidOperationException(
-        "MongoDB database name is missing."
-    );
-
-var collectionName =
-    builder.Configuration["MongoDb:CollectionName"]
-    ?? throw new InvalidOperationException(
-        "MongoDB collection name is missing."
-    );
-
-// MongoDB services
-builder.Services.AddSingleton<IMongoClient>(
-    _ => new MongoClient(mongoConnectionString)
-);
-
-builder.Services.AddSingleton<IMongoDatabase>(serviceProvider =>
+builder.Services.AddSwaggerGen(options =>
 {
-    var client = serviceProvider.GetRequiredService<IMongoClient>();
-    return client.GetDatabase(databaseName);
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "HiddenPath - notification-service",
+        Version = "v1",
+        Description = "Inbox of the HiddenPath users (Keycloak JWT required)."
+    });
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Keycloak access token (realm hiddenpath)"
+    });
+    options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+    {
+        [new OpenApiSecuritySchemeReference("Bearer", document)] = []
+    });
 });
 
-builder.Services.AddSingleton<IMongoCollection<Notification>>(
-    serviceProvider =>
-    {
-        var database =
-            serviceProvider.GetRequiredService<IMongoDatabase>();
+// Keycloak JWT: issuer check, realm_access.roles -> .NET roles, every endpoint authenticated by default
+builder.Services.AddKeycloakJwt(builder.Configuration);
 
-        return database.GetCollection<Notification>(collectionName);
-    }
-);
+// ---------- MongoDB (connection string from MongoDb__ConnectionString) ----------
+var mongoConnectionString = builder.Configuration["MongoDb:ConnectionString"]
+    ?? throw new InvalidOperationException("MongoDB connection string is missing (MongoDb__ConnectionString).");
+var databaseName = builder.Configuration["MongoDb:DatabaseName"]
+    ?? throw new InvalidOperationException("MongoDB database name is missing.");
+var collectionName = builder.Configuration["MongoDb:CollectionName"]
+    ?? throw new InvalidOperationException("MongoDB collection name is missing.");
 
-// Notification business services
+builder.Services.AddSingleton<IMongoClient>(_ => new MongoClient(mongoConnectionString));
+builder.Services.AddSingleton<IMongoDatabase>(sp => sp.GetRequiredService<IMongoClient>().GetDatabase(databaseName));
+builder.Services.AddSingleton<IMongoCollection<Notification>>(sp =>
+    sp.GetRequiredService<IMongoDatabase>().GetCollection<Notification>(collectionName));
+
+// Business services
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<INotificationStore, MongoNotificationStore>();
 builder.Services.AddSingleton<NotificationWriter>();
 builder.Services.AddHostedService<MongoIndexInitializer>();
 builder.Services.AddScoped<ReputationDigestService>();
+builder.Services.AddScoped<GuideActivityService>();
 
-// Async #1: RabbitMQ consumer of the Spring services' notifications
-builder.Services.Configure<RabbitMqOptions>(
-    builder.Configuration.GetSection(RabbitMqOptions.SectionName));
+// ---------- Async #1 and #2: RabbitMQ consumers ----------
+builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection(RabbitMqOptions.SectionName));
 builder.Services.AddSingleton<NotificationMessageHandler>();
 builder.Services.AddSingleton<ReputationNotificationConsumer>();
-builder.Services.AddHostedService(
-    serviceProvider => serviceProvider.GetRequiredService<ReputationNotificationConsumer>());
+builder.Services.AddSingleton<IRabbitConsumerStatus>(sp => sp.GetRequiredService<ReputationNotificationConsumer>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ReputationNotificationConsumer>());
+builder.Services.AddSingleton<ExperienceEventHandler>();
+builder.Services.AddSingleton<ExperienceEventsConsumer>();
+builder.Services.AddSingleton<IRabbitConsumerStatus>(sp => sp.GetRequiredService<ExperienceEventsConsumer>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ExperienceEventsConsumer>());
 
-// Sync #1: HTTP client to user-reputation-service, resolved through Eureka
-var userReputationUrl =
-    builder.Configuration["UserReputation:BaseUrl"] ?? "http://user-reputation-service/";
+// ---------- Async #3: scheduled reminder of rejected experiences ----------
+builder.Services.Configure<ReminderOptions>(builder.Configuration.GetSection(ReminderOptions.SectionName));
+builder.Services.AddScoped<RejectedReminderService>();
+builder.Services.AddHostedService<RejectedReminderScheduler>();
 
-var userReputationClient = builder.Services.AddHttpClient<IUserReputationClient, UserReputationClient>(
-    client => client.BaseAddress = new Uri(userReputationUrl));
-
-// Outer handler: timeout per attempt, 2 retries on 5xx/timeouts, circuit breaker.
+// ---------- Sync: HTTP clients resolved through Eureka, JWT forwarded, Polly resilience ----------
+var userReputationClient = builder.Services.AddHttpClient<IUserReputationClient, UserReputationClient>(client =>
+    client.BaseAddress = new Uri(builder.Configuration["UserReputation:BaseUrl"] ?? "http://user-reputation-service/"));
 userReputationClient.AddStandardResilienceHandler(options =>
 {
     options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(5);
     options.Retry.MaxRetryAttempts = 2;
     options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(20);
 });
-
-// Inner handler: replaces "user-reputation-service" with an instance found in Eureka
-// (resolved again on every retry).
 userReputationClient.AddServiceDiscovery();
 
-// Business errors -> ProblemDetails (401/404/409/503)
-builder.Services.AddProblemDetails();
-builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+var experienceClient = builder.Services.AddHttpClient<IExperienceClient, ExperienceClient>(client =>
+    client.BaseAddress = new Uri(builder.Configuration["Experience:BaseUrl"] ?? "http://experience-service/"));
+experienceClient.AddStandardResilienceHandler(options =>
+{
+    options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(5);
+    options.Retry.MaxRetryAttempts = 2;
+    options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(20);
+});
+experienceClient.AddServiceDiscovery();
 
-// Health checks (MongoDB + RabbitMQ)
-builder.Services
-    .AddHealthChecks()
-    .AddCheck<MongoHealthCheck>("mongodb")
-    .AddCheck<RabbitMqHealthCheck>("rabbitmq");
+// ---------- Health checks: live = process up, ready = MongoDB + RabbitMQ (both consumers) ----------
+builder.Services.AddHealthChecks()
+    .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"])
+    .AddCheck<MongoHealthCheck>("mongodb", tags: ["ready"])
+    .AddCheck<RabbitMqHealthCheck>("rabbitmq", tags: ["ready"]);
 
-// Eureka Discovery Client
-builder.Services.AddEurekaDiscoveryClient();
+// ---------- Metrics: OpenTelemetry -> Prometheus (/metrics) ----------
+var serviceName = builder.Configuration["Spring:Application:Name"] ?? "notification-service";
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(r => r.AddService(serviceName, serviceVersion: AppInfo.Version,
+        serviceInstanceId: builder.Configuration["Eureka:Instance:InstanceId"]))
+    .WithMetrics(metrics => metrics
+        .AddAspNetCoreInstrumentation()
+        .AddHttpClientInstrumentation()
+        .AddRuntimeInstrumentation()
+        .AddPrometheusExporter());
+
+// Eureka discovery client (registration + lookup of user-reputation-service / experience-service)
+if (builder.Configuration.GetValue("Eureka:Client:Enabled", true))
+    builder.Services.AddEurekaDiscoveryClient();
 
 var app = builder.Build();
 
 app.UseExceptionHandler();
+app.UseStatusCodePages();
 
-// Swagger
+// Swagger JSON + UI (public, aggregated by the gateway under /notification-service/swagger/**)
 app.UseSwagger();
 app.UseSwaggerUI();
 
-// API endpoints
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapControllers();
 
-// Health endpoint used by Eureka
-app.MapHealthChecks("/health");
+// Health: /health (Eureka + Docker), /health/live, /health/ready
+app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthJson.WriteAsync }).AllowAnonymous();
+app.MapHealthChecks("/health/live", new HealthCheckOptions
+{
+    Predicate = c => c.Tags.Contains("live"),
+    ResponseWriter = HealthJson.WriteAsync
+}).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = c => c.Tags.Contains("ready"),
+    ResponseWriter = HealthJson.WriteAsync
+}).AllowAnonymous();
 
-app.MapGet("/", () =>
-    Results.Ok(new
+// Info (public, no secret)
+app.MapGet("/info", (IConfiguration config) => Results.Ok(new
+{
+    app = new
     {
-        service = "notification-service",
-        status = "running"
-    })
-);
+        name = serviceName,
+        description = "Notifications HiddenPath (MongoDB, RabbitMQ, Eureka, Keycloak)",
+        version = AppInfo.Version,
+        build = AppInfo.Build,
+        instanceId = config["Eureka:Instance:InstanceId"],
+        framework = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
+        environment = app.Environment.EnvironmentName
+    }
+})).AllowAnonymous();
+
+// Prometheus metrics: admin only (same rule as /actuator/prometheus on the Java side)
+app.MapPrometheusScrapingEndpoint("/metrics").RequireAuthorization(Roles.AdminPolicy);
+
+app.MapGet("/", () => Results.Ok(new { service = serviceName, status = "running" })).AllowAnonymous();
 
 app.Run();
+
+/// <summary>Exposed for WebApplicationFactory (integration tests).</summary>
+public partial class Program;
+
+static class AppInfo
+{
+    public static readonly string Version =
+        typeof(AppInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?.Split('+')[0] ?? "1.0.0";
+
+    public static readonly string Build =
+        Environment.GetEnvironmentVariable("BUILD_ID")
+        ?? typeof(AppInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?.Split('+').ElementAtOrDefault(1)
+        ?? "local";
+}
+
+static class HealthJson
+{
+    public static Task WriteAsync(HttpContext context, HealthReport report)
+    {
+        context.Response.ContentType = "application/json";
+        return context.Response.WriteAsync(JsonSerializer.Serialize(new
+        {
+            status = report.Status.ToString().ToUpperInvariant() == "HEALTHY" ? "UP"
+                : report.Status == HealthStatus.Degraded ? "DEGRADED" : "DOWN",
+            components = report.Entries.ToDictionary(e => e.Key, e => new
+            {
+                status = e.Value.Status.ToString(),
+                description = e.Value.Description,
+                data = e.Value.Data
+            })
+        }));
+    }
+}
+
+/// <summary>
+/// Instance id "notification-service:{host}:{port}" unless Eureka:Instance:InstanceId is set, so two
+/// instances on the same machine (different ports) or two containers register separately.
+/// </summary>
+static class EurekaInstance
+{
+    public static void Configure(ConfigurationManager config)
+    {
+        if (!string.IsNullOrWhiteSpace(config["Eureka:Instance:InstanceId"])) return;
+        var name = config["Spring:Application:Name"] ?? "notification-service";
+        var urls = config["ASPNETCORE_URLS"] ?? config["urls"] ?? config["HTTP_PORTS"] ?? "8080";
+        var port = urls.Split(';', ',')[0].Split(':').Last().Trim('/', ' ');
+        if (string.IsNullOrWhiteSpace(port) || !port.All(char.IsDigit)) port = "8080";
+        var host = config["Eureka:Instance:HostName"] ?? Environment.GetEnvironmentVariable("HOSTNAME")
+                   ?? Environment.MachineName;
+        config["Eureka:Instance:InstanceId"] = $"{name}:{host}:{port}";
+    }
+}

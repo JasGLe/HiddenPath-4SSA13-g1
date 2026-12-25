@@ -10,6 +10,7 @@ import com.hiddenpath.experience.enums.ExperienceStatus;
 import com.hiddenpath.experience.messaging.ExperienceEventPublisher;
 import com.hiddenpath.experience.repositories.CategoryRepository;
 import com.hiddenpath.experience.repositories.ExperienceRepository;
+import com.hiddenpath.experience.security.CurrentUser;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -44,10 +45,16 @@ public class ExperienceService {
 
     @Transactional
     public ExperienceResponse create(ExperienceCreateRequest request) {
+        CurrentUser user = CurrentUser.get();
+        if (user.id() == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                    "Identite du guide introuvable dans le jeton (claim sub).");
+        }
         Category category = findCategory(request.categoryId());
 
         Experience experience = new Experience();
-        experience.setGuideId(request.guideId());
+        // guideId comes from the JWT, never from the body
+        experience.setGuideId(user.id());
         apply(experience, request, category);
         experience.setStatus(ExperienceStatus.DRAFT);
 
@@ -65,6 +72,7 @@ public class ExperienceService {
             BigDecimal maxPrice,
             Pageable pageable
     ) {
+        status = effectiveStatus(CurrentUser.get(), guideId, status);
         Specification<Experience> spec = (root, query, cb) -> cb.conjunction();
 
         if (categoryId != null) {
@@ -72,7 +80,8 @@ public class ExperienceService {
                     cb.equal(root.get("category").get("id"), categoryId));
         }
         if (status != null) {
-            spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), status));
+            final ExperienceStatus st = status;
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), st));
         }
         if (guideId != null) {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("guideId"), guideId));
@@ -113,21 +122,61 @@ public class ExperienceService {
 
     @Transactional(readOnly = true)
     public ExperienceResponse findById(UUID id) {
-        return toResponse(findExperience(id));
+        return toResponse(findVisible(id));
+    }
+
+    /** Experiences of the connected guide (every status). */
+    @Transactional(readOnly = true)
+    public Page<ExperienceResponse> mine(ExperienceStatus status, Pageable pageable) {
+        CurrentUser user = CurrentUser.get();
+        if (user.id() == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Identite introuvable dans le jeton.");
+        }
+        return search(null, status, user.id(), null, null, null, null, pageable);
+    }
+
+    /**
+     * Experience visible by the caller: admin and owner see every status, everybody else only
+     * PUBLISHED (404, not 403, so that the existence of a draft is not revealed).
+     */
+    @Transactional(readOnly = true)
+    public Experience findVisible(UUID id) {
+        Experience e = findExperience(id);
+        if (e.getStatus() != ExperienceStatus.PUBLISHED && !CurrentUser.get().canManage(e.getGuideId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Experience introuvable.");
+        }
+        return e;
+    }
+
+    /** Experience the caller may modify: owner or admin, otherwise 403. */
+    @Transactional(readOnly = true)
+    public Experience findManageable(UUID id) {
+        Experience e = findExperience(id);
+        requireOwnerOrAdmin(e);
+        return e;
+    }
+    /** A traveler (or another guide) only ever sees PUBLISHED experiences. */
+    public static ExperienceStatus effectiveStatus(CurrentUser user, UUID guideId, ExperienceStatus requested) {
+        boolean privileged = user.admin() || (guideId != null && user.owns(guideId));
+        return privileged ? requested : ExperienceStatus.PUBLISHED;
+    }
+
+
+    public static void requireOwnerOrAdmin(Experience e) {
+        if (!CurrentUser.get().canManage(e.getGuideId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Vous n'etes pas le proprietaire de cette experience.");
+        }
     }
 
     @Transactional
     public ExperienceResponse update(UUID id, ExperienceCreateRequest request) {
-        Experience experience = findExperience(id);
+        Experience experience = findManageable(id);
         ExperienceStatus current = experience.getStatus();
 
         if (current == ExperienceStatus.PENDING_REVIEW || current == ExperienceStatus.ARCHIVED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Une experience en cours de validation ou archivee ne peut pas etre modifiee.");
-        }
-        if (!experience.getGuideId().equals(request.guideId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Le guide d'une experience ne peut pas etre modifie.");
         }
 
         Category category = findCategory(request.categoryId());
@@ -135,6 +184,7 @@ public class ExperienceService {
 
         if (current == ExperienceStatus.REJECTED) {
             experience.setStatus(ExperienceStatus.DRAFT);
+            experience.setRejectionReason(null);
         }
 
         Experience saved = experienceRepository.save(experience);
@@ -147,7 +197,7 @@ public class ExperienceService {
 
     @Transactional
     public void delete(UUID id) {
-        Experience experience = findExperience(id);
+        Experience experience = findManageable(id);
 
         switch (experience.getStatus()) {
             case PENDING_REVIEW -> throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -172,6 +222,7 @@ public class ExperienceService {
         requirePendingReview(experience, "publiee");
 
         experience.setStatus(ExperienceStatus.PUBLISHED);
+        experience.setRejectionReason(null);
         Experience saved = experienceRepository.save(experience);
         ExperienceResponse response = toResponse(saved);
         afterCommit(() -> publisher.publishPublished(saved));
@@ -184,6 +235,7 @@ public class ExperienceService {
         requirePendingReview(experience, "rejetee");
 
         experience.setStatus(ExperienceStatus.REJECTED);
+        experience.setRejectionReason(reason);
         Experience saved = experienceRepository.save(experience);
         ExperienceResponse response = toResponse(saved);
         afterCommit(() -> publisher.publishRejected(saved, reason));
@@ -240,12 +292,12 @@ public class ExperienceService {
 
         List<ExperienceImageResponse> images = sorted.stream()
                 .map(i -> new ExperienceImageResponse(
-                        i.getId(), i.getUrl(), i.isCover(), e.getId()))
+                        i.getId(), i.getContent() != null ? i.getContent() : i.getUrl(), i.isCover(), e.getId()))
                 .toList();
 
         String cover = sorted.stream()
                 .filter(ExperienceImage::isCover)
-                .map(ExperienceImage::getUrl)
+                .map(i -> i.getContent() != null ? i.getContent() : i.getUrl())
                 .findFirst()
                 .orElse(null);
 
@@ -262,7 +314,7 @@ public class ExperienceService {
                 e.getCategory().getId(),
                 e.getCategory().getName(),
                 cover,
-                images
-        );
+                images,
+                e.getRejectionReason()        );
     }
 }

@@ -9,7 +9,7 @@ namespace NotificationService.Messaging;
 /// (user-reputation-service today) on hiddenpath.notifications and stores them in MongoDB.
 /// The service still starts when RabbitMQ is down: the consumer keeps retrying in the background.
 /// </summary>
-public class ReputationNotificationConsumer : BackgroundService
+public class ReputationNotificationConsumer : BackgroundService, IRabbitConsumerStatus
 {
     private readonly RabbitMqOptions _options;
     private readonly NotificationMessageHandler _handler;
@@ -29,10 +29,17 @@ public class ReputationNotificationConsumer : BackgroundService
     }
 
     /// <summary>Used by the health check.</summary>
+    public string Name => "reputation-notifications";
+    
     public bool IsConnected => _connection is { IsOpen: true } && _channel is { IsOpen: true };
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (!_options.Enabled)
+        {
+            _logger.LogInformation("RabbitMQ disabled (RabbitMq:Enabled=false): reputation consumer not started");
+            return;
+        }
         while (!stoppingToken.IsCancellationRequested)
         {
             try
