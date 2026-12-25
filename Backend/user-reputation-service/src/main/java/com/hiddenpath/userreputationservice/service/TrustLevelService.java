@@ -38,9 +38,10 @@ public class TrustLevelService {
     private final ApplicationEventPublisher events;
 
     @Transactional
-    public UserResponse recompute(UUID guideId) {
-        User guide = userRepository.findById(guideId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + guideId));
+    public UserResponse recompute(UUID userId) {
+        User guide = userRepository.findByAnyId(userId)   // experience events carry the Keycloak id
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+        UUID guideId = guide.getId();
 
         if (guide.getStatus() != UserStatus.ACTIVE) {
             throw new ConflictException("Cannot compute trust level for inactive guide");

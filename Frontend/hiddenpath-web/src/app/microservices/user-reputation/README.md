@@ -11,7 +11,7 @@ Needs the backend patch with `GET /api/users`, `authorId` / `targetId` filters a
 | /app/account/traveler | traveler | badge, stats, next badge |
 | /app/account/traveler/to-review | traveler | reviewable experiences + review dialog |
 | /app/account/traveler/reviews | traveler | my reviews, delete |
-| /app/account/guide | guide | trust level, rating distribution, recompute |
+| /app/account/guide | guide | trust level, rating distribution |
 | /app/account/guide/reviews | guide | reviews about me, report review |
 | /admin/reputation | admin | counters + latest pending reports |
 | /admin/reputation/users(/:id) | admin | users list / detail, activate-suspend-ban |

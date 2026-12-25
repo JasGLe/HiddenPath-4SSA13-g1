@@ -2,6 +2,15 @@ using NotificationService.Models;
 
 namespace NotificationService.Services;
 
+/// <summary>Filter of a paginated inbox query.</summary>
+public record NotificationQuery(string? UserId, bool? IsRead, string? Type, int Page, int Size);
+
+/// <summary>One page of notifications.</summary>
+public record PagedResult<T>(IReadOnlyList<T> Items, int Page, int Size, long Total)
+{
+    public int TotalPages => Size <= 0 ? 0 : (int)Math.Ceiling(Total / (double)Size);
+}
+
 /// <summary>Persistence of notifications (MongoDB in production, in-memory in tests).</summary>
 public interface INotificationStore
 {
@@ -29,6 +38,25 @@ public interface INotificationStore
         CancellationToken cancellationToken = default);
 
     Task EnsureIndexesAsync(CancellationToken cancellationToken = default);
+
+    // ---- inbox API ----
+    Task<PagedResult<Notification>> QueryAsync(NotificationQuery query, CancellationToken cancellationToken = default);
+
+    Task<Notification?> GetByIdAsync(string id, CancellationToken cancellationToken = default);
+
+    Task<bool> ReplaceAsync(Notification notification, CancellationToken cancellationToken = default);
+
+    Task<bool> DeleteAsync(string id, CancellationToken cancellationToken = default);
+
+    /// <summary>Marks every unread notification of the user as read; returns the number changed.</summary>
+    Task<long> MarkAllReadAsync(string userId, CancellationToken cancellationToken = default);
+
+    Task<long> CountUnreadAsync(string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>All notifications of the given types (used by the rejected-experience reminder).</summary>
+    Task<IReadOnlyList<Notification>> ListByTypesAsync(
+        IReadOnlyCollection<string> types,
+        CancellationToken cancellationToken = default);
 }
 
 public class DuplicateEventException : Exception

@@ -22,15 +22,19 @@ services:
     ports:
       - "8099:8080"
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8080
       MongoDb__ConnectionString: mongodb://mongodb:27017
       MongoDb__DatabaseName: notification_db
       MongoDb__CollectionName: notifications
-      Eureka__Client__ServiceUrl: http://host.docker.internal:8761/eureka/
+      Eureka__Client__ServiceUrl: http://host.docker.internal:8761/eureka/,http://host.docker.internal:8762/eureka/
       Eureka__Client__ShouldFetchRegistry: "true"
       # RabbitMQ from infra/docker-compose.yml, published on the host
       RabbitMq__Host: host.docker.internal
+      RabbitMq__User: ${RABBITMQ_USER:-guest}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD:-guest}
+      Keycloak__Issuer: http://localhost:8180/realms/hiddenpath
+      Keycloak__MetadataAddress: http://host.docker.internal:8180/realms/hiddenpath/.well-known/openid-configuration
     depends_on:
       mongodb:
         condition: service_healthy

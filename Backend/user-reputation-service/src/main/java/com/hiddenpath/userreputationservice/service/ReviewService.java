@@ -26,6 +26,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import java.util.TreeMap;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.Map;
 
@@ -47,12 +48,12 @@ public class ReviewService {
         if (author.getStatus() != UserStatus.ACTIVE) {
             throw new AccessDeniedException("Your account cannot publish reviews");
         }
-        if (author.getId().equals(req.guideId())) {
+        // the experience holds the guide's Keycloak id, the review keeps our own user id
+        UUID experienceGuideId = requirePublishedExperience(req.experienceId()).guideId();
+        UUID guideId = Optional.ofNullable(experienceGuideId).flatMap(userRepository::findByAnyId).map(User::getId)
+                .orElseThrow(() -> new ResourceNotFoundException("Guide not found: " + experienceGuideId));
+        if (author.getId().equals(guideId)) {
             throw new BadRequestException("You cannot review yourself");
-        }
-        requirePublishedExperience(req.experienceId());
-        if (!userRepository.existsById(req.guideId())) {
-            throw new ResourceNotFoundException("Guide not found: " + req.guideId());
         }
         if (reviewRepository.existsByAuthorIdAndExperienceId(author.getId(), req.experienceId())) {
             throw new ConflictException("You already reviewed this experience");
@@ -64,7 +65,7 @@ public class ReviewService {
         Review review = Review.builder()
                 .author(author)
                 .experienceId(req.experienceId())
-                .guideId(req.guideId())
+                .guideId(guideId)
                 .rating(req.rating())
                 .comment(req.comment())
                 .build();
@@ -77,9 +78,9 @@ public class ReviewService {
 
     /**
      * Synchronous call to experience-service (via Eureka + OpenFeign):
-     * the experience must exist and be PUBLISHED to accept a review.
+     * the experience must exist and be PUBLISHED to accept a review. Its guideId is the reviewed guide.
      */
-    private void requirePublishedExperience(UUID experienceId) {
+    private ExperienceDto requirePublishedExperience(UUID experienceId) {
         ExperienceDto experience;
         try {
             experience = experienceClient.getById(experienceId);
@@ -89,6 +90,7 @@ public class ReviewService {
         if (experience == null || !experience.isPublished()) {
             throw new ConflictException("Experience is not published and cannot be reviewed");
         }
+        return experience;
     }
 
     @Transactional(readOnly = true)
@@ -98,7 +100,8 @@ public class ReviewService {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("experienceId"), experienceId));
         }
         if (guideId != null) {
-            spec = spec.and((root, query, cb) -> cb.equal(root.get("guideId"), guideId));
+            UUID ownId = userRepository.findByAnyId(guideId).map(User::getId).orElse(guideId);
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("guideId"), ownId));
         }
         if (authorId != null) {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("author").get("id"), authorId));
@@ -119,10 +122,9 @@ public class ReviewService {
     }
 
     @Transactional(readOnly = true)
-    public ReputationResponse reputation(UUID guideId) {
-        if (!userRepository.existsById(guideId)) {
-            throw new ResourceNotFoundException("User not found: " + guideId);
-        }
+    public ReputationResponse reputation(UUID userId) {
+        UUID guideId = userRepository.findByAnyId(userId).map(User::getId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
         ReviewRepository.ReputationStats stats = reviewRepository.computeStats(guideId);
         long total = stats.getTotal() == null ? 0 : stats.getTotal();
         double average = (total == 0 || stats.getAverage() == null)

@@ -10,7 +10,7 @@ import java.util.UUID;
 public record UserResponse(
         UUID id, String email, String firstName, String lastName,
         String phone, String country, String avatarUrl, String bio,
-        UserStatus status, TrustLevel trustLevel, Instant createdAt) {
+        UserStatus status, TrustLevel trustLevel, Instant createdAt) implements ProfileView {
 
     public static UserResponse from(User u) {
         return new UserResponse(u.getId(), u.getEmail(), u.getFirstName(), u.getLastName(),

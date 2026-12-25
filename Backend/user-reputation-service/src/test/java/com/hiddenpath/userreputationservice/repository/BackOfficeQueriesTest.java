@@ -53,13 +53,30 @@ class BackOfficeQueriesTest {
     @BeforeEach
     void setUp() {
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-        userService = new UserService(userRepository, events);
+        userService = new UserService(userRepository, events, null);
         reviewService = new ReviewService(reviewRepository, userRepository, userService, null, null, events);
         reportService = new ReportService(reportRepository, reviewRepository, userRepository, userService, null);
 
         amira = userRepository.save(user("amira@example.com", "Amira", "Ben Salah", UserStatus.ACTIVE));
         youssef = userRepository.save(user("youssef@example.com", "Youssef", "Trabelsi", UserStatus.ACTIVE));
         lucas = userRepository.save(user("lucas@example.com", "Lucas", "Martin", UserStatus.SUSPENDED));
+    }
+
+    @Test
+    void guideFoundByOwnIdAndByKeycloakId() {
+        UUID keycloakId = UUID.randomUUID();
+        amira.setKeycloakId(keycloakId.toString());
+        userRepository.saveAndFlush(amira);
+        reviewRepository.save(Review.builder().author(youssef).experienceId(UUID.randomUUID())
+                .guideId(amira.getId()).rating(2).build());
+
+        for (UUID id : new UUID[]{amira.getId(), keycloakId}) {
+            assertThat(reviewService.reputation(id).guideId()).isEqualTo(amira.getId());
+            assertThat(reviewService.reputation(id).averageRating()).isEqualTo(2.0);
+            assertThat(reviewService.search(null, id, null, PageRequest.of(0, 20)).content()).hasSize(1);
+            assertThat(userService.getProfile(id, null, true)).isEqualTo(UserResponse.from(amira));
+        }
+        assertThat(userRepository.findByAnyId(UUID.randomUUID())).isEmpty();
     }
 
     @Test

@@ -3,14 +3,18 @@ package com.hiddenpath.experience.messaging;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hiddenpath.experience.entities.Experience;
 import com.hiddenpath.experience.enums.ExperienceStatus;
+import com.hiddenpath.experience.security.CurrentUser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -19,9 +23,22 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
+/**
+ * Publishes experience.*.v1 events on the topic exchange hiddenpath.events (EventEnvelope).
+ * <p>
+ * Every event carries a correlationId (X-Correlation-Id header of the HTTP request, or the
+ * triggering eventId, or a new UUID) and the identity of the user who triggered it
+ * (payload.actorId = JWT "sub", payload.actorUsername). The JWT itself is NEVER put in a
+ * message: a message is persisted by RabbitMQ, can sit in a DLQ for days and is readable by any
+ * consumer/admin of the broker; a bearer token found there could be replayed against every API
+ * until it expires, and it would be expired anyway when a delayed message is processed.
+ * Consumers trust the broker (internal network), not a token.
+ */
 @Component
 public class ExperienceEventPublisher {
 
+    public static final String CORRELATION_HEADER = "X-Correlation-Id";
+    public static final String CAUSE_GUIDE_SUSPENDED = "GUIDE_SUSPENDED";
     private static final Logger log = LoggerFactory.getLogger(ExperienceEventPublisher.class);
 
     private final RabbitTemplate rabbitTemplate;
@@ -33,15 +50,13 @@ public class ExperienceEventPublisher {
     }
 
     public void publishSubmitted(Experience e, Long guideProfileId) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("experienceId", e.getId());
-        payload.put("guideId", e.getGuideId());
+        Map<String, Object> payload = experiencePayload(e);
         payload.put("guideProfileId", guideProfileId);
         send(RabbitConfig.RK_SUBMITTED, RabbitConfig.TYPE_SUBMITTED, e.getId(), null, payload);
     }
 
     public void publishPublished(Experience e) {
-        send(RabbitConfig.RK_PUBLISHED, RabbitConfig.TYPE_PUBLISHED, e.getId(), null, experiencePayload(e));
+        publishPublished(e, null);
     }
 
     public void publishPublished(Experience e, UUID correlationId) {
@@ -53,17 +68,26 @@ public class ExperienceEventPublisher {
     }
 
     public void publishUnpublished(Experience e) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("experienceId", e.getId());
-        payload.put("guideId", e.getGuideId());
-        send(RabbitConfig.RK_UNPUBLISHED, RabbitConfig.TYPE_UNPUBLISHED, e.getId(), null, payload);
+        publishUnpublished(e, null, null);
+    }
+
+    /** cause = GUIDE_SUSPENDED when followed by an experience.archived event (notification skips it). */
+    public void publishUnpublished(Experience e, String cause, UUID correlationId) {
+        Map<String, Object> payload = experiencePayload(e);
+        if (cause != null) {
+            payload.put("cause", cause);
+        }
+        send(RabbitConfig.RK_UNPUBLISHED, RabbitConfig.TYPE_UNPUBLISHED, e.getId(), correlationId, payload);
+    }
+
+    public void publishArchived(Experience e, String reason, UUID correlationId) {
+        Map<String, Object> payload = experiencePayload(e);
+        payload.put("reason", reason);
+        send(RabbitConfig.RK_ARCHIVED, RabbitConfig.TYPE_ARCHIVED, e.getId(), correlationId, payload);
     }
 
     public void publishDeleted(Experience e) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("experienceId", e.getId());
-        payload.put("guideId", e.getGuideId());
-        send(RabbitConfig.RK_DELETED, RabbitConfig.TYPE_DELETED, e.getId(), null, payload);
+        send(RabbitConfig.RK_DELETED, RabbitConfig.TYPE_DELETED, e.getId(), null, experiencePayload(e));
     }
 
     public void publishRejected(Experience e, String reason) {
@@ -71,9 +95,7 @@ public class ExperienceEventPublisher {
     }
 
     public void publishRejected(Experience e, String reason, UUID correlationId) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("experienceId", e.getId());
-        payload.put("guideId", e.getGuideId());
+        Map<String, Object> payload = experiencePayload(e);
         payload.put("reason", reason);
         send(RabbitConfig.RK_REJECTED, RabbitConfig.TYPE_REJECTED, e.getId(), correlationId, payload);
     }
@@ -92,19 +114,44 @@ public class ExperienceEventPublisher {
         payload.put("guideId", e.getGuideId());
         payload.put("title", e.getTitle());
         payload.put("city", e.getCity());
-        payload.put("status", e.getStatus().name());
+        payload.put("status", e.getStatus() == null ? null : e.getStatus().name());
+        CurrentUser actor = CurrentUser.get();
+        payload.put("actorId", actor.id());
+        payload.put("actorUsername", actor == CurrentUser.ANONYMOUS ? "system" : actor.username());
         return payload;
+    }
+
+    static UUID resolveCorrelationId(UUID explicit) {
+        if (explicit != null) {
+            return explicit;
+        }
+        String value = null;
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs) {
+            value = attrs.getRequest().getHeader(CORRELATION_HEADER);
+        }
+        if (value == null) {
+            value = MDC.get("correlationId");
+        }
+        if (value != null) {
+            try {
+                return UUID.fromString(value.trim());
+            } catch (IllegalArgumentException ignored) {
+                return UUID.nameUUIDFromBytes(value.getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        return UUID.randomUUID();
     }
 
     private void send(String routingKey, String type, UUID aggregateId, UUID correlationId,
                       Map<String, Object> payload) {
         EventEnvelope envelope = new EventEnvelope(
                 UUID.randomUUID(), type, RabbitConfig.V1, Instant.now(),
-                RabbitConfig.SOURCE, aggregateId, correlationId, payload);
+                RabbitConfig.SOURCE, aggregateId, resolveCorrelationId(correlationId), payload);
         try {
             byte[] body = objectMapper.writeValueAsBytes(envelope);
             MessageProperties props = new MessageProperties();
             props.setMessageId(envelope.eventId().toString());
+            props.setCorrelationId(envelope.correlationId().toString());
             props.setType(routingKey);
             props.setAppId(RabbitConfig.SOURCE);
             props.setContentType(MessageProperties.CONTENT_TYPE_JSON);
@@ -112,7 +159,8 @@ public class ExperienceEventPublisher {
             props.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
             props.setTimestamp(Date.from(envelope.occurredAt()));
             rabbitTemplate.send(RabbitConfig.EXCHANGE, routingKey, new Message(body, props));
-            log.info("Published {} for {} (event {})", routingKey, aggregateId, envelope.eventId());
+            log.info("Published {} for {} (event {}, correlation {})", routingKey, aggregateId,
+                    envelope.eventId(), envelope.correlationId());
         } catch (AmqpException ex) {
             log.warn("RabbitMQ publish failed ({}): {}", routingKey, ex.getMessage());
         } catch (Exception ex) {

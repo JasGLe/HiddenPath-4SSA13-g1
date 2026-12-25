@@ -91,6 +91,153 @@ Le projet est réalisé dans un cadre académique à l'aide d'**Angular** et de 
 - **Swagger/Swashbuckle** pour le service Notification (.NET)
 - Accès centralisé via le Gateway : `http://localhost:8888/swagger-ui.html`
 
+## Experience Service & Notification Service
+
+> Équipe (auteurs du dépôt) : **Safa Jelassi** (experience-service, notification-service, front Experience), Jasser Yahyaoui, Mohamed Aziz Heni, Mohamed Aziz Belarbi, Mohamed Nassim Kerkeni.
+
+### Rôle
+
+- **experience-service** (Spring Boot 4.1, Java 17, PostgreSQL `postgres-experience`) : catalogue des expériences proposées par les guides (CRUD, images, catégories), cycle de vie `DRAFT → PENDING_REVIEW → PUBLISHED/REJECTED → ARCHIVED`, validation asynchrone, appels synchrones résilients (Resilience4j) vers `guide-service`, `user-reputation-service`, `booking-service`.
+- **notification-service** (.NET 10, MongoDB) : notifications utilisateur alimentées par RabbitMQ (événements `experience.*` et `notification.*`), rappels périodiques des expériences rejetées, agrégation « activité du guide » (user-reputation + experience).
+
+Les deux services s'enregistrent sur les **deux Eureka** (`eureka-1:8761`, `eureka-2:8762`), tournent en **2 instances** (`deploy.replicas`) et sont exposés par la gateway (`http://localhost:8888/<service-name>/...`). Jeton Keycloak obligatoire (realm `hiddenpath`, vérification de l'`iss`).
+
+### Endpoints experience-service
+
+| Méthode | Route | Rôle | Codes |
+|---|---|---|---|
+| GET | `/api/experiences` (filtres, paginé) | authentifié (non-admin/non-propriétaire : PUBLISHED forcé) | 200, 401 |
+| GET | `/api/experiences/{id}` | authentifié (non publiée → 404 sauf propriétaire/admin) | 200, 401, 404 |
+| GET | `/api/experiences/mine` | guide, admin (ses propres expériences) | 200, 401, 403 |
+| POST | `/api/experiences` | guide, admin (`guideId` = `sub` du jeton, jamais le corps) | 201, 400, 401, 403 |
+| PUT | `/api/experiences/{id}` | propriétaire, admin | 200, 400, 401, 403, 404, 409 |
+| DELETE | `/api/experiences/{id}` | propriétaire, admin (publiée → archivée) | 204, 401, 403, 404, 409 |
+| POST | `/api/experiences/{id}/submit` | propriétaire, admin (appel guide-service + user-reputation) | 200, 401, 403, 404, 409, 503 |
+| POST/PUT/DELETE | `/api/experiences/{id}/images[/{imageId}]` | propriétaire, admin | 201/200/204, 400, 401, 403, 404, 409 |
+| POST | `/api/experiences/{id}/images/upload?cover=` (multipart, champ `file`) | propriétaire, admin | 201, 400, 401, 403, 404, 409, 413 |
+| GET | `/api/experiences/{id}/guide-reputation` | authentifié (1 MS) | 200, 401, 404, 503 |
+| PUT | `/api/experiences/{id}/publish`, `/{id}/reject` | admin | 200, 400, 401, 403, 404, 409 |
+| GET | `/api/experiences/{id}/guide-availability` | authentifié (guide-service) | 200, 401, 404, 503 |
+| GET | `/api/experiences/{id}/booking-readiness` | authentifié (2 MS : guide + booking) | 200, 401, 404, 503 |
+| GET | `/api/experiences/instance` | public (montre l'instance qui répond) | 200 |
+| GET/POST/PUT/DELETE | `/api/categories` | lecture authentifiée, écriture admin | 200/201/204, 401, 403 |
+| GET | `/actuator/health`, `/actuator/info` | public | 200 |
+| GET | `/actuator/metrics`, `/actuator/prometheus` | admin | 200, 401, 403 |
+
+Swagger : `/swagger-ui.html` (schéma Bearer).
+
+Photos : le front envoie la photo choisie sur l'ordinateur (JPG, PNG ou WebP, 5 Mo maximum, redimensionnée à 1600 px) en multipart sur `/images/upload`. Le type réel est lu dans les premiers octets du fichier (un GIF renommé en `.png` est refusé). La route JSON `POST /images` (champ `url` en data URL) reste disponible. La photo est stockée dans la colonne texte `content` et renvoyée en data URL dans `url` et `coverImageUrl`. Règles : autre format → 400 ; plus de 5 Mo → 413 ; photos d'une expérience PENDING_REVIEW ou ARCHIVED → 409 ; suppression de la dernière photo d'une expérience PUBLISHED → 409. Pagination (`/api/experiences`, `/mine`) : `content`, `totalElements`, `totalPages`, `number`, `size`. Un guide qui n'a pas encore de profil dans user-reputation-service (404) peut soumettre : il est traité comme un guide sans avis.
+
+### Endpoints notification-service
+
+| Méthode | Route | Rôle | Codes |
+|---|---|---|---|
+| GET | `/api/notifications?userId` | authentifié (admin : tout ; sinon ses notifications) | 200, 401, 403 |
+| GET | `/api/notifications/mine?page&size` | authentifié | 200, 401 |
+| GET | `/api/notifications/unread-count` | authentifié | 200, 401 |
+| GET | `/api/notifications/{id}` | propriétaire, admin | 200, 401, 403, 404 |
+| PATCH | `/api/notifications/{id}/read` | propriétaire, admin | 200, 400, 401, 403, 404 |
+| POST | `/api/notifications/read-all` | authentifié (ses notifications) | 200, 401 |
+| POST | `/api/notifications` | admin | 201, 400, 401, 403 |
+| PUT / DELETE | `/api/notifications/{id}` | propriétaire, admin | 200/204, 401, 403, 404 |
+| POST | `/api/notifications/reputation-digest/{userId}` | l'utilisateur lui-même, admin (1 MS) | 201, 401, 403, 404, 409, 503 |
+| GET | `/api/notifications/guide-activity/{guideId}` | guide lui-même, admin (2 MS) | 200, 401, 403, 503 |
+| POST | `/api/notifications/reminders/run` | admin | 200, 401, 403 |
+| GET | `/health`, `/health/live`, `/health/ready`, `/info` | public | 200, 503 |
+| GET | `/metrics` (Prometheus) | admin | 200, 401, 403 |
+
+Swagger : `/swagger` (schéma Bearer).
+
+### Événements RabbitMQ
+
+| Exchange | Routing key | Queue | Producteur → Consommateur |
+|---|---|---|---|
+| `hiddenpath.events` (topic) | `experience.submitted.v1` | `experience.validation.queue` (DLQ `.dlq` via `hiddenpath.events.dlx`) | experience → experience (validation async) |
+| `hiddenpath.events` | `guide.suspended.v1` | `experience.guide-suspended.queue` (DLQ `.dlq`) | guide-service → experience (dépublication) |
+| `hiddenpath.events` | `review.created.v1` | `experience.reviews.queue` | user-reputation → experience |
+| `hiddenpath.events` | `experience.published/unpublished/deleted/archived.v1` | `booking.experience-status.queue` | experience → (déclarée) |
+| `hiddenpath.events` | `experience.#` | `notification-service.experience-events` (DLQ `.dlq`) | experience → notification |
+| `hiddenpath.notifications` (topic) | `notification.#` | `notification-service.notifications` (DLQ `.dlq`) | user-reputation → notification |
+
+Messages : JSON avec `eventId` (idempotence), `type`, `occurredAt`, `payload`, en-tête `X-Correlation-Id`. Aucun JWT dans les messages (l'acteur est transmis via `actorId`/`actorUsername`).
+
+### Variables d'environnement
+
+| Service | Variable | Exemple |
+|---|---|---|
+| experience | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (profil docker) ou `DB_URL` (local) | `postgres-experience`, `5432`, `experience_db` |
+| experience | `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | `rabbitmq` |
+| experience | `MESSAGING_MAX_ATTEMPTS`, `RESILIENCE_TIMEOUT_MS` | `3`, `3000` |
+| experience | `EUREKA_URL` | `http://eureka-1:8761/eureka/,http://eureka-2:8762/eureka/` |
+| experience | `KEYCLOAK_ISSUER_URI`, `KEYCLOAK_INTERNAL_URL` | `http://localhost:8180/realms/hiddenpath`, `http://keycloak:8080` |
+| notification | `MongoDb__ConnectionString`, `MongoDb__DatabaseName` | `mongodb://mongodb:27017` |
+| notification | `RabbitMq__Host`, `RabbitMq__User`, `RabbitMq__Password` | `rabbitmq` |
+| notification | `Eureka__Client__ServiceUrl` | deux URL Eureka séparées par une virgule |
+| notification | `Keycloak__Issuer`, `Keycloak__MetadataAddress` | issuer public / URL interne `.well-known` |
+| compose | `DOCKERHUB_USER`, `TAG`, `NOTIFICATION_REPLICAS` | `jasserr`, `1.0.0`, `2` |
+
+Aucun secret n'est versionné : les valeurs de développement sont dans `.env` (non versionné) / `appsettings.Development.json`.
+
+### Lancement
+
+```powershell
+docker compose up -d --build
+docker compose ps
+```
+
+### Cycle de vie d'une expérience
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT : POST /api/experiences
+    DRAFT --> PENDING_REVIEW : submit (guide actif + réputation OK)
+    REJECTED --> DRAFT : PUT (correction, motif effacé)
+    PENDING_REVIEW --> PUBLISHED : validation async OK
+    PENDING_REVIEW --> REJECTED : validation async KO (rejectionReason)
+    PUBLISHED --> DRAFT : guide.suspended (unpublished)
+    PUBLISHED --> ARCHIVED : archivage
+    DRAFT --> [*] : DELETE
+```
+
+### Soumission → validation → publication → notification
+
+```mermaid
+sequenceDiagram
+    actor G as Guide
+    participant GW as API Gateway
+    participant EX as experience-service
+    participant GS as guide-service
+    participant UR as user-reputation-service
+    participant MQ as RabbitMQ (hiddenpath.events)
+    participant NS as notification-service
+    G->>GW: POST /experience-service/api/experiences/{id}/submit (Bearer)
+    GW->>EX: relai + jeton
+    EX->>GS: GET profil guide (jeton propagé, CB/Retry)
+    EX->>UR: GET réputation (jeton propagé, CB/Retry)
+    EX-->>G: 200 PENDING_REVIEW
+    EX->>MQ: experience.submitted.v1
+    MQ->>EX: experience.validation.queue
+    EX->>MQ: experience.published.v1 (ou rejected.v1)
+    MQ->>NS: notification-service.experience-events
+    NS->>NS: notification guide (MongoDB)
+    G->>GW: GET /notification-service/api/notifications/mine
+```
+
+### Captures à fournir
+
+Les captures sont à déposer dans `Documentation/captures/` sous les noms indiqués.
+
+| # | Contenu | Fichier |
+|---|---|---|
+| 1 | Eureka 8761 et 8762 : 2 instances `EXPERIENCE-SERVICE` et 2 `NOTIFICATION-SERVICE` | `eureka-8761.png`, `eureka-8762.png` |
+| 2 | `health`, `info`, `metrics` de chaque service (experience : `/actuator/...` ; notification : `/health`, `/info`, `/metrics`) | `actuator-experience.png`, `health-notification.png` |
+| 3 | Swagger des deux services | `swagger-experience.png`, `swagger-notification.png` |
+| 4 | Appels via la gateway (CRUD, photo, submit, notifications) | `gateway-crud.png`, `gateway-notifications.png` |
+| 5 | 401 (sans jeton) et 403 (guide B sur l'expérience du guide A, voyageur qui crée) | `securite-401-403.png` |
+| 6 | Circuit breaker : arrêt de `user-reputation-service` puis `guide-reputation` → 503 explicite | `circuit-breaker-503.png` |
+| 7 | Load balancing : `/api/experiences/instance` répété (instances différentes) | `load-balancing.png` |
+
+
 ## Technologies
 
 | Couche | Technologies |

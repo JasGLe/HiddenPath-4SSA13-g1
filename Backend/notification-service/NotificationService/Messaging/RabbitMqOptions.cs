@@ -18,8 +18,11 @@ public class RabbitMqOptions
 
     public string Host { get; set; } = "localhost";
     public int Port { get; set; } = 5672;
-    public string User { get; set; } = "guest";
-    public string Password { get; set; } = "guest";
+    public string User { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
+
+    /// <summary>false = consumers not started (tests, API-only runs).</summary>
+    public bool Enabled { get; set; } = true;
 
     /// <summary>Delay between two connection attempts when the broker is unreachable.</summary>
     public int ReconnectDelaySeconds { get; set; } = 5;

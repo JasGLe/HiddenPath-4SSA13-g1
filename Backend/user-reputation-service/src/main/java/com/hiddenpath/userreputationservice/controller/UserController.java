@@ -7,16 +7,19 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import com.hiddenpath.userreputationservice.dto.ProfileView;
 import com.hiddenpath.userreputationservice.dto.UserCreateRequest;
 import com.hiddenpath.userreputationservice.dto.UserResponse;
 import com.hiddenpath.userreputationservice.dto.UserStatusRequest;
 import com.hiddenpath.userreputationservice.dto.UserUpdateRequest;
+import com.hiddenpath.userreputationservice.security.Roles;
 import com.hiddenpath.userreputationservice.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -59,9 +62,10 @@ public class UserController {
         return userService.updateByKeycloakId(jwt.getSubject(), req);
     }
 
+    /** Public profile; the user themselves and admins also get email, phone and status. */
     @GetMapping("/{userId}")
-    public UserResponse getPublicProfile(@PathVariable UUID userId) {
-        return userService.getById(userId);
+    public ProfileView getProfile(@PathVariable UUID userId, Authentication authentication) {
+        return userService.getProfile(userId, authentication.getName(), Roles.has(authentication, Roles.ADMIN));
     }
 
     @PreAuthorize("hasRole('admin')")

@@ -3,10 +3,12 @@ package com.hiddenpath.userreputationservice.keycloak;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -64,6 +66,38 @@ public class KeycloakAdminClient {
                     .body(List.of(role))
                     .retrieve().toBodilessEntity();
             log.info("Keycloak: added realm role {} to user {}", roleName, keycloakUserId);
+        } catch (RestClientException ex) {
+            throw new KeycloakAdminException("Keycloak admin API call failed: " + ex.getMessage(), ex);
+        }
+    }
+
+    /**
+     * Enables or disables a Keycloak account. Disabled = no login and no token refresh; an access
+     * token already issued stays valid until it expires. An account deleted from Keycloak is skipped.
+     */
+    public void setUserEnabled(String keycloakUserId, boolean enabled) {
+        if (clientSecret == null || clientSecret.isBlank()) {
+            throw new KeycloakAdminException("Keycloak admin client is not configured (set KEYCLOAK_ADMIN_CLIENT_SECRET)");
+        }
+        try {
+            String token = serviceAccountToken();
+            String uri = "/admin/realms/{realm}/users/{id}";
+            // PUT replaces the profile: send back the full representation, not just "enabled"
+            Map<String, Object> user = http.get().uri(uri, realm, keycloakUserId)
+                    .headers(h -> h.setBearerAuth(token)).retrieve()
+                    .body(new ParameterizedTypeReference<Map<String, Object>>() {});
+            if (user == null) {
+                throw new KeycloakAdminException("Keycloak returned no data for user " + keycloakUserId);
+            }
+            user.put("enabled", enabled);
+            http.put().uri(uri, realm, keycloakUserId)
+                    .headers(h -> h.setBearerAuth(token))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(user)
+                    .retrieve().toBodilessEntity();
+            log.info("Keycloak: user {} {}", keycloakUserId, enabled ? "enabled" : "disabled");
+        } catch (HttpClientErrorException.NotFound ex) {
+            log.warn("Keycloak: user {} no longer exists, nothing to {}", keycloakUserId, enabled ? "enable" : "disable");
         } catch (RestClientException ex) {
             throw new KeycloakAdminException("Keycloak admin API call failed: " + ex.getMessage(), ex);
         }
