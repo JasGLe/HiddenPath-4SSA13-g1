@@ -47,12 +47,12 @@ public class ReviewService {
         if (author.getStatus() != UserStatus.ACTIVE) {
             throw new AccessDeniedException("Your account cannot publish reviews");
         }
-        if (author.getId().equals(req.guideId())) {
+        UUID guideId = requirePublishedExperience(req.experienceId()).guideId();
+        if (author.getId().equals(guideId)) {
             throw new BadRequestException("You cannot review yourself");
         }
-        requirePublishedExperience(req.experienceId());
-        if (!userRepository.existsById(req.guideId())) {
-            throw new ResourceNotFoundException("Guide not found: " + req.guideId());
+        if (guideId == null || !userRepository.existsById(guideId)) {
+            throw new ResourceNotFoundException("Guide not found: " + guideId);
         }
         if (reviewRepository.existsByAuthorIdAndExperienceId(author.getId(), req.experienceId())) {
             throw new ConflictException("You already reviewed this experience");
@@ -64,7 +64,7 @@ public class ReviewService {
         Review review = Review.builder()
                 .author(author)
                 .experienceId(req.experienceId())
-                .guideId(req.guideId())
+                .guideId(guideId)
                 .rating(req.rating())
                 .comment(req.comment())
                 .build();
@@ -77,9 +77,9 @@ public class ReviewService {
 
     /**
      * Synchronous call to experience-service (via Eureka + OpenFeign):
-     * the experience must exist and be PUBLISHED to accept a review.
+     * the experience must exist and be PUBLISHED to accept a review. Its guideId is the reviewed guide.
      */
-    private void requirePublishedExperience(UUID experienceId) {
+    private ExperienceDto requirePublishedExperience(UUID experienceId) {
         ExperienceDto experience;
         try {
             experience = experienceClient.getById(experienceId);
@@ -89,6 +89,7 @@ public class ReviewService {
         if (experience == null || !experience.isPublished()) {
             throw new ConflictException("Experience is not published and cannot be reviewed");
         }
+        return experience;
     }
 
     @Transactional(readOnly = true)

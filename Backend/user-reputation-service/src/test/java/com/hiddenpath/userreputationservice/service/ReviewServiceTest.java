@@ -2,10 +2,12 @@ package com.hiddenpath.userreputationservice.service;
 
 import com.hiddenpath.userreputationservice.client.ExperienceClient;
 import com.hiddenpath.userreputationservice.client.ParticipationVerifier;
+import com.hiddenpath.userreputationservice.client.dto.ExperienceDto;
 import com.hiddenpath.userreputationservice.dto.ReviewCreateRequest;
 import com.hiddenpath.userreputationservice.dto.ReviewResponse;
 import com.hiddenpath.userreputationservice.entity.Review;
 import com.hiddenpath.userreputationservice.entity.User;
+import com.hiddenpath.userreputationservice.exception.BadRequestException;
 import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
 import com.hiddenpath.userreputationservice.repository.ReviewRepository;
@@ -19,7 +21,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 import static com.hiddenpath.userreputationservice.service.FeignTestSupport.*;
@@ -48,13 +52,13 @@ class ReviewServiceTest {
     @BeforeEach
     void setUp() {
         author = User.builder().id(UUID.randomUUID()).email("a@b.c").firstName("A").lastName("B").build();
-        req = new ReviewCreateRequest(experienceId, guideId, 5, "Great");
+        req = new ReviewCreateRequest(experienceId, 5, "Great");
         when(userService.requireCurrentUser(any())).thenReturn(author);
     }
 
     @Test
     void create_success() {
-        when(experienceClient.getById(experienceId)).thenReturn(experience(experienceId, "PUBLISHED"));
+        when(experienceClient.getById(experienceId)).thenReturn(publishedBy(guideId));
         when(userRepository.existsById(guideId)).thenReturn(true);
         when(participationVerifier.hasParticipated(author.getId(), experienceId)).thenReturn(true);
         when(reviewRepository.save(any(Review.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -62,12 +66,13 @@ class ReviewServiceTest {
         ReviewResponse res = reviewService.create(null, req);
 
         assertThat(res.experienceId()).isEqualTo(experienceId);
+        assertThat(res.guideId()).as("guide of the experience").isEqualTo(guideId);
         verify(reviewRepository).save(any(Review.class));
     }
 
     @Test
     void create_raisesReviewCreatedEvent() {
-        when(experienceClient.getById(experienceId)).thenReturn(experience(experienceId, "PUBLISHED"));
+        when(experienceClient.getById(experienceId)).thenReturn(publishedBy(guideId));
         when(userRepository.existsById(guideId)).thenReturn(true);
         when(participationVerifier.hasParticipated(author.getId(), experienceId)).thenReturn(true);
         when(reviewRepository.save(any(Review.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -110,5 +115,29 @@ class ReviewServiceTest {
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Experience is not published and cannot be reviewed");
         verify(reviewRepository, never()).save(any());
+    }
+
+    @Test
+    void create_withoutCompletedBooking_isRefused() {
+        when(experienceClient.getById(experienceId)).thenReturn(publishedBy(guideId));
+        when(userRepository.existsById(guideId)).thenReturn(true);
+        when(participationVerifier.hasParticipated(author.getId(), experienceId)).thenReturn(false);
+
+        assertThatThrownBy(() -> reviewService.create(null, req)).isInstanceOf(AccessDeniedException.class);
+        verify(reviewRepository, never()).save(any());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void create_ownExperience_isRefused() {
+        when(experienceClient.getById(experienceId)).thenReturn(publishedBy(author.getId()));
+
+        assertThatThrownBy(() -> reviewService.create(null, req)).isInstanceOf(BadRequestException.class);
+        verify(reviewRepository, never()).save(any());
+    }
+
+    private ExperienceDto publishedBy(UUID guide) {
+        return new ExperienceDto(experienceId, guide, "Hidden tour", "desc", BigDecimal.TEN, 90, 10,
+                "Tunis", "PUBLISHED", UUID.randomUUID());
     }
 }
