@@ -93,11 +93,11 @@ Le projet est réalisé dans un cadre académique à l'aide d'**Angular** et de 
 
 ## Experience Service & Notification Service
 
-> Équipe : _Membre 1 (experience-service)_ — _Membre 2 (notification-service)_ — _Membre 3_ — _Membre 4_ (à compléter)
+> Équipe (auteurs du dépôt) : **Safa Jelassi** (experience-service, notification-service, front Experience), Jasser Yahyaoui, Mohamed Aziz Heni, Mohamed Aziz Belarbi, Mohamed Nassim Kerkeni.
 
 ### Rôle
 
-- **experience-service** (Spring Boot 3, PostgreSQL `postgres-experience`) : catalogue des expériences proposées par les guides (CRUD, images, catégories), cycle de vie `DRAFT → PENDING_REVIEW → PUBLISHED/REJECTED → ARCHIVED`, validation asynchrone, appels synchrones résilients (Resilience4j) vers `guide-service`, `user-reputation-service`, `booking-service`.
+- **experience-service** (Spring Boot 4.1, Java 17, PostgreSQL `postgres-experience`) : catalogue des expériences proposées par les guides (CRUD, images, catégories), cycle de vie `DRAFT → PENDING_REVIEW → PUBLISHED/REJECTED → ARCHIVED`, validation asynchrone, appels synchrones résilients (Resilience4j) vers `guide-service`, `user-reputation-service`, `booking-service`.
 - **notification-service** (.NET 10, MongoDB) : notifications utilisateur alimentées par RabbitMQ (événements `experience.*` et `notification.*`), rappels périodiques des expériences rejetées, agrégation « activité du guide » (user-reputation + experience).
 
 Les deux services s'enregistrent sur les **deux Eureka** (`eureka-1:8761`, `eureka-2:8762`), tournent en **2 instances** (`deploy.replicas`) et sont exposés par la gateway (`http://localhost:8888/<service-name>/...`). Jeton Keycloak obligatoire (realm `hiddenpath`, vérification de l'`iss`).
@@ -108,14 +108,15 @@ Les deux services s'enregistrent sur les **deux Eureka** (`eureka-1:8761`, `eure
 |---|---|---|---|
 | GET | `/api/experiences` (filtres, paginé) | authentifié (non-admin/non-propriétaire : PUBLISHED forcé) | 200, 401 |
 | GET | `/api/experiences/{id}` | authentifié (non publiée → 404 sauf propriétaire/admin) | 200, 401, 404 |
-| GET | `/api/experiences/mine` | guide | 200, 401, 403 |
-| POST | `/api/experiences` | guide, admin | 201, 400, 401, 403 |
-| PUT | `/api/experiences/{id}` | propriétaire, admin | 200, 400, 401, 403, 404 |
-| DELETE | `/api/experiences/{id}` | propriétaire, admin | 204, 401, 403, 404 |
-| POST | `/api/experiences/{id}/submit` | propriétaire (appel guide-service + user-reputation) | 200, 401, 403, 404, 409, 503 |
+| GET | `/api/experiences/mine` | guide, admin (ses propres expériences) | 200, 401, 403 |
+| POST | `/api/experiences` | guide, admin (`guideId` = `sub` du jeton, jamais le corps) | 201, 400, 401, 403 |
+| PUT | `/api/experiences/{id}` | propriétaire, admin | 200, 400, 401, 403, 404, 409 |
+| DELETE | `/api/experiences/{id}` | propriétaire, admin (publiée → archivée) | 204, 401, 403, 404, 409 |
+| POST | `/api/experiences/{id}/submit` | propriétaire, admin (appel guide-service + user-reputation) | 200, 401, 403, 404, 409, 503 |
 | POST/PUT/DELETE | `/api/experiences/{id}/images[/{imageId}]` | propriétaire, admin | 201/200/204, 400, 401, 403, 404, 409 |
+| POST | `/api/experiences/{id}/images/upload?cover=` (multipart, champ `file`) | propriétaire, admin | 201, 400, 401, 403, 404, 409, 413 |
 | GET | `/api/experiences/{id}/guide-reputation` | authentifié (1 MS) | 200, 401, 404, 503 |
-| PUT | `/api/experiences/{id}/publish`, `/{id}/reject` | admin | 200, 401, 403, 404 |
+| PUT | `/api/experiences/{id}/publish`, `/{id}/reject` | admin | 200, 400, 401, 403, 404, 409 |
 | GET | `/api/experiences/{id}/guide-availability` | authentifié (guide-service) | 200, 401, 404, 503 |
 | GET | `/api/experiences/{id}/booking-readiness` | authentifié (2 MS : guide + booking) | 200, 401, 404, 503 |
 | GET | `/api/experiences/instance` | public (montre l'instance qui répond) | 200 |
@@ -125,7 +126,7 @@ Les deux services s'enregistrent sur les **deux Eureka** (`eureka-1:8761`, `eure
 
 Swagger : `/swagger-ui.html` (schéma Bearer).
 
-Photos : le front envoie la photo choisie sur l'ordinateur (JPG, PNG ou WebP, 5 Mo maximum, redimensionnée à 1600 px) dans le champ `url` sous forme de data URL (`data:image/jpeg;base64,...`). Elle est stockée dans la colonne texte `content` et renvoyée telle quelle dans `url` et `coverImageUrl`. Règles : autre format → 400 ; photos d'une expérience PENDING_REVIEW ou ARCHIVED → 409 ; suppression de la dernière photo d'une expérience PUBLISHED → 409. Pagination (`/api/experiences`, `/mine`) : `content`, `totalElements`, `totalPages`, `number`, `size`. Un guide qui n'a pas encore de profil dans user-reputation-service (404) peut soumettre : il est traité comme un guide sans avis.
+Photos : le front envoie la photo choisie sur l'ordinateur (JPG, PNG ou WebP, 5 Mo maximum, redimensionnée à 1600 px) en multipart sur `/images/upload`. Le type réel est lu dans les premiers octets du fichier (un GIF renommé en `.png` est refusé). La route JSON `POST /images` (champ `url` en data URL) reste disponible. La photo est stockée dans la colonne texte `content` et renvoyée en data URL dans `url` et `coverImageUrl`. Règles : autre format → 400 ; plus de 5 Mo → 413 ; photos d'une expérience PENDING_REVIEW ou ARCHIVED → 409 ; suppression de la dernière photo d'une expérience PUBLISHED → 409. Pagination (`/api/experiences`, `/mine`) : `content`, `totalElements`, `totalPages`, `number`, `size`. Un guide qui n'a pas encore de profil dans user-reputation-service (404) peut soumettre : il est traité comme un guide sans avis.
 
 ### Endpoints notification-service
 
@@ -135,11 +136,11 @@ Photos : le front envoie la photo choisie sur l'ordinateur (JPG, PNG ou WebP, 5 
 | GET | `/api/notifications/mine?page&size` | authentifié | 200, 401 |
 | GET | `/api/notifications/unread-count` | authentifié | 200, 401 |
 | GET | `/api/notifications/{id}` | propriétaire, admin | 200, 401, 403, 404 |
-| PATCH | `/api/notifications/{id}/read` | propriétaire | 204, 401, 403, 404 |
-| POST | `/api/notifications/read-all` | authentifié | 204, 401 |
+| PATCH | `/api/notifications/{id}/read` | propriétaire, admin | 200, 400, 401, 403, 404 |
+| POST | `/api/notifications/read-all` | authentifié (ses notifications) | 200, 401 |
 | POST | `/api/notifications` | admin | 201, 400, 401, 403 |
 | PUT / DELETE | `/api/notifications/{id}` | propriétaire, admin | 200/204, 401, 403, 404 |
-| POST | `/api/notifications/reputation-digest/{userId}` | authentifié (existant) | 200, 401 |
+| POST | `/api/notifications/reputation-digest/{userId}` | l'utilisateur lui-même, admin (1 MS) | 201, 401, 403, 404, 409, 503 |
 | GET | `/api/notifications/guide-activity/{guideId}` | guide lui-même, admin (2 MS) | 200, 401, 403, 503 |
 | POST | `/api/notifications/reminders/run` | admin | 200, 401, 403 |
 | GET | `/health`, `/health/live`, `/health/ready`, `/info` | public | 200, 503 |
@@ -164,12 +165,13 @@ Messages : JSON avec `eventId` (idempotence), `type`, `occurredAt`, `payload`, e
 
 | Service | Variable | Exemple |
 |---|---|---|
-| experience | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | `jdbc:postgresql://postgres-experience:5432/experience_db` |
-| experience | `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD` | `rabbitmq` |
+| experience | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (profil docker) ou `DB_URL` (local) | `postgres-experience`, `5432`, `experience_db` |
+| experience | `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | `rabbitmq` |
+| experience | `MESSAGING_MAX_ATTEMPTS`, `RESILIENCE_TIMEOUT_MS` | `3`, `3000` |
 | experience | `EUREKA_URL` | `http://eureka-1:8761/eureka/,http://eureka-2:8762/eureka/` |
 | experience | `KEYCLOAK_ISSUER_URI`, `KEYCLOAK_INTERNAL_URL` | `http://localhost:8180/realms/hiddenpath`, `http://keycloak:8080` |
 | notification | `MongoDb__ConnectionString`, `MongoDb__DatabaseName` | `mongodb://mongodb:27017` |
-| notification | `RabbitMq__Host`, `RabbitMq__Username`, `RabbitMq__Password` | `rabbitmq` |
+| notification | `RabbitMq__Host`, `RabbitMq__User`, `RabbitMq__Password` | `rabbitmq` |
 | notification | `Eureka__Client__ServiceUrl` | deux URL Eureka séparées par une virgule |
 | notification | `Keycloak__Issuer`, `Keycloak__MetadataAddress` | issuer public / URL interne `.well-known` |
 | compose | `DOCKERHUB_USER`, `TAG`, `NOTIFICATION_REPLICAS` | `jasserr`, `1.0.0`, `2` |
@@ -189,7 +191,7 @@ docker compose ps
 stateDiagram-v2
     [*] --> DRAFT : POST /api/experiences
     DRAFT --> PENDING_REVIEW : submit (guide actif + réputation OK)
-    REJECTED --> PENDING_REVIEW : submit après correction
+    REJECTED --> DRAFT : PUT (correction, motif effacé)
     PENDING_REVIEW --> PUBLISHED : validation async OK
     PENDING_REVIEW --> REJECTED : validation async KO (rejectionReason)
     PUBLISHED --> DRAFT : guide.suspended (unpublished)
@@ -223,13 +225,17 @@ sequenceDiagram
 
 ### Captures à fournir
 
-1. Eureka 8761 et 8762 : 2 instances `EXPERIENCE-SERVICE` et 2 `NOTIFICATION-SERVICE`.
-2. `health`, `info`, `metrics` de chaque service (experience : `/actuator/...` ; notification : `/health`, `/info`, `/metrics`).
-3. Swagger des deux services.
-4. Appels via la gateway (CRUD, submit, notifications).
-5. 401 (sans jeton) et 403 (guide B sur l'expérience du guide A, traveler qui crée).
-6. Circuit breaker : arrêt de `user-reputation-service` puis `guide-reputation` → 503 explicite.
-7. Load balancing : `/api/experiences/instance` répété (instances différentes).
+Les captures sont à déposer dans `Documentation/captures/` sous les noms indiqués.
+
+| # | Contenu | Fichier |
+|---|---|---|
+| 1 | Eureka 8761 et 8762 : 2 instances `EXPERIENCE-SERVICE` et 2 `NOTIFICATION-SERVICE` | `eureka-8761.png`, `eureka-8762.png` |
+| 2 | `health`, `info`, `metrics` de chaque service (experience : `/actuator/...` ; notification : `/health`, `/info`, `/metrics`) | `actuator-experience.png`, `health-notification.png` |
+| 3 | Swagger des deux services | `swagger-experience.png`, `swagger-notification.png` |
+| 4 | Appels via la gateway (CRUD, photo, submit, notifications) | `gateway-crud.png`, `gateway-notifications.png` |
+| 5 | 401 (sans jeton) et 403 (guide B sur l'expérience du guide A, voyageur qui crée) | `securite-401-403.png` |
+| 6 | Circuit breaker : arrêt de `user-reputation-service` puis `guide-reputation` → 503 explicite | `circuit-breaker-503.png` |
+| 7 | Load balancing : `/api/experiences/instance` répété (instances différentes) | `load-balancing.png` |
 
 
 ## Technologies
