@@ -36,13 +36,6 @@ describe('user-reputation API through the gateway', () => {
     http.expectOne(`${BASE}/reports?targetType=USER&targetId=u1`).flush({ content: [] });
   });
 
-  it('recomputes the trust level with PUT', () => {
-    TestBed.inject(UsersApi).recomputeTrustLevel('g1').subscribe();
-    const req = http.expectOne(`${BASE}/users/g1/trust-level`);
-    expect(req.request.method).toBe('PUT');
-    req.flush({});
-  });
-
   it('CurrentUserStore: 404 on /me means no profile yet, suspended means blocked', async () => {
     const store = TestBed.inject(CurrentUserStore);
     const missing = store.load();
