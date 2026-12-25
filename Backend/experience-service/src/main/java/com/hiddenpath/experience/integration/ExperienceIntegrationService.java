@@ -99,10 +99,14 @@ public class ExperienceIntegrationService {
     /** Owner (or admin) only. guideProfileId optional: the web UI only knows the guide's user UUID. */
     public SubmissionResult submit(UUID id, Long guideProfileId) {
         Experience e = experienceService.findManageable(id);
-        if (e.getStatus() != ExperienceStatus.DRAFT && e.getStatus() != ExperienceStatus.REJECTED) {
+        // Same rule as the web app (Submit button on DRAFT only): a rejected experience is first
+        // corrected with PUT, which puts it back to DRAFT and clears the rejection reason.
+        if (e.getStatus() != ExperienceStatus.DRAFT) {
+            String hint = e.getStatus() == ExperienceStatus.REJECTED
+                    ? " Modifiez-la d'abord : elle repassera en brouillon." : "";
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Seule une experience en brouillon ou rejetee peut etre soumise (statut actuel : "
-                            + e.getStatus() + ").");
+                    "Seule une experience en brouillon peut etre soumise (statut actuel : "
+                            + e.getStatus() + ")." + hint);
         }
         if (guideProfileId != null) {
             call(GUIDE_SERVICE, () -> guideClient.getGuide(guideProfileId));

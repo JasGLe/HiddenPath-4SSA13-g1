@@ -115,6 +115,17 @@ class ExperienceIntegrationServiceTest {
                 .isEqualTo(HttpStatus.CONFLICT);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = ExperienceStatus.class, names = "DRAFT", mode =
+            org.junit.jupiter.params.provider.EnumSource.Mode.EXCLUDE)
+    void onlyADraftCanBeSubmitted(ExperienceStatus status) {
+        login(GUIDE_A, "guide");
+        Experience e = stored(status);
+        assertThatThrownBy(() -> service.submit(e.getId(), null))
+                .extracting(x -> ((ResponseStatusException) x).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+    }
+
     @Test
     void remote404IsPropagatedAs404AndNotRetried() {
         login(TRAVELER, "traveler");
