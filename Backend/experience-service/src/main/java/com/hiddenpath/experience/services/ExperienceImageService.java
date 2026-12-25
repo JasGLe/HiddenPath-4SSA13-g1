@@ -11,8 +11,11 @@ import com.hiddenpath.experience.security.CurrentUser;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 
@@ -21,6 +24,9 @@ public class ExperienceImageService {
 
     /** Column experience_images.url (varchar 255); uploaded photos go to the text column "content". */
     static final int MAX_URL_LENGTH = 255;
+    /** Same limit as the web app (5 MB per photo). */
+    static final long MAX_UPLOAD_BYTES = 5L * 1024 * 1024;
+    static final String TOO_LARGE_MESSAGE = "La photo depasse 5 Mo.";
     static final String LOCKED_MESSAGE =
             "Les photos d'une experience en cours de validation ou archivee ne peuvent pas etre modifiees.";
     static final String LAST_PHOTO_MESSAGE =
@@ -48,6 +54,48 @@ public class ExperienceImageService {
         image.setCover(cover);
         image.setExperience(experience);
         return toResponse(imageRepository.save(image));
+    }
+
+    /**
+     * Photo sent as a multipart file (POST /images/upload). The real type is read from the first
+     * bytes (not from the file name or the Content-Type sent by the browser), then the photo is
+     * stored like the JSON upload, so both routes return the same response.
+     */
+    @Transactional
+    public ExperienceImageResponse upload(UUID experienceId, MultipartFile file, boolean cover) {
+        if (file == null || file.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La photo est obligatoire.");
+        }
+        if (file.getSize() > MAX_UPLOAD_BYTES) {
+            throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, TOO_LARGE_MESSAGE);
+        }
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Photo illisible.");
+        }
+        String mime = detectImageType(bytes);
+        if (mime == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Formats acceptes : JPG, PNG ou WebP.");
+        }
+        String dataUrl = "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(bytes);
+        return create(experienceId, new ExperienceImageCreateRequest(dataUrl, cover));
+    }
+
+    /** JPEG FF D8 FF, PNG 89 50 4E 47, WebP "RIFF....WEBP"; anything else: null. */
+    static String detectImageType(byte[] b) {
+        if (b.length >= 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) {
+            return "image/jpeg";
+        }
+        if (b.length >= 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') {
+            return "image/png";
+        }
+        if (b.length >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
+                && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') {
+            return "image/webp";
+        }
+        return null;
     }
 
     @Transactional(readOnly = true)

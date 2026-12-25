@@ -5,6 +5,8 @@ import com.hiddenpath.experience.dto.ExperienceImageResponse;
 import com.hiddenpath.experience.services.ExperienceImageService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import io.swagger.v3.oas.annotations.Operation;
@@ -37,6 +39,20 @@ public class ExperienceImageController {
             @PathVariable("experienceId") UUID experienceId,
             @Valid @RequestBody ExperienceImageCreateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(imageService.create(experienceId, request));
+    }
+
+    @Operation(summary = "Ajouter une photo envoyee en multipart (champ file : JPG, PNG ou WebP, 5 Mo maximum)")
+    @ApiResponse(responseCode = "201", description = "Photo ajoutee")
+    @ApiResponse(responseCode = "400", description = "Photo absente ou format refuse")
+    @ApiResponse(responseCode = "409", description = "Experience en cours de validation ou archivee")
+    @ApiResponse(responseCode = "413", description = "Photo de plus de 5 Mo")
+    @PreAuthorize("hasAnyRole('guide','admin')")
+    @PostMapping(path = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ExperienceImageResponse> upload(
+            @PathVariable("experienceId") UUID experienceId,
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(value = "cover", defaultValue = "false") boolean cover) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(imageService.upload(experienceId, file, cover));
     }
 
     @GetMapping

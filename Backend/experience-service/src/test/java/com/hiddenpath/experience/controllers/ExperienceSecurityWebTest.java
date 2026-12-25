@@ -219,4 +219,37 @@ class ExperienceSecurityWebTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.url").value("La photo est obligatoire."));
     }
+
+    private static org.springframework.mock.web.MockMultipartFile png() {
+        return new org.springframework.mock.web.MockMultipartFile("file", "photo.png", "image/png",
+                new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A});
+    }
+
+    @Test
+    void multipartUploadByTheGuideIs201() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(imageService.upload(eq(id), any(), eq(true))).thenReturn(
+                new com.hiddenpath.experience.dto.ExperienceImageResponse(UUID.randomUUID(), "data:image/png;base64,iVBO", true, id));
+        mvc.perform(multipart("/api/experiences/{id}/images/upload", id).file(png()).param("cover", "true")
+                        .with(as(GUIDE_A, "guide")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.cover").value(true));
+    }
+
+    @Test
+    void multipartUploadWithoutTokenIs401AndByATravelerIs403() throws Exception {
+        mvc.perform(multipart("/api/experiences/{id}/images/upload", UUID.randomUUID()).file(png()))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(multipart("/api/experiences/{id}/images/upload", UUID.randomUUID()).file(png())
+                        .with(as(TRAVELER, "traveler")))
+                .andExpect(status().isForbidden());
+        verify(imageService, never()).upload(any(), any(), anyBoolean());
+    }
+
+    @Test
+    void multipartUploadWithoutFileIs400WithFieldDetail() throws Exception {
+        mvc.perform(multipart("/api/experiences/{id}/images/upload", UUID.randomUUID()).with(as(GUIDE_A, "guide")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details.file").value("La photo est obligatoire."));
+    }
 }

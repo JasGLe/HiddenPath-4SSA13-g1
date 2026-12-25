@@ -71,6 +71,24 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.METHOD_NOT_ALLOWED, ex.getMessage(), req, null);
     }
 
+    /** Multipart file above spring.servlet.multipart.max-file-size (before the controller runs). */
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> handleTooLarge(Exception ex, HttpServletRequest req) {
+        return build(HttpStatus.CONTENT_TOO_LARGE, "La photo depasse 5 Mo.", req, Map.of("file", "La photo depasse 5 Mo."));
+    }
+
+    @ExceptionHandler(org.springframework.web.multipart.support.MissingServletRequestPartException.class)
+    public ResponseEntity<ApiError> handleMissingPart(
+            org.springframework.web.multipart.support.MissingServletRequestPartException ex, HttpServletRequest req) {
+        return build(HttpStatus.BAD_REQUEST, "La photo est obligatoire.", req,
+                Map.of(ex.getRequestPartName(), "La photo est obligatoire."));
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiError> handleMediaType(Exception ex, HttpServletRequest req) {
+        return build(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Type de contenu non pris en charge.", req, null);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleUnexpected(Exception ex, HttpServletRequest req) {
         org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class).error("Unexpected error on {}", req.getRequestURI(), ex);

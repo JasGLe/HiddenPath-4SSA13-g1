@@ -134,6 +134,58 @@ class ExperienceImageServiceTest {
         verify(images).delete(img);
     }
 
+    private static org.springframework.mock.web.MockMultipartFile file(String contentType, byte... bytes) {
+        return new org.springframework.mock.web.MockMultipartFile("file", "photo", contentType, bytes);
+    }
+
+    @Test
+    void multipartPhotoTypeIsReadFromTheBytes() {
+        login(GUIDE_A, "guide");
+        Experience e = stored(ExperienceStatus.DRAFT);
+
+        // announced as PNG by the browser, but the bytes are a JPEG: stored as JPEG
+        ExperienceImageResponse r = service.upload(e.getId(),
+                file("image/png", (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0), false);
+        assertThat(r.url()).startsWith("data:image/jpeg;base64,");
+
+        ExperienceImageResponse webp = service.upload(e.getId(),
+                file("image/webp", (byte) 'R', (byte) 'I', (byte) 'F', (byte) 'F', (byte) 0, (byte) 0, (byte) 0, (byte) 0,
+                        (byte) 'W', (byte) 'E', (byte) 'B', (byte) 'P'), false);
+        assertThat(webp.url()).startsWith("data:image/webp;base64,");
+    }
+
+    @Test
+    void multipartRejectsAGifRenamedAsPngAndAnEmptyFile() {
+        login(GUIDE_A, "guide");
+        Experience e = stored(ExperienceStatus.DRAFT);
+
+        assertThatThrownBy(() -> service.upload(e.getId(), file("image/png", (byte) 'G', (byte) 'I', (byte) 'F', (byte) '8'), false))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> service.upload(e.getId(), file("image/png"), false))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.BAD_REQUEST));
+        verify(images, never()).save(any());
+    }
+
+    @Test
+    void multipartRejectsAPhotoAbove5MbWith413() {
+        login(GUIDE_A, "guide");
+        Experience e = stored(ExperienceStatus.DRAFT);
+        byte[] big = new byte[(int) ExperienceImageService.MAX_UPLOAD_BYTES + 1];
+        big[0] = (byte) 0xFF; big[1] = (byte) 0xD8; big[2] = (byte) 0xFF;
+
+        assertThatThrownBy(() -> service.upload(e.getId(), file("image/jpeg", big), false))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.CONTENT_TOO_LARGE));
+    }
+
+    @Test
+    void multipartFollowsTheSameLockAsTheJsonUpload() {
+        login(GUIDE_A, "guide");
+        Experience e = stored(ExperienceStatus.PENDING_REVIEW);
+
+        assertThatThrownBy(() -> service.upload(e.getId(), file("image/jpeg", (byte) 0xFF, (byte) 0xD8, (byte) 0xFF), false))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.CONFLICT));
+    }
+
     @Test
     void anotherGuideGets403() {
         login(GUIDE_B, "guide");
