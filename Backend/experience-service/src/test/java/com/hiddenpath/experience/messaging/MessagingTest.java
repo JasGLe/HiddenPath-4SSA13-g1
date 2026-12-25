@@ -91,6 +91,7 @@ class MessagingTest {
         ArgumentCaptor<String> reason = ArgumentCaptor.forClass(String.class);
         verify(publisher).publishStatusChanged(eq(e), reason.capture(), any());
         assertThat(reason.getValue()).contains("au moins une image requise");
+        assertThat(e.getRejectionReason()).contains("au moins une image requise");
     }
 
     @Test

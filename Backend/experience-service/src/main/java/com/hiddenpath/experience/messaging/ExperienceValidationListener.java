@@ -56,10 +56,12 @@ public class ExperienceValidationListener {
         String reason;
         if (problems.isEmpty()) {
             e.setStatus(ExperienceStatus.PUBLISHED);
+            e.setRejectionReason(null);
             reason = "Validation automatique reussie";
         } else {
             e.setStatus(ExperienceStatus.REJECTED);
             reason = String.join("; ", problems);
+            e.setRejectionReason(reason);
         }
         experienceRepository.save(e);
         // correlationId = submitted eventId: the whole submit -> validation -> notification chain is traceable

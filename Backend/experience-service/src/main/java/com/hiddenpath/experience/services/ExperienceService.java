@@ -184,6 +184,7 @@ public class ExperienceService {
 
         if (current == ExperienceStatus.REJECTED) {
             experience.setStatus(ExperienceStatus.DRAFT);
+            experience.setRejectionReason(null);
         }
 
         Experience saved = experienceRepository.save(experience);
@@ -221,6 +222,7 @@ public class ExperienceService {
         requirePendingReview(experience, "publiee");
 
         experience.setStatus(ExperienceStatus.PUBLISHED);
+        experience.setRejectionReason(null);
         Experience saved = experienceRepository.save(experience);
         ExperienceResponse response = toResponse(saved);
         afterCommit(() -> publisher.publishPublished(saved));
@@ -233,6 +235,7 @@ public class ExperienceService {
         requirePendingReview(experience, "rejetee");
 
         experience.setStatus(ExperienceStatus.REJECTED);
+        experience.setRejectionReason(reason);
         Experience saved = experienceRepository.save(experience);
         ExperienceResponse response = toResponse(saved);
         afterCommit(() -> publisher.publishRejected(saved, reason));
@@ -311,7 +314,7 @@ public class ExperienceService {
                 e.getCategory().getId(),
                 e.getCategory().getName(),
                 cover,
-                images
-        );
+                images,
+                e.getRejectionReason()        );
     }
 }

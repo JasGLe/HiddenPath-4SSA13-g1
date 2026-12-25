@@ -46,7 +46,16 @@ public class Experience {
     @Enumerated(EnumType.STRING)
     private ExperienceStatus status = ExperienceStatus.DRAFT;
 
+    /** Last moderation refusal reason (null unless REJECTED). */
+
+    @Column(length = 2000)
+
+    private String rejectionReason;
+
+    
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
+
     @JoinColumn(name = "category_id", nullable = false)
     private Category category;
 
