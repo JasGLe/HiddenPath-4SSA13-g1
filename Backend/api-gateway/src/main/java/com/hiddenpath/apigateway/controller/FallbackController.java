@@ -4,7 +4,6 @@ import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import org.springframework.cloud.gateway.support.NotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ServerWebExchange;
@@ -22,14 +21,24 @@ import static org.springframework.cloud.gateway.support.ServerWebExchangeUtils.G
 @RestController
 public class FallbackController {
 
-    @GetMapping("/fallback/experience")
-    public Mono<ResponseEntity<Map<String, String>>> experienceFallback() {
+    /**
+     * Fallback of the experience route (circuit breaker experienceCircuitBreaker).
+     * Every HTTP method (it was GET only: a POST/PUT/DELETE forwarded here got 405).
+     * Same keys as before (service, status, message) plus code, reason and path.
+     */
+    @RequestMapping("/fallback/experience")
+    public Mono<ResponseEntity<Map<String, Object>>> experienceFallback(ServerWebExchange exchange) {
+        Throwable error = exchange.getAttribute(CIRCUITBREAKER_EXECUTION_EXCEPTION_ATTR);
 
-        Map<String, String> response = Map.of(
-                "service", "EXPERIENCE-SERVICE",
-                "status", "UNAVAILABLE",
-                "message", "Experience Service is temporarily unavailable. Please try again later."
-        );
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("timestamp", Instant.now().toString());
+        response.put("service", "EXPERIENCE-SERVICE");
+        response.put("status", "UNAVAILABLE");
+        response.put("code", HttpStatus.SERVICE_UNAVAILABLE.value());
+        response.put("message", "Experience Service is temporarily unavailable. Please try again later.");
+        response.put("reason", reason(error));
+        response.put("method", exchange.getRequest().getMethod().name());
+        response.put("path", originalPath(exchange));
 
         return Mono.just(
                 ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)

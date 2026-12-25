@@ -189,3 +189,7 @@ resilience4j:
       # Resilience4j's default (1 s) is too short for calls that go on to booking/experience.
       userReputationCircuitBreaker:
         timeoutDuration: 10s
+      # Experience route only (default 1 s): submit and booking-readiness call other services
+      # with their own retries, a slow POST/PUT must not end in the fallback.
+      experienceCircuitBreaker:
+        timeoutDuration: 10s
