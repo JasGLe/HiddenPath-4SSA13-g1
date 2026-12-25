@@ -199,7 +199,7 @@ export class ExperienceImagesComponent implements OnInit, OnDestroy {
 }
 
 /** Draws the photo on a canvas (max side = maxSize px) and returns a JPEG data URL. */
-function resizeToDataUrl(file: File, maxSize: number, quality: number): Promise<string> {
+export function resizeToDataUrl(file: File, maxSize: number, quality: number): Promise<string> {
   return new Promise((resolve, reject) => {
     const src = URL.createObjectURL(file);
     const img = new Image();

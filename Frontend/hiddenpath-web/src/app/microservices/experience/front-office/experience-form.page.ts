@@ -14,7 +14,8 @@ import { ToastService } from '@shared/ui/toast.service';
 import { CategoriesApi } from '../data-access/categories.api';
 import { ExperiencesApi } from '../data-access/experiences.api';
 import { Category, ExperienceRequest } from '../data-access/models';
-import { ExperienceImagesComponent } from '../ui/experience-images';
+import { ExperienceImagesApi } from '../data-access/images.api';
+import { checkImageFile, ExperienceImagesComponent, resizeToDataUrl } from '../ui/experience-images';
 
 /** Same rules as ExperienceCreateRequest (backend) and the automatic moderation. */
 export const EXPERIENCE_RULES = {
@@ -108,6 +109,31 @@ function minTrimmed(min: number) {
                 @if (form.controls.maxParticipants.hasError('min')) { <mat-error>At least 1 participant.</mat-error> }
               </mat-form-field>
             </div>
+            @if (!id()) {
+              <h2 class="ex-section-title">Photo</h2>
+              <input #photoInput class="ex-photo-file" type="file" accept="image/jpeg,image/png,image/webp"
+                     (change)="onPhoto($event)" aria-label="Choose a photo from your computer" />
+              @if (photoPreview(); as src) {
+                <div class="ex-photo-preview">
+                  <img [src]="src" alt="Preview of the selected photo" />
+                  <div class="ex-photo-side">
+                    <p class="ex-photo-name">{{ photoName() }}</p>
+                    <div class="ex-photo-actions">
+                      <button mat-stroked-button type="button" (click)="photoInput.click()">Change photo</button>
+                      <button mat-button type="button" (click)="clearPhoto(photoInput)">Remove</button>
+                    </div>
+                  </div>
+                </div>
+              } @else {
+                <div class="ex-photo-pick">
+                  <button mat-stroked-button type="button" (click)="photoInput.click()">
+                    <mat-icon>add_photo_alternate</mat-icon> Choose a photo
+                  </button>
+                  <span class="ex-muted">JPG, PNG or WebP, 5 MB maximum. Used as the cover.</span>
+                </div>
+              }
+              @if (photoError(); as msg) { <p class="ex-photo-error" role="alert">{{ msg }}</p> }
+            }
             <div class="ex-form-actions">
               <a mat-button routerLink="/app/experiences/mine">Cancel</a>
               <button mat-flat-button type="submit" [disabled]="saving()" [attr.aria-busy]="saving()">
@@ -124,7 +150,7 @@ function minTrimmed(min: number) {
             <ul class="ex-tips">
               <li>Use a clear title ({{ rules.titleMin }} characters minimum).</li>
               <li>Describe the meeting point, the steps and what is included ({{ rules.descriptionMin }} characters minimum).</li>
-              <li>Add at least one photo from your computer (JPG, PNG or WebP, 5 MB max): it is required to pass the automatic review. The Photos section appears once the experience is saved.</li>
+              <li>Add at least one photo from your computer (JPG, PNG or WebP, 5 MB max): it is required to pass the automatic review. You can add more photos later from Edit.</li>
               <li>Submit from "My experiences" when you are ready.</li>
             </ul>
           </aside>
@@ -132,12 +158,23 @@ function minTrimmed(min: number) {
       }
     </div>
   `,
-  styles: `.ex-loading { display: flex; align-items: center; gap: 12px; padding: 24px; }`,
+  styles: `
+    .ex-loading { display: flex; align-items: center; gap: 12px; padding: 24px; }
+    .ex-photo-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    .ex-photo-pick { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .ex-photo-preview { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+    .ex-photo-preview img { width: 240px; max-width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; border: 1px solid #e5e7eb; }
+    .ex-photo-side { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 200px; }
+    .ex-photo-name { margin: 0; font-size: 13px; word-break: break-all; }
+    .ex-photo-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .ex-photo-error { margin: 0; font-size: 13px; color: var(--mat-sys-error, #b3261e); }
+  `,
 })
 export class ExperienceFormPage implements OnInit {
   readonly id = input<string>();
 
   private readonly api = inject(ExperiencesApi);
+  private readonly imagesApi = inject(ExperienceImagesApi);
   private readonly categoriesApi = inject(CategoriesApi);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly router = inject(Router);
@@ -151,6 +188,13 @@ export class ExperienceFormPage implements OnInit {
   protected readonly loading = signal(false);
   protected readonly notFound = signal(false);
   protected readonly serverErrors = signal<Record<string, string>>({});
+  /** Photo chosen on creation: uploaded (as cover) right after POST /api/experiences. */
+  protected readonly photoPreview = signal<string | null>(null);
+  protected readonly photoName = signal('');
+  protected readonly photoError = signal<string | null>(null);
+  private photo: File | null = null;
+  /** Browser-side resize (replaced in unit tests: jsdom has no canvas). */
+  resize: (file: File) => Promise<string> = (file) => resizeToDataUrl(file, 1600, 0.85);
 
   readonly form = this.fb.group({
     title: ['', [Validators.required, minTrimmed(EXPERIENCE_RULES.titleMin), Validators.maxLength(EXPERIENCE_RULES.titleMax)]],
@@ -194,8 +238,66 @@ export class ExperienceFormPage implements OnInit {
     };
   }
 
+  protected onPhoto(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) { return; }
+    const error = checkImageFile(file);
+    if (error) { this.photoError.set(error); return; }
+    this.photoError.set(null);
+    this.setPhoto(file);
+  }
+
+  protected clearPhoto(input: HTMLInputElement): void {
+    input.value = '';
+    this.setPhoto(null);
+  }
+
+  private setPhoto(file: File | null): void {
+    const old = this.photoPreview();
+    if (old) { URL.revokeObjectURL(old); }
+    this.photo = file;
+    this.photoName.set(file?.name ?? '');
+    this.photoPreview.set(file ? URL.createObjectURL(file) : null);
+  }
+
+  /** After creation: upload the chosen photo as cover, then open the experience. */
+  private afterCreate(experienceId: string): void {
+    const file = this.photo;
+    if (!file) {
+      this.saving.set(false);
+      this.toast.success('Experience created');
+      this.router.navigate(['/app/experiences', experienceId]);
+      return;
+    }
+    this.resize(file)
+      .then((url) => this.imagesApi.create(experienceId, { url, cover: true })
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: () => {
+            this.saving.set(false);
+            this.setPhoto(null);
+            this.toast.success('Experience created with its photo');
+            this.router.navigate(['/app/experiences', experienceId]);
+          },
+          error: () => this.photoFailed(experienceId),
+        }))
+      .catch(() => this.photoFailed(experienceId));
+  }
+
+  private photoFailed(experienceId: string): void {
+    this.saving.set(false);
+    this.toast.error('Experience created, but the photo could not be uploaded. Add it again from Edit.');
+    this.router.navigate(['/app/experiences', experienceId, 'edit']);
+  }
+
   submit(): void {
-    if (this.form.invalid) {
+    const missingPhoto = !this.id() && !this.photo;
+    if (missingPhoto) {
+      this.photoError.set('Add a photo: it is required to pass the automatic review.');
+    }
+    if (this.form.invalid || missingPhoto) {
       this.form.markAllAsTouched();
       queueMicrotask(() => this.host.nativeElement.querySelector<HTMLElement>('.ng-invalid[formControlName]')?.focus());
       return;
@@ -207,8 +309,9 @@ export class ExperienceFormPage implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (e) => {
+          if (!id) { this.afterCreate(e.id); return; }
           this.saving.set(false);
-          this.toast.success(id ? 'Experience saved' : 'Experience created');
+          this.toast.success('Experience saved');
           this.router.navigate(['/app/experiences', e.id]);
         },
         error: (err: HttpErrorResponse) => {

@@ -42,6 +42,8 @@ describe('experience pages', () => {
         title: 'Kayak a Tabarka', description: 'Une sortie kayak le long de la cote corallienne.',
         city: 'Tabarka', categoryId: 'c1', price: 45, durationMinutes: 120, maxParticipants: 8,
       });
+      (page as unknown as { photo: File }).photo = new File(['x'], 'kayak.jpg', { type: 'image/jpeg' });
+      page.resize = () => Promise.resolve('data:image/jpeg;base64,AAAA');
     }
 
     it('applies the backend rules (title >= 5, description >= 30, price > 0)', () => {
@@ -66,7 +68,7 @@ describe('experience pages', () => {
       expect(fixture.nativeElement.textContent).toContain('At least 5 characters');
     });
 
-    it('sends no guideId and resets saving on success', () => {
+    it('sends no guideId, uploads the chosen photo as cover and resets saving', async () => {
       const fixture = create();
       const page = fixture.componentInstance;
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -76,6 +78,10 @@ describe('experience pages', () => {
       expect(req.request.body.guideId).toBeUndefined();
       expect(req.request.body.title).toBe('Kayak a Tabarka');
       req.flush({ id: 'e1' });
+      await Promise.resolve();
+      const photo = http.expectOne({ method: 'POST', url: `${EXP}/experiences/e1/images` });
+      expect(photo.request.body).toEqual({ url: 'data:image/jpeg;base64,AAAA', cover: true });
+      photo.flush({ id: 'i1', url: 'data:image/jpeg;base64,AAAA', cover: true, experienceId: 'e1' });
       expect(navigate).toHaveBeenCalledWith(['/app/experiences', 'e1']);
       expect((page as unknown as { saving: () => boolean }).saving()).toBe(false);
     });
@@ -89,6 +95,18 @@ describe('experience pages', () => {
         { status: 400, statusText: 'Bad Request' });
       expect((page as unknown as { saving: () => boolean }).saving()).toBe(false);
       expect((page as unknown as { serverErrors: () => Record<string, string> }).serverErrors()['title']).toContain('5');
+    });
+
+    it('requires a photo on creation', () => {
+      const fixture = create();
+      const page = fixture.componentInstance;
+      fillValid(page);
+      (page as unknown as { photo: File | null }).photo = null;
+      page.submit();
+      http.expectNone(`/experiences`);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('Add a photo');
+      expect(fixture.nativeElement.textContent).toContain('Choose a photo');
     });
 
     it('does not call the API when the form is invalid', () => {
