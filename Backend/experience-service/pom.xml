@@ -10,7 +10,8 @@
     </parent>
     <groupId>com.hiddenpath</groupId>
     <artifactId>experience-service</artifactId>
-    <version>0.0.1-SNAPSHOT</version>
+    <!-- same version as the Docker image tag (hiddenpath-experience-service:1.0.0), shown by /actuator/info -->
+    <version>1.0.0</version>
     <name>experience-service</name>
     <description>experience-service</description>
     <url/>
