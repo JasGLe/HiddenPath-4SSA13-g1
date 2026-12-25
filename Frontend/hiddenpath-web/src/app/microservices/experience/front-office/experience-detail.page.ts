@@ -175,7 +175,8 @@ export class ExperienceDetailPage implements OnInit {
   });
   protected readonly canSubmit = computed(() => {
     const s = this.exp()?.status;
-    return this.canManage() && (s === 'DRAFT' || s === 'REJECTED');
+    // Same rule as "My experiences": a rejected experience is edited first (PUT turns it back into DRAFT)
+    return this.canManage() && s === 'DRAFT';
   });
 
   protected readonly slot = this.fb.group({
