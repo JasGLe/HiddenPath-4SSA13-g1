@@ -8,13 +8,21 @@ import { ConfirmService } from '@shared/ui/confirm-dialog';
 import { EmptyState } from '@shared/ui/empty-state';
 import { ToastService } from '@shared/ui/toast.service';
 import { ExperiencesApi } from '../data-access/experiences.api';
-import { Experience } from '../data-access/models';
-import { ExperienceStatusChip } from '../ui/experience-status';
+import { Experience, ExperienceStatus } from '../data-access/models';
+
+/** Readable badge shown instead of "Submit for review" when the experience is not a draft. */
+export const STATUS_LABEL: Record<ExperienceStatus, string> = {
+  DRAFT: 'Draft',
+  PENDING_REVIEW: 'Pending review',
+  PUBLISHED: 'Published',
+  REJECTED: 'Rejected',
+  ARCHIVED: 'Archived',
+};
 
 /** GET /api/experiences/mine (guide from the JWT): submit, edit, delete, rejection reason. */
 @Component({
   selector: 'app-my-experiences',
-  imports: [CurrencyPipe, RouterLink, MatButtonModule, MatIconModule, EmptyState, ExperienceStatusChip],
+  imports: [CurrencyPipe, RouterLink, MatButtonModule, MatIconModule, EmptyState],
   template: `
     <div class="ex-page">
       <section class="ex-hero">
@@ -63,8 +71,7 @@ import { ExperienceStatusChip } from '../ui/experience-status';
                 @if (e.categoryName) { <span class="my-category">{{ e.categoryName }}</span> }
                 <h3 class="ex-card-title">{{ e.title }}</h3>
                 <p class="ex-loc"><mat-icon>place</mat-icon>{{ e.city }}</p>
-                <div class="ex-status-row">
-                  <app-experience-status [status]="e.status" />
+                <div class="ex-status-row my-price-row">
                   <strong class="ex-price">{{ e.price | currency: 'EUR' }}</strong>
                 </div>
                 @if (e.status === 'REJECTED') {
@@ -74,7 +81,14 @@ import { ExperienceStatusChip } from '../ui/experience-status';
               <div class="ex-card-actions my-actions" role="group" [attr.aria-label]="'Actions for ' + e.title">
                 <a mat-button [routerLink]="['/app/experiences', e.id]">View</a>
                 @if (canEdit(e)) { <a mat-button [routerLink]="['/app/experiences', e.id, 'edit']">Edit</a> }
-                @if (canSubmit(e)) { <button mat-flat-button type="button" (click)="submit(e)" [attr.aria-label]="'Submit ' + e.title + ' for review'">Submit for review</button> }
+                @if (canSubmit(e)) {
+                  <button mat-flat-button type="button" (click)="submit(e)" [disabled]="submitting().has(e.id)"
+                          [attr.aria-busy]="submitting().has(e.id)" [attr.aria-label]="'Submit ' + e.title + ' for review'">
+                    {{ submitting().has(e.id) ? 'Submitting...' : 'Submit for review' }}
+                  </button>
+                } @else {
+                  <span role="status" [class]="'my-state my-state-' + e.status">{{ statusLabel(e.status) }}</span>
+                }
                 @if (canEdit(e)) { <button mat-button type="button" class="ex-danger" (click)="remove(e)" [attr.aria-label]="'Delete ' + e.title">Delete</button> }
               </div>
             </article>
@@ -97,6 +111,12 @@ import { ExperienceStatusChip } from '../ui/experience-status';
       .ex-grid { grid-template-columns: 1fr; }
       .my-actions { justify-content: flex-end; }
     }
+    .my-price-row { justify-content: flex-end; }
+    .my-state { margin-right: auto; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 20px; }
+    .my-state-PENDING_REVIEW { background: #fff4d6; color: #8a5a00; }
+    .my-state-PUBLISHED { background: #e3f7ea; color: #1b6b3f; }
+    .my-state-REJECTED { background: #fde2e1; color: #a1261d; }
+    .my-state-ARCHIVED { background: #e7ecf5; color: #3b4a66; }
     .my-category { align-self: flex-start; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e3f7ea; color: var(--ex-green, #1b7f4b); }
   `,
 })
@@ -111,6 +131,8 @@ export class MyExperiencesPage implements OnInit {
   protected readonly loading = signal(true);
   protected readonly error = signal(false);
   /** Experiences whose cover photo failed to load: show the placeholder instead. */
+  /** Experiences being submitted: their button stays disabled until the answer. */
+  protected readonly submitting = signal<ReadonlySet<string>>(new Set());
   protected readonly brokenImages = signal<ReadonlySet<string>>(new Set());
   protected readonly publishedCount = computed(() => this.items().filter((e) => e.status === 'PUBLISHED').length);
 
@@ -135,16 +157,39 @@ export class MyExperiencesPage implements OnInit {
     return e.status !== 'PENDING_REVIEW' && e.status !== 'ARCHIVED';
   }
 
-  protected canSubmit(e: Experience): boolean {
-    return e.status === 'DRAFT' || e.status === 'REJECTED';
+  /** Only a draft can be submitted from this page. */
+  canSubmit(e: Experience): boolean {
+    return e.status === 'DRAFT';
   }
 
-  protected submit(e: Experience): void {
-    this.api.submit(e.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe((r) => {
-      this.items.update((list) => list.map((x) => (x.id === e.id ? { ...x, status: r.status, rejectionReason: null } : x)));
-      this.toast.success('Submitted for review');
-      // automatic review is asynchronous (RabbitMQ): refresh to show PUBLISHED / REJECTED
-      setTimeout(() => this.reload(), 2000);
+  protected statusLabel(status: ExperienceStatus): string {
+    return STATUS_LABEL[status] ?? status;
+  }
+
+  submit(e: Experience): void {
+    if (!this.canSubmit(e) || this.submitting().has(e.id)) { return; }
+    this.setSubmitting(e.id, true);
+    // errors (409 "only a draft can be submitted", 403...) are shown by experienceErrorsInterceptor
+    this.api.submit(e.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (r) => {
+        this.setSubmitting(e.id, false);
+        this.items.update((list) => list.map((x) => (x.id === e.id ? { ...x, status: r.status, rejectionReason: null } : x)));
+        this.toast.success('Submitted for review');
+        // automatic review is asynchronous (RabbitMQ): refresh to show PUBLISHED / REJECTED
+        setTimeout(() => this.reload(), 2000);
+      },
+      error: () => {
+        this.setSubmitting(e.id, false);
+        this.reload();
+      },
+    });
+  }
+
+  private setSubmitting(id: string, on: boolean): void {
+    this.submitting.update((set) => {
+      const next = new Set(set);
+      if (on) { next.add(id); } else { next.delete(id); }
+      return next;
     });
   }
 
