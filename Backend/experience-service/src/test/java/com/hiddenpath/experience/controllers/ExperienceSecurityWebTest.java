@@ -185,4 +185,38 @@ class ExperienceSecurityWebTest {
         mvc.perform(get("/api/experiences/mine").with(as(GUIDE_A, "guide")))
                 .andExpect(status().isOk());
     }
+
+    /** Page<T> read by the web app (core/http/gateway.ts): content + totalElements + totalPages. */
+    @Test
+    void pageJsonKeepsTheFieldsReadByTheWebApp() throws Exception {
+        org.springframework.data.domain.Page<ExperienceResponse> page = new org.springframework.data.domain.PageImpl<>(
+                List.of(response(GUIDE_A)), org.springframework.data.domain.PageRequest.of(0, 20), 1);
+        when(experienceService.mine(any(), any())).thenReturn(page);
+        mvc.perform(get("/api/experiences/mine").param("size", "100").param("sort", "title,asc").with(as(GUIDE_A, "guide")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].title").value("Randonnee a Ain Draham"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.number").value(0))
+                .andExpect(jsonPath("$.size").value(20));
+    }
+
+    @Test
+    void lockedPhotoIs409WithApiErrorMessage() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(imageService.create(eq(id), any())).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT,
+                "Les photos d'une experience en cours de validation ou archivee ne peuvent pas etre modifiees."));
+        mvc.perform(post("/api/experiences/{id}/images", id).with(as(GUIDE_A, "guide"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"url\":\"data:image/jpeg;base64,AAAA\",\"cover\":true}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("en cours de validation")));
+    }
+
+    @Test
+    void missingPhotoIs400WithFieldDetail() throws Exception {
+        mvc.perform(post("/api/experiences/{id}/images", UUID.randomUUID()).with(as(GUIDE_A, "guide"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"url\":\"\",\"cover\":true}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details.url").value("La photo est obligatoire."));
+    }
 }
