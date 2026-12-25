@@ -71,7 +71,7 @@ import { ExperienceStatusChip } from '../ui/experience-status';
                   <p class="ex-reject" role="note"><strong>Rejected:</strong> {{ e.rejectionReason || 'no reason given' }}</p>
                 }
               </div>
-              <div class="ex-card-actions">
+              <div class="ex-card-actions my-actions" role="group" [attr.aria-label]="'Actions for ' + e.title">
                 <a mat-button [routerLink]="['/app/experiences', e.id]">View</a>
                 @if (canEdit(e)) { <a mat-button [routerLink]="['/app/experiences', e.id, 'edit']">Edit</a> }
                 @if (canSubmit(e)) { <button mat-flat-button type="button" (click)="submit(e)" [attr.aria-label]="'Submit ' + e.title + ' for review'">Submit for review</button> }
@@ -88,6 +88,15 @@ import { ExperienceStatusChip } from '../ui/experience-status';
     /* Fixed 16/9 frame: every card has the same image height, the photo is cropped (cover). */
     .my-cover { height: auto; aspect-ratio: 16 / 9; }
     .my-cover-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; }
+    /* Actions: own zone under the body, pinned to the bottom of the card, right-aligned. */
+    .ex-card { height: 100%; }
+    .ex-body { flex: 1; }
+    .my-actions { margin-top: auto; align-items: center; gap: 8px; min-height: 52px; box-sizing: border-box; }
+    .my-actions .mat-mdc-button-base { height: 36px; min-width: 72px; margin: 0; }
+    @media (max-width: 640px) {
+      .ex-grid { grid-template-columns: 1fr; }
+      .my-actions { justify-content: flex-end; }
+    }
     .my-category { align-self: flex-start; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e3f7ea; color: var(--ex-green, #1b7f4b); }
   `,
 })
