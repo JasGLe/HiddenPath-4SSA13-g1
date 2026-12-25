@@ -127,6 +127,30 @@ class ExperienceIntegrationServiceTest {
     }
 
     @Test
+    void submitAcceptsAGuideWithoutReputationProfile() {
+        login(GUIDE_A, "guide");
+        Experience e = stored(ExperienceStatus.DRAFT);
+        when(reputationClient.getReputation(GUIDE_A)).thenThrow(feign(404));
+
+        SubmissionResult r = service.submit(e.getId(), null);
+
+        assertThat(r.status()).isEqualTo(ExperienceStatus.PENDING_REVIEW);
+        verify(publisher).publishSubmitted(any(), isNull());
+    }
+
+    @Test
+    void submitStillReturns503WhenReputationIsDown() {
+        login(GUIDE_A, "guide");
+        Experience e = stored(ExperienceStatus.DRAFT);
+        when(reputationClient.getReputation(GUIDE_A)).thenThrow(feign(500));
+
+        assertThatThrownBy(() -> service.submit(e.getId(), null))
+                .extracting(x -> ((ResponseStatusException) x).getStatusCode())
+                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(e.getStatus()).isEqualTo(ExperienceStatus.DRAFT);
+    }
+
+    @Test
     void remote403IsMappedTo401() {
         login(TRAVELER, "traveler");
         Experience e = stored(ExperienceStatus.PUBLISHED);

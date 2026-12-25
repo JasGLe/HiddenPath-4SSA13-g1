@@ -60,6 +60,23 @@ public class ExperienceIntegrationService {
         return new ExperienceSummary(e.getId(), e.getGuideId(), e.getTitle(), e.getCity(), e.getStatus());
     }
 
+    /**
+     * user-reputation-service answers 404 ("User not found") until the guide has a profile there,
+     * e.g. a guide who just signed up. For submit and booking readiness such a guide is treated like
+     * a guide without reviews (allowed), instead of blocking every submission with a 404.
+     * 503 / circuit breaker answers are still propagated.
+     */
+    private ReputationDto reputationOrNewGuide(UUID guideId) {
+        try {
+            return call(REPUTATION_SERVICE, () -> reputationClient.getReputation(guideId));
+        } catch (ResponseStatusException ex) {
+            if (ex.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
+                return new ReputationDto(guideId, 0, 0, java.util.Map.of());
+            }
+            throw ex;
+        }
+    }
+
     private boolean reputationOk(ReputationDto r) {
         return r.totalReviews() == 0 || r.averageRating() >= MIN_RATING;
     }
@@ -90,7 +107,7 @@ public class ExperienceIntegrationService {
         if (guideProfileId != null) {
             call(GUIDE_SERVICE, () -> guideClient.getGuide(guideProfileId));
         }
-        ReputationDto rep = call(REPUTATION_SERVICE, () -> reputationClient.getReputation(e.getGuideId()));
+        ReputationDto rep = reputationOrNewGuide(e.getGuideId());
         if (!reputationOk(rep)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Reputation du guide insuffisante (note moyenne " + rep.averageRating() + ").");
@@ -107,7 +124,7 @@ public class ExperienceIntegrationService {
         Experience e = experienceService.findVisible(id);
         AvailabilityDto availability = call(GUIDE_SERVICE,
                 () -> guideClient.checkAvailability(guideProfileId, start.toString(), end.toString()));
-        ReputationDto rep = call(REPUTATION_SERVICE, () -> reputationClient.getReputation(e.getGuideId()));
+        ReputationDto rep = reputationOrNewGuide(e.getGuideId());
         boolean repOk = reputationOk(rep);
         boolean published = e.getStatus() == ExperienceStatus.PUBLISHED;
         boolean bookable = availability.available() && repOk && published;
