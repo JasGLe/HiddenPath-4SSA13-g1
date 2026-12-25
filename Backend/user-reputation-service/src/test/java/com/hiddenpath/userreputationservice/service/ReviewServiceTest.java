@@ -24,6 +24,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 import java.util.UUID;
 
 import static com.hiddenpath.userreputationservice.service.FeignTestSupport.*;
@@ -59,7 +60,7 @@ class ReviewServiceTest {
     @Test
     void create_success() {
         when(experienceClient.getById(experienceId)).thenReturn(publishedBy(guideId));
-        when(userRepository.existsById(guideId)).thenReturn(true);
+        when(userRepository.findByAnyId(guideId)).thenReturn(Optional.of(guide()));
         when(participationVerifier.hasParticipated(author.getId(), experienceId)).thenReturn(true);
         when(reviewRepository.save(any(Review.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -73,7 +74,7 @@ class ReviewServiceTest {
     @Test
     void create_raisesReviewCreatedEvent() {
         when(experienceClient.getById(experienceId)).thenReturn(publishedBy(guideId));
-        when(userRepository.existsById(guideId)).thenReturn(true);
+        when(userRepository.findByAnyId(guideId)).thenReturn(Optional.of(guide()));
         when(participationVerifier.hasParticipated(author.getId(), experienceId)).thenReturn(true);
         when(reviewRepository.save(any(Review.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -120,7 +121,7 @@ class ReviewServiceTest {
     @Test
     void create_withoutCompletedBooking_isRefused() {
         when(experienceClient.getById(experienceId)).thenReturn(publishedBy(guideId));
-        when(userRepository.existsById(guideId)).thenReturn(true);
+        when(userRepository.findByAnyId(guideId)).thenReturn(Optional.of(guide()));
         when(participationVerifier.hasParticipated(author.getId(), experienceId)).thenReturn(false);
 
         assertThatThrownBy(() -> reviewService.create(null, req)).isInstanceOf(AccessDeniedException.class);
@@ -130,10 +131,37 @@ class ReviewServiceTest {
 
     @Test
     void create_ownExperience_isRefused() {
-        when(experienceClient.getById(experienceId)).thenReturn(publishedBy(author.getId()));
+        UUID authorKeycloakId = UUID.randomUUID();
+        when(experienceClient.getById(experienceId)).thenReturn(publishedBy(authorKeycloakId));
+        when(userRepository.findByAnyId(authorKeycloakId)).thenReturn(Optional.of(author));
 
         assertThatThrownBy(() -> reviewService.create(null, req)).isInstanceOf(BadRequestException.class);
         verify(reviewRepository, never()).save(any());
+    }
+
+    @Test
+    void create_experienceWithKeycloakGuideId_storesOurId() {
+        UUID keycloakId = UUID.randomUUID();
+        when(experienceClient.getById(experienceId)).thenReturn(publishedBy(keycloakId));
+        when(userRepository.findByAnyId(keycloakId)).thenReturn(Optional.of(guide()));
+        when(participationVerifier.hasParticipated(author.getId(), experienceId)).thenReturn(true);
+        when(reviewRepository.save(any(Review.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(reviewService.create(null, req).guideId()).isEqualTo(guideId);
+    }
+
+    @Test
+    void create_unknownOrMissingGuide_isNotFound() {
+        when(experienceClient.getById(experienceId)).thenReturn(publishedBy(guideId), publishedBy(null));
+        when(userRepository.findByAnyId(guideId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> reviewService.create(null, req)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> reviewService.create(null, req)).isInstanceOf(ResourceNotFoundException.class);
+        verify(reviewRepository, never()).save(any());
+    }
+
+    private User guide() {
+        return User.builder().id(guideId).email("g@h.p").firstName("G").lastName("H").build();
     }
 
     private ExperienceDto publishedBy(UUID guide) {

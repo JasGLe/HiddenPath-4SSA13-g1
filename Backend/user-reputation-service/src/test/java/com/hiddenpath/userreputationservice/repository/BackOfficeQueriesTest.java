@@ -63,6 +63,23 @@ class BackOfficeQueriesTest {
     }
 
     @Test
+    void guideFoundByOwnIdAndByKeycloakId() {
+        UUID keycloakId = UUID.randomUUID();
+        amira.setKeycloakId(keycloakId.toString());
+        userRepository.saveAndFlush(amira);
+        reviewRepository.save(Review.builder().author(youssef).experienceId(UUID.randomUUID())
+                .guideId(amira.getId()).rating(2).build());
+
+        for (UUID id : new UUID[]{amira.getId(), keycloakId}) {
+            assertThat(reviewService.reputation(id).guideId()).isEqualTo(amira.getId());
+            assertThat(reviewService.reputation(id).averageRating()).isEqualTo(2.0);
+            assertThat(reviewService.search(null, id, null, PageRequest.of(0, 20)).content()).hasSize(1);
+            assertThat(userService.getProfile(id, null, true)).isEqualTo(UserResponse.from(amira));
+        }
+        assertThat(userRepository.findByAnyId(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
     void usersFilteredByStatusAndText() {
         PageResponse<UserResponse> suspended = userService.search(UserStatus.SUSPENDED, null, PageRequest.of(0, 20));
         assertThat(suspended.content()).extracting(UserResponse::email).containsExactly("lucas@example.com");

@@ -7,6 +7,7 @@ import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.message.NotificationMessage;
+import com.hiddenpath.userreputationservice.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.AmqpConnectException;
 import org.springframework.amqp.core.Message;
@@ -27,8 +28,9 @@ import static org.mockito.Mockito.*;
 class ReputationEventPublisherTest {
 
     RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
+    UserRepository users = mock(UserRepository.class);
     ReputationEventPublisher publisher =
-            new ReputationEventPublisher(rabbitTemplate, new NotificationMessageFactory(), 90);
+            new ReputationEventPublisher(rabbitTemplate, new NotificationMessageFactory(users), 90);
 
     UUID guideId = UUID.randomUUID();
 
@@ -73,7 +75,7 @@ class ReputationEventPublisherTest {
 
     @Test
     void notificationJson_matchesNotificationServiceContract() {
-        NotificationMessage m = new NotificationMessageFactory().trustLevelChanged(
+        NotificationMessage m = new NotificationMessageFactory(users).trustLevelChanged(
                 new TrustLevelChangedEvent(guideId, TrustLevel.NEWCOMER, TrustLevel.BRONZE, 3, 4.0, 0));
 
         Message amqp = new JacksonJsonMessageConverter().toMessage(m, new MessageProperties());

@@ -121,7 +121,7 @@ class UserServiceTest {
 
     @Test
     void profile_fullForSelfAndAdmin_publicForOthers() {
-        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        when(userRepository.findByAnyId(user.getId())).thenReturn(Optional.of(user));
 
         assertThat(userService.getProfile(user.getId(), "kc-u", false)).isInstanceOf(UserResponse.class);
         assertThat(userService.getProfile(user.getId(), "kc-admin", true)).isInstanceOf(UserResponse.class);

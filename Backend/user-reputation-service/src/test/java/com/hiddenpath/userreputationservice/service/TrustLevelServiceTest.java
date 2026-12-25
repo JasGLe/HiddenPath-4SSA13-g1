@@ -59,7 +59,7 @@ class TrustLevelServiceTest {
     @Test
     void recompute_success_silver() {
         UUID e1 = UUID.randomUUID(), e2 = UUID.randomUUID(), e3 = UUID.randomUUID(), e4 = UUID.randomUUID();
-        when(userRepository.findById(guideId)).thenReturn(Optional.of(guide));
+        when(userRepository.findByAnyId(guideId)).thenReturn(Optional.of(guide));
         stats(15, 3.6);
         when(reviewRepository.findDistinctExperienceIdsByGuideId(guideId)).thenReturn(List.of(e1, e2, e3, e4));
         when(experienceReadModel.find(e1)).thenReturn(Optional.of(experience(e1, "PUBLISHED")));
@@ -78,7 +78,7 @@ class TrustLevelServiceTest {
     void recompute_levelChanged_raisesEvent() {
         UUID e1 = UUID.randomUUID(), e2 = UUID.randomUUID();
         guide.setTrustLevel(TrustLevel.BRONZE);
-        when(userRepository.findById(guideId)).thenReturn(Optional.of(guide));
+        when(userRepository.findByAnyId(guideId)).thenReturn(Optional.of(guide));
         stats(12, 3.8);
         when(reviewRepository.findDistinctExperienceIdsByGuideId(guideId)).thenReturn(List.of(e1, e2));
         when(experienceReadModel.find(e1)).thenReturn(Optional.of(experience(e1, "PUBLISHED")));
@@ -101,7 +101,7 @@ class TrustLevelServiceTest {
     @Test
     void recompute_sameLevel_noEvent() {
         guide.setTrustLevel(TrustLevel.BRONZE);
-        when(userRepository.findById(guideId)).thenReturn(Optional.of(guide));
+        when(userRepository.findByAnyId(guideId)).thenReturn(Optional.of(guide));
         stats(4, 3.2);
         when(reviewRepository.findDistinctExperienceIdsByGuideId(guideId)).thenReturn(List.of());
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -111,8 +111,23 @@ class TrustLevelServiceTest {
     }
 
     @Test
+    void recompute_byKeycloakId_usesOurIdForReviewsAndEvent() {
+        UUID keycloakId = UUID.randomUUID();
+        when(userRepository.findByAnyId(keycloakId)).thenReturn(Optional.of(guide));
+        stats(4, 3.2);   // stubbed for our id only
+        when(reviewRepository.findDistinctExperienceIdsByGuideId(guideId)).thenReturn(List.of());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        trustLevelService.recompute(keycloakId);
+
+        ArgumentCaptor<TrustLevelChangedEvent> captor = ArgumentCaptor.forClass(TrustLevelChangedEvent.class);
+        verify(events).publishEvent(captor.capture());
+        assertThat(captor.getValue().guideId()).isEqualTo(guideId);
+    }
+
+    @Test
     void recompute_userNotFound() {
-        when(userRepository.findById(guideId)).thenReturn(Optional.empty());
+        when(userRepository.findByAnyId(guideId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> trustLevelService.recompute(guideId))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -121,7 +136,7 @@ class TrustLevelServiceTest {
     @Test
     void recompute_inactiveUser() {
         guide.setStatus(UserStatus.SUSPENDED);
-        when(userRepository.findById(guideId)).thenReturn(Optional.of(guide));
+        when(userRepository.findByAnyId(guideId)).thenReturn(Optional.of(guide));
 
         assertThatThrownBy(() -> trustLevelService.recompute(guideId))
                 .isInstanceOf(ConflictException.class);
@@ -130,7 +145,7 @@ class TrustLevelServiceTest {
 
     @Test
     void recompute_tooFewReviews() {
-        when(userRepository.findById(guideId)).thenReturn(Optional.of(guide));
+        when(userRepository.findByAnyId(guideId)).thenReturn(Optional.of(guide));
         stats(2, 5.0);
 
         assertThatThrownBy(() -> trustLevelService.recompute(guideId))
@@ -141,7 +156,7 @@ class TrustLevelServiceTest {
     @Test
     void recompute_serviceDown() {
         UUID e1 = UUID.randomUUID();
-        when(userRepository.findById(guideId)).thenReturn(Optional.of(guide));
+        when(userRepository.findByAnyId(guideId)).thenReturn(Optional.of(guide));
         stats(5, 4.0);
         when(reviewRepository.findDistinctExperienceIdsByGuideId(guideId)).thenReturn(List.of(e1));
         when(experienceReadModel.find(e1)).thenThrow(serviceDown(e1));
