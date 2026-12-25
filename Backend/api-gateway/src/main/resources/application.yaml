@@ -45,9 +45,12 @@ spring:
                   args:
                     name: experienceCircuitBreaker
                     fallbackUri: forward:/fallback/experience
+                    # 503 not counted: experience-service answers 503 itself when one of ITS
+                    # dependencies is down (user-reputation, guide...); counting it would open this
+                    # circuit and cut the whole Experience API. A stopped instance still counts
+                    # (connection error).
                     statusCodes:
                       - 500
-                      - 503
 
             # User & Reputation (2 replicas, Random load balancer). Filters run in this order:
             # CircuitBreaker wraps Retry, so one client call = one call for the circuit breaker.
