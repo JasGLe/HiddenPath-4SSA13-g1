@@ -113,7 +113,7 @@ Les deux services s'enregistrent sur les **deux Eureka** (`eureka-1:8761`, `eure
 | PUT | `/api/experiences/{id}` | propriétaire, admin | 200, 400, 401, 403, 404 |
 | DELETE | `/api/experiences/{id}` | propriétaire, admin | 204, 401, 403, 404 |
 | POST | `/api/experiences/{id}/submit` | propriétaire (appel guide-service + user-reputation) | 200, 401, 403, 404, 409, 503 |
-| POST/DELETE | `/api/experiences/{id}/images[/{imageId}]` | propriétaire, admin | 201/204, 401, 403, 404 |
+| POST/PUT/DELETE | `/api/experiences/{id}/images[/{imageId}]` | propriétaire, admin | 201/200/204, 400, 401, 403, 404, 409 |
 | GET | `/api/experiences/{id}/guide-reputation` | authentifié (1 MS) | 200, 401, 404, 503 |
 | PUT | `/api/experiences/{id}/publish`, `/{id}/reject` | admin | 200, 401, 403, 404 |
 | GET | `/api/experiences/{id}/guide-availability` | authentifié (guide-service) | 200, 401, 404, 503 |
@@ -124,6 +124,8 @@ Les deux services s'enregistrent sur les **deux Eureka** (`eureka-1:8761`, `eure
 | GET | `/actuator/metrics`, `/actuator/prometheus` | admin | 200, 401, 403 |
 
 Swagger : `/swagger-ui.html` (schéma Bearer).
+
+Photos : le front envoie la photo choisie sur l'ordinateur (JPG, PNG ou WebP, 5 Mo maximum, redimensionnée à 1600 px) dans le champ `url` sous forme de data URL (`data:image/jpeg;base64,...`). Elle est stockée dans la colonne texte `content` et renvoyée telle quelle dans `url` et `coverImageUrl`. Règles : autre format → 400 ; photos d'une expérience PENDING_REVIEW ou ARCHIVED → 409 ; suppression de la dernière photo d'une expérience PUBLISHED → 409. Pagination (`/api/experiences`, `/mine`) : `content`, `totalElements`, `totalPages`, `number`, `size`. Un guide qui n'a pas encore de profil dans user-reputation-service (404) peut soumettre : il est traité comme un guide sans avis.
 
 ### Endpoints notification-service
 
