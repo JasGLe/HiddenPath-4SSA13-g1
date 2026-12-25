@@ -292,12 +292,12 @@ public class ExperienceService {
 
         List<ExperienceImageResponse> images = sorted.stream()
                 .map(i -> new ExperienceImageResponse(
-                        i.getId(), i.getUrl(), i.isCover(), e.getId()))
+                        i.getId(), i.getContent() != null ? i.getContent() : i.getUrl(), i.isCover(), e.getId()))
                 .toList();
 
         String cover = sorted.stream()
                 .filter(ExperienceImage::isCover)
-                .map(ExperienceImage::getUrl)
+                .map(i -> i.getContent() != null ? i.getContent() : i.getUrl())
                 .findFirst()
                 .orElse(null);
 

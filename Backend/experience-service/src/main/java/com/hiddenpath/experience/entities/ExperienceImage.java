@@ -20,6 +20,10 @@ public class ExperienceImage {
 
     private String url;
 
+    /** Photo uploaded from the PC, stored as a data URL (data:image/jpeg;base64,...). */
+    @Column(columnDefinition = "text")
+    private String content;
+
     private boolean cover;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

@@ -37,7 +37,7 @@ public class ExperienceImageService {
             unsetCovers(experienceId, null);
         }
         ExperienceImage image = new ExperienceImage();
-        image.setUrl(request.url().trim());
+        applyUrl(image, request.url().trim());
         image.setCover(cover);
         image.setExperience(experience);
         return toResponse(imageRepository.save(image));
@@ -66,7 +66,7 @@ public class ExperienceImageService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Definissez une autre image de couverture plutot que de retirer celle-ci.");
         }
-        image.setUrl(request.url().trim());
+        applyUrl(image, request.url().trim());
         image.setCover(request.cover());
         return toResponse(imageRepository.save(image));
     }
@@ -82,6 +82,20 @@ public class ExperienceImageService {
                     .filter(item -> !item.getId().equals(imageId))
                     .findFirst()
                     .ifPresent(item -> item.setCover(true));
+        }
+    }
+
+    /** A "data:image/..." value is a photo uploaded from the PC: kept in the text column "content". */
+    private void applyUrl(ExperienceImage image, String value) {
+        if (value.startsWith("data:")) {
+            if (!(value.startsWith("data:image/jpeg;base64,") || value.startsWith("data:image/png;base64,") || value.startsWith("data:image/webp;base64,"))) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Formats acceptes : JPG, PNG ou WebP.");
+            }
+            image.setContent(value);
+            image.setUrl(null);
+        } else {
+            image.setUrl(value);
+            image.setContent(null);
         }
     }
 
@@ -121,7 +135,8 @@ public class ExperienceImageService {
     }
 
     private ExperienceImageResponse toResponse(ExperienceImage image) {
-        return new ExperienceImageResponse(image.getId(), image.getUrl(), image.isCover(),
+        return new ExperienceImageResponse(image.getId(),
+                image.getContent() != null ? image.getContent() : image.getUrl(), image.isCover(),
                 image.getExperience().getId());
     }
 }
