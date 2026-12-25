@@ -6,6 +6,8 @@ import com.hiddenpath.experience.entities.Experience;
 import com.hiddenpath.experience.entities.ExperienceImage;
 import com.hiddenpath.experience.repositories.ExperienceImageRepository;
 import com.hiddenpath.experience.repositories.ExperienceRepository;
+import com.hiddenpath.experience.enums.ExperienceStatus;
+import com.hiddenpath.experience.security.CurrentUser;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +30,7 @@ public class ExperienceImageService {
 
     @Transactional
     public ExperienceImageResponse create(UUID experienceId, ExperienceImageCreateRequest request) {
-        Experience experience = findExperience(experienceId);
+        Experience experience = findManageable(experienceId);
         boolean first = imageRepository.findAllByExperience_Id(experienceId).isEmpty();
         boolean cover = request.cover() || first;
         if (cover) {
@@ -43,20 +45,20 @@ public class ExperienceImageService {
 
     @Transactional(readOnly = true)
     public List<ExperienceImageResponse> findAll(UUID experienceId) {
-        findExperience(experienceId);
+        findVisible(experienceId);
         return imageRepository.findAllByExperience_Id(experienceId).stream().map(this::toResponse).toList();
     }
 
     @Transactional(readOnly = true)
     public ExperienceImageResponse findById(UUID experienceId, UUID imageId) {
-        findExperience(experienceId);
+        findVisible(experienceId);
         return toResponse(findImage(experienceId, imageId));
     }
 
     @Transactional
     public ExperienceImageResponse update(UUID experienceId, UUID imageId,
                                           ExperienceImageCreateRequest request) {
-        findExperience(experienceId);
+        findManageable(experienceId);
         ExperienceImage image = findImage(experienceId, imageId);
         if (request.cover()) {
             unsetCovers(experienceId, imageId);
@@ -71,7 +73,7 @@ public class ExperienceImageService {
 
     @Transactional
     public void delete(UUID experienceId, UUID imageId) {
-        findExperience(experienceId);
+        findManageable(experienceId);
         ExperienceImage image = findImage(experienceId, imageId);
         boolean wasCover = image.isCover();
         imageRepository.delete(image);
@@ -100,6 +102,22 @@ public class ExperienceImageService {
         return experienceRepository.findById(experienceId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Experience introuvable."));
+    }
+    private Experience findManageable(UUID experienceId) {
+        Experience e = findExperience(experienceId);
+        if (!CurrentUser.get().canManage(e.getGuideId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Vous n'etes pas le proprietaire de cette experience.");
+        }
+        return e;
+    }
+
+    private Experience findVisible(UUID experienceId) {
+        Experience e = findExperience(experienceId);
+        if (e.getStatus() != ExperienceStatus.PUBLISHED && !CurrentUser.get().canManage(e.getGuideId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Experience introuvable.");
+        }
+        return e;
     }
 
     private ExperienceImageResponse toResponse(ExperienceImage image) {

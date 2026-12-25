@@ -10,7 +10,12 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 @Entity
-@Table(name = "experiences")
+@Table(name = "experiences", indexes = {
+        @Index(name = "idx_experience_status", columnList = "status"),
+        @Index(name = "idx_experience_city", columnList = "city"),
+        @Index(name = "idx_experience_guide_id", columnList = "guide_id"),
+        @Index(name = "idx_experience_category_id", columnList = "category_id")
+})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -19,6 +24,8 @@ public class Experience {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    @Column(name = "guide_id")
 
     private UUID guideId;
 
@@ -42,6 +49,10 @@ public class Experience {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "category_id", nullable = false)
     private Category category;
+
+    // BatchSize: the images of a page of experiences are loaded in one IN (...) query (no N+1)
+
+    @org.hibernate.annotations.BatchSize(size = 50)
 
     @OneToMany(mappedBy = "experience", cascade = CascadeType.ALL, orphanRemoval = true)
     private java.util.List<ExperienceImage> images = new java.util.ArrayList<>();

@@ -1,23 +1,30 @@
 package com.hiddenpath.experience.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
 import java.util.UUID;
 
+/**
+ * Same rules as ExperienceValidationListener.validate(): a request accepted here can pass the
+ * automatic moderation (except the "at least one image" rule, checked at submit time).
+ */
 public record ExperienceCreateRequest(
-        @NotNull(message = "Le guide est obligatoire.")
+        @Schema(description = "IGNORE : le guide est deduit du jeton (claim sub). Conserve pour compatibilite.",
+                deprecated = true, accessMode = Schema.AccessMode.READ_ONLY)
         UUID guideId,
 
         @NotBlank(message = "Le titre est obligatoire.")
-        @Size(max = 255, message = "Le titre ne doit pas depasser 255 caracteres.")
+        @Size(min = 5, max = 255, message = "Le titre doit contenir entre 5 et 255 caracteres.")
         String title,
 
         @NotBlank(message = "La description est obligatoire.")
+        @Size(min = 30, message = "La description doit contenir au moins 30 caracteres.")
         String description,
 
         @NotNull(message = "Le prix est obligatoire.")
-        @PositiveOrZero(message = "Le prix doit etre positif ou nul.")
+        @Positive(message = "Le prix doit etre strictement positif.")
         @Digits(integer = 10, fraction = 2,
                 message = "Le prix doit contenir au maximum 10 chiffres entiers et 2 decimales.")
         BigDecimal price,

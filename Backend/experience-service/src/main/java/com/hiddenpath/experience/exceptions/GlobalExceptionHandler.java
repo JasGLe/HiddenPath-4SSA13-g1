@@ -55,6 +55,27 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleIntegrity(DataIntegrityViolationException ex, HttpServletRequest req) {
         return build(HttpStatus.CONFLICT, "Operation impossible : contrainte d'integrite violee.", req, null);
     }
+    /** @PreAuthorize refusal (authenticated user with the wrong role). */
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<ApiError> handleDenied(Exception ex, HttpServletRequest req) {
+        return build(HttpStatus.FORBIDDEN, "Acces refuse : role insuffisant.", req, null);
+    }
+
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<ApiError> handleNoResource(Exception ex, HttpServletRequest req) {
+        return build(HttpStatus.NOT_FOUND, "Ressource introuvable.", req, null);
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiError> handleMethod(Exception ex, HttpServletRequest req) {
+        return build(HttpStatus.METHOD_NOT_ALLOWED, ex.getMessage(), req, null);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiError> handleUnexpected(Exception ex, HttpServletRequest req) {
+        org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class).error("Unexpected error on {}", req.getRequestURI(), ex);
+        return build(HttpStatus.INTERNAL_SERVER_ERROR, "Erreur interne inattendue.", req, null);
+    }
 
     private ResponseEntity<ApiError> build(HttpStatus status, String message,
                                            HttpServletRequest req, Map<String, String> details) {
