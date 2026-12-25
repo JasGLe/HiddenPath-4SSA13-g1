@@ -124,7 +124,7 @@ function minTrimmed(min: number) {
             <ul class="ex-tips">
               <li>Use a clear title ({{ rules.titleMin }} characters minimum).</li>
               <li>Describe the meeting point, the steps and what is included ({{ rules.descriptionMin }} characters minimum).</li>
-              <li>Add at least one image: it is required to pass the automatic review.</li>
+              <li>Add at least one photo from your computer (JPG, PNG or WebP, 5 MB max): it is required to pass the automatic review. The Photos section appears once the experience is saved.</li>
               <li>Submit from "My experiences" when you are ready.</li>
             </ul>
           </aside>

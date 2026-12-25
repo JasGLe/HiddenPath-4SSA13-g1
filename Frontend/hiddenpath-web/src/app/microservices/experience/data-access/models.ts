@@ -58,6 +58,7 @@ export interface ExperienceImage {
   experienceId: string;
 }
 
+/** Body of POST/PUT images. url = data URL of the photo uploaded from the computer. */
 export interface ExperienceImageRequest {
   url: string;
   cover: boolean;

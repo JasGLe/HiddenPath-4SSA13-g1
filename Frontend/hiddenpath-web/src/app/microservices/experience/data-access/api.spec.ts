@@ -71,7 +71,7 @@ describe('experience APIs through the gateway', () => {
 
   it('manages images', () => {
     const api = TestBed.inject(ExperienceImagesApi);
-    api.create('e1', { url: 'https://x/a.jpg', cover: true }).subscribe();
+    api.create('e1', { url: 'data:image/jpeg;base64,AAAA', cover: true }).subscribe();
     http.expectOne({ method: 'POST', url: `${EXP}/e1/images` }).flush({});
     api.delete('e1', 'i1').subscribe();
     http.expectOne({ method: 'DELETE', url: `${EXP}/e1/images/i1` }).flush(null);
