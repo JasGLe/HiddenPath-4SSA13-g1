@@ -190,6 +190,9 @@ services:
       RabbitMq__User: ${RABBITMQ_USER:-guest}
       RabbitMq__Password: ${RABBITMQ_PASSWORD:-guest}
       Eureka__Client__ServiceUrl: http://eureka-1:8761/eureka/,http://eureka-2:8762/eureka/
+      # Short lease (dev/demo): a killed container is evicted after 15 s without heartbeat (default 90 s)
+      Eureka__Instance__LeaseRenewalIntervalInSeconds: 5
+      Eureka__Instance__LeaseExpirationDurationInSeconds: 15
       Keycloak__Issuer: http://localhost:8180/realms/hiddenpath
       Keycloak__MetadataAddress: http://keycloak:8080/realms/hiddenpath/.well-known/openid-configuration
     volumes:
