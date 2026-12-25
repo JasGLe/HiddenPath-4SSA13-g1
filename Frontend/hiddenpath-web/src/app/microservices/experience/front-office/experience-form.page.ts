@@ -15,7 +15,7 @@ import { CategoriesApi } from '../data-access/categories.api';
 import { ExperiencesApi } from '../data-access/experiences.api';
 import { Category, ExperienceRequest } from '../data-access/models';
 import { ExperienceImagesApi } from '../data-access/images.api';
-import { checkImageFile, ExperienceImagesComponent, resizeToDataUrl } from '../ui/experience-images';
+import { checkImageFile, ExperienceImagesComponent, resizeToBlob } from '../ui/experience-images';
 
 /** Same rules as ExperienceCreateRequest (backend) and the automatic moderation. */
 export const EXPERIENCE_RULES = {
@@ -194,7 +194,7 @@ export class ExperienceFormPage implements OnInit {
   protected readonly photoError = signal<string | null>(null);
   private photo: File | null = null;
   /** Browser-side resize (replaced in unit tests: jsdom has no canvas). */
-  resize: (file: File) => Promise<string> = (file) => resizeToDataUrl(file, 1600, 0.85);
+  resize: (file: File) => Promise<Blob> = (file) => resizeToBlob(file, 1600, 0.85);
 
   readonly form = this.fb.group({
     title: ['', [Validators.required, minTrimmed(EXPERIENCE_RULES.titleMin), Validators.maxLength(EXPERIENCE_RULES.titleMax)]],
@@ -272,7 +272,7 @@ export class ExperienceFormPage implements OnInit {
       return;
     }
     this.resize(file)
-      .then((url) => this.imagesApi.create(experienceId, { url, cover: true })
+      .then((photo) => this.imagesApi.upload(experienceId, photo, true)
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
           next: () => {

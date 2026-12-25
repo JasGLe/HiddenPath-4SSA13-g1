@@ -73,6 +73,11 @@ describe('experience APIs through the gateway', () => {
     const api = TestBed.inject(ExperienceImagesApi);
     api.create('e1', { url: 'data:image/jpeg;base64,AAAA', cover: true }).subscribe();
     http.expectOne({ method: 'POST', url: `${EXP}/e1/images` }).flush({});
+    api.upload('e1', new File(['jpeg'], 'photo.jpg', { type: 'image/jpeg' }), false).subscribe();
+    const upload = http.expectOne((r) => r.method === 'POST' && r.url === `${EXP}/e1/images/upload`);
+    expect((upload.request.body as FormData).get('file')).toBeInstanceOf(File);
+    expect(upload.request.params.get('cover')).toBe('false');
+    upload.flush({});
     api.delete('e1', 'i1').subscribe();
     http.expectOne({ method: 'DELETE', url: `${EXP}/e1/images/i1` }).flush(null);
   });

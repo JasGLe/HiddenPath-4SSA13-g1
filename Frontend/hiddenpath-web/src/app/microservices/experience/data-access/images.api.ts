@@ -21,6 +21,15 @@ export class ExperienceImagesApi {
     return this.http.post<ExperienceImage>(this.url(experienceId), body);
   }
 
+  /** Photo sent as multipart/form-data (field "file"): lighter than a base64 JSON body. */
+  upload(experienceId: string, photo: Blob, cover: boolean): Observable<ExperienceImage> {
+    const form = new FormData();
+    form.append('file', photo, photo instanceof File ? photo.name : 'photo.jpg');
+    return this.http.post<ExperienceImage>(`${this.url(experienceId)}/upload`, form, {
+      params: { cover: String(cover) },
+    });
+  }
+
   update(experienceId: string, imageId: string, body: ExperienceImageRequest): Observable<ExperienceImage> {
     return this.http.put<ExperienceImage>(`${this.url(experienceId)}/${imageId}`, body);
   }

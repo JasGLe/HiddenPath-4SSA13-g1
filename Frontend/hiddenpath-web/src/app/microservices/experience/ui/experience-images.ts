@@ -153,15 +153,15 @@ export class ExperienceImagesComponent implements OnInit, OnDestroy {
   protected async upload(input: HTMLInputElement): Promise<void> {
     if (!this.file) { return; }
     this.uploading.set(true);
-    let url: string;
+    let photo: Blob;
     try {
-      url = await resizeToDataUrl(this.file, 1600, 0.85);
+      photo = await resizeToBlob(this.file, 1600, 0.85);
     } catch {
       this.uploading.set(false);
       this.fileError.set('This photo could not be read. Try another file.');
       return;
     }
-    this.api.create(this.experienceId(), { url, cover: this.cover }).subscribe({
+    this.api.upload(this.experienceId(), photo, this.cover).subscribe({
       next: () => {
         this.uploading.set(false);
         this.cancel(input);
@@ -196,6 +196,16 @@ export class ExperienceImagesComponent implements OnInit, OnDestroy {
     this.fileName.set('');
     this.file = null;
   }
+}
+
+/** Same resize as resizeToDataUrl, returned as a JPEG file for the multipart upload. */
+export function resizeToBlob(file: File, maxSize: number, quality: number): Promise<Blob> {
+  return resizeToDataUrl(file, maxSize, quality).then((dataUrl) => {
+    const binary = atob(dataUrl.substring(dataUrl.indexOf(',') + 1));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) { bytes[i] = binary.charCodeAt(i); }
+    return new File([bytes], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+  });
 }
 
 /** Draws the photo on a canvas (max side = maxSize px) and returns a JPEG data URL. */

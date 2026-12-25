@@ -43,7 +43,7 @@ describe('experience pages', () => {
         city: 'Tabarka', categoryId: 'c1', price: 45, durationMinutes: 120, maxParticipants: 8,
       });
       (page as unknown as { photo: File }).photo = new File(['x'], 'kayak.jpg', { type: 'image/jpeg' });
-      page.resize = () => Promise.resolve('data:image/jpeg;base64,AAAA');
+      page.resize = () => Promise.resolve(new File(['jpeg'], 'kayak.jpg', { type: 'image/jpeg' }));
     }
 
     it('applies the backend rules (title >= 5, description >= 30, price > 0)', () => {
@@ -79,8 +79,10 @@ describe('experience pages', () => {
       expect(req.request.body.title).toBe('Kayak a Tabarka');
       req.flush({ id: 'e1' });
       await Promise.resolve();
-      const photo = http.expectOne({ method: 'POST', url: `${EXP}/experiences/e1/images` });
-      expect(photo.request.body).toEqual({ url: 'data:image/jpeg;base64,AAAA', cover: true });
+      const photo = http.expectOne((r) => r.method === 'POST' && r.url === `${EXP}/experiences/e1/images/upload`);
+      expect(photo.request.body).toBeInstanceOf(FormData);
+      expect((photo.request.body as FormData).get('file')).toBeInstanceOf(File);
+      expect(photo.request.params.get('cover')).toBe('true');
       photo.flush({ id: 'i1', url: 'data:image/jpeg;base64,AAAA', cover: true, experienceId: 'e1' });
       expect(navigate).toHaveBeenCalledWith(['/app/experiences', 'e1']);
       expect((page as unknown as { saving: () => boolean }).saving()).toBe(false);
