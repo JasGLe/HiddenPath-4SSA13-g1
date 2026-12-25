@@ -140,6 +140,8 @@ services:
     build: ./Backend/experience-service
     deploy:
       replicas: ${EXPERIENCE_REPLICAS:-2}
+    # leaves time for the graceful shutdown and the Eureka unregister (default 10 s)
+    stop_grace_period: 30s
     environment:
       SPRING_PROFILES_ACTIVE: docker
       DB_PASSWORD: ${DB_PASSWORD}
