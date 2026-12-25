@@ -154,7 +154,7 @@ Swagger : `/swagger` (schéma Bearer).
 | `hiddenpath.events` (topic) | `experience.submitted.v1` | `experience.validation.queue` (DLQ `.dlq` via `hiddenpath.events.dlx`) | experience → experience (validation async) |
 | `hiddenpath.events` | `guide.suspended.v1` | `experience.guide-suspended.queue` (DLQ `.dlq`) | guide-service → experience (dépublication) |
 | `hiddenpath.events` | `review.created.v1` | `experience.reviews.queue` | user-reputation → experience |
-| `hiddenpath.events` | `experience.published/unpublished/deleted/archived.v1` | `booking.experience-status.queue` | experience → (déclarée, voir HORS_PERIMETRE.md) |
+| `hiddenpath.events` | `experience.published/unpublished/deleted/archived.v1` | `booking.experience-status.queue` | experience → (déclarée) |
 | `hiddenpath.events` | `experience.#` | `notification-service.experience-events` (DLQ `.dlq`) | experience → notification |
 | `hiddenpath.notifications` (topic) | `notification.#` | `notification-service.notifications` (DLQ `.dlq`) | user-reputation → notification |
 
@@ -187,8 +187,6 @@ bash scripts/demo-experience-notification.sh
 docker login
 bash scripts/build-push-images.sh
 ```
-
-Collection Postman : `postman/hiddenpath-experience-notification.postman_collection.json` (via la gateway).
 
 ### Cycle de vie d'une expérience
 
@@ -233,7 +231,7 @@ sequenceDiagram
 1. Eureka 8761 et 8762 : 2 instances `EXPERIENCE-SERVICE` et 2 `NOTIFICATION-SERVICE`.
 2. `health`, `info`, `metrics` de chaque service (experience : `/actuator/...` ; notification : `/health`, `/info`, `/metrics`).
 3. Swagger des deux services.
-4. Postman via la gateway (CRUD, submit, notifications).
+4. Appels via la gateway (CRUD, submit, notifications).
 5. 401 (sans jeton) et 403 (guide B sur l'expérience du guide A, traveler qui crée).
 6. Circuit breaker : arrêt de `user-reputation-service` puis `guide-reputation` → 503 explicite.
 7. Load balancing : `/api/experiences/instance` répété (instances différentes).
