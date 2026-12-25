@@ -1,6 +1,8 @@
 package com.hiddenpath.userreputationservice.service;
 
 import com.hiddenpath.userreputationservice.dto.PageResponse;
+import com.hiddenpath.userreputationservice.dto.ProfileView;
+import com.hiddenpath.userreputationservice.dto.PublicProfileResponse;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -13,6 +15,7 @@ import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
 import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
+import com.hiddenpath.userreputationservice.keycloak.KeycloakAdminClient;
 import com.hiddenpath.userreputationservice.messaging.event.UserCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +33,7 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final ApplicationEventPublisher events;
+    private final KeycloakAdminClient keycloak;
 
     public UserResponse create(Jwt jwt, UserCreateRequest req) {
         String keycloakId = jwt.getSubject();
@@ -90,9 +94,12 @@ public class UserService {
         return PageResponse.from(userRepository.findAll(spec, pageable).map(UserResponse::from));
     }
 
+    /** Full profile for the user themselves and admins, public profile for everyone else. */
     @Transactional(readOnly = true)
-    public UserResponse getById(UUID id) {
-        return UserResponse.from(find(id));
+    public ProfileView getProfile(UUID id, String callerKeycloakId, boolean admin) {
+        User user = find(id);
+        boolean self = user.getKeycloakId() != null && user.getKeycloakId().equals(callerKeycloakId);
+        return admin || self ? UserResponse.from(user) : PublicProfileResponse.from(user);
     }
 
     public UserResponse update(UUID id, UserUpdateRequest req) {
@@ -106,10 +113,18 @@ public class UserService {
         return UserResponse.from(user);   // dirty checking saves it
     }
 
+    /**
+     * A ban also disables the Keycloak account, lifting it enables the account again. Same rule as
+     * guide approvals: if Keycloak fails, the exception rolls the change back and the admin can
+     * retry. Banning an already banned user is allowed: it disables an account banned earlier.
+     */
     public UserResponse updateStatus(UUID id, UserStatus status) {
         User user = find(id);
         UserStatus previous = user.getStatus();
         user.setStatus(status);
+        if ((status == UserStatus.BANNED || previous == UserStatus.BANNED) && user.getKeycloakId() != null) {
+            keycloak.setUserEnabled(user.getKeycloakId(), status != UserStatus.BANNED);
+        }
         if (previous != status) {
             // F7: user notified after commit
             events.publishEvent(new UserStatusChangedEvent(id, previous, status, StatusChangeTrigger.ADMIN, null));

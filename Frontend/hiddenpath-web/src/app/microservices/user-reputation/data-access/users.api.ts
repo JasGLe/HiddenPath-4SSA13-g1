@@ -44,11 +44,6 @@ export class UsersApi {
     return this.http.get<Reputation>(`${this.base}/${guideId}/reputation`);
   }
 
-  /** Recomputes the guide's trust level (calls experience-service). */
-  recomputeTrustLevel(guideId: string): Observable<User> {
-    return this.http.put<User>(`${this.base}/${guideId}/trust-level`, null);
-  }
-
   /** Calls booking-service + experience-service; errors are left to the caller (no toast). */
   travelerProfile(userId: string): Observable<TravelerProfile> {
     return this.http.get<TravelerProfile>(`${this.base}/${userId}/traveler-profile`,

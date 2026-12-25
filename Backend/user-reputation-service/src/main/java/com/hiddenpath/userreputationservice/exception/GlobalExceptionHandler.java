@@ -48,6 +48,15 @@ public class GlobalExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Remote resource not found");
     }
 
+    /**
+     * The downstream service answered and refused this caller: that is a 403, not an outage.
+     * A 503 here would count as a failure in the gateway's circuit breaker.
+     */
+    @ExceptionHandler(FeignException.Forbidden.class)
+    ProblemDetail feignForbidden(FeignException.Forbidden ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "You are not allowed to access this resource");
+    }
+
     @ExceptionHandler(DecodeException.class)
     ProblemDetail feignDecode(DecodeException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, "Invalid response from downstream service");

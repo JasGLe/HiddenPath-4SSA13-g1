@@ -4,7 +4,6 @@ import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { PageHeader } from '@shared/ui/page-header';
-import { ToastService } from '@shared/ui/toast.service';
 import { UsersApi } from '../data-access/users.api';
 import { CurrentUserStore } from '../data-access/current-user.store';
 import { Reputation } from '../data-access/models';
@@ -17,7 +16,7 @@ import { LadderStep, LevelLadder } from '../ui/level-ladder';
 
 const LEVEL_ICONS = { NEWCOMER: 'eco', BRONZE: 'military_tech', SILVER: 'workspace_premium', GOLD: 'emoji_events', PLATINUM: 'diamond' } as const;
 
-/** GET /api/users/{me}/reputation · PUT /api/users/{me}/trust-level */
+/** GET /api/users/{me}/reputation */
 @Component({
   selector: 'app-guide-reputation',
   imports: [DecimalPipe, RouterLink, MatButtonModule, MatIconModule, PageHeader, TrustLevelBadge, RatingDistribution, RequirementList,
@@ -26,7 +25,6 @@ const LEVEL_ICONS = { NEWCOMER: 'eco', BRONZE: 'military_tech', SILVER: 'workspa
     <div class="ur-page">
       <app-page-header title="My reputation" subtitle="Your trust level is recomputed after each new review">
         <a mat-stroked-button routerLink="/app/account/guide/reviews"><mat-icon>forum</mat-icon> Reviews about me</a>
-        <button mat-flat-button (click)="recompute()" [disabled]="busy()"><mat-icon [class.spin]="busy()">autorenew</mat-icon> Recompute</button>
       </app-page-header>
       @if (rep(); as rep) {
         <section class="ur-hero hero">
@@ -76,16 +74,12 @@ const LEVEL_ICONS = { NEWCOMER: 'eco', BRONZE: 'military_tech', SILVER: 'workspa
     .ladder { grid-column: 1 / -1; margin-top: 8px; position: relative; z-index: 1; }
     .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
     .ladder-text { margin: 16px 0 0; line-height: 1.5; }
-    .spin { animation: spin 1s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
   `,
 })
 export class GuideReputationPage implements OnInit {
   private readonly api = inject(UsersApi);
   protected readonly store = inject(CurrentUserStore);
-  private readonly toast = inject(ToastService);
   protected readonly rep = signal<Reputation | null>(null);
-  protected readonly busy = signal(false);
   private readonly level = computed(() => this.store.user()?.trustLevel ?? 'NEWCOMER');
   protected readonly levelLabel = computed(() => label(this.level()));
   protected readonly color = computed(() => TRUST_LEVEL_COLORS[this.level()]);
@@ -107,18 +101,5 @@ export class GuideReputationPage implements OnInit {
 
   ngOnInit(): void {
     this.api.reputation(this.store.id()!).subscribe((r) => this.rep.set(r));
-  }
-
-  recompute(): void {
-    const before = this.level();
-    this.busy.set(true);
-    this.api.recomputeTrustLevel(this.store.id()!).subscribe({
-      next: (u) => {
-        this.store.set(u);
-        this.busy.set(false);
-        this.toast.success(u.trustLevel === before ? `Trust level unchanged: ${label(u.trustLevel)}` : `New trust level: ${label(u.trustLevel)}`);
-      },
-      error: () => this.busy.set(false),
-    });
   }
 }

@@ -53,7 +53,7 @@ class BackOfficeQueriesTest {
     @BeforeEach
     void setUp() {
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-        userService = new UserService(userRepository, events);
+        userService = new UserService(userRepository, events, null);
         reviewService = new ReviewService(reviewRepository, userRepository, userService, null, null, events);
         reportService = new ReportService(reportRepository, reviewRepository, userRepository, userService, null);
 
