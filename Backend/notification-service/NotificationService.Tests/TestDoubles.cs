@@ -50,6 +50,59 @@ public class InMemoryNotificationStore : INotificationStore
     }
 
     public Task EnsureIndexesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task<PagedResult<Notification>> QueryAsync(NotificationQuery query, CancellationToken cancellationToken = default)
+    {
+        if (FailWith is not null) throw FailWith;
+        var filtered = Items.Where(x => (query.UserId == null || x.UserId == query.UserId)
+                                        && (query.IsRead == null || x.IsRead == query.IsRead)
+                                        && (query.Type == null || x.Type == query.Type))
+            .OrderByDescending(x => x.CreatedAt).ToList();
+        return Task.FromResult(new PagedResult<Notification>(
+            filtered.Skip(query.Page * query.Size).Take(query.Size).ToList(), query.Page, query.Size, filtered.Count));
+    }
+
+    public Task<Notification?> GetByIdAsync(string id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Items.FirstOrDefault(x => x.Id == id));
+
+    public Task<bool> ReplaceAsync(Notification notification, CancellationToken cancellationToken = default)
+    {
+        var index = Items.FindIndex(x => x.Id == notification.Id);
+        if (index < 0) return Task.FromResult(false);
+        Items[index] = notification;
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> DeleteAsync(string id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Items.RemoveAll(x => x.Id == id) > 0);
+
+    public Task<long> MarkAllReadAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        var targets = Items.Where(x => x.UserId == userId && !x.IsRead).ToList();
+        targets.ForEach(x => x.IsRead = true);
+        return Task.FromResult((long)targets.Count);
+    }
+
+    public Task<long> CountUnreadAsync(string userId, CancellationToken cancellationToken = default) =>
+        Task.FromResult((long)Items.Count(x => x.UserId == userId && !x.IsRead));
+
+    public Task<IReadOnlyList<Notification>> ListByTypesAsync(IReadOnlyCollection<string> types,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Notification>>(Items.Where(x => types.Contains(x.Type)).ToList());
+}
+
+public class FakeExperienceClient : IExperienceClient
+{
+    public long Published { get; set; }
+    public Exception? FailWith { get; set; }
+    public string? LastAuthorization { get; private set; }
+
+    public Task<long> CountPublishedAsync(Guid guideId, string authorization, CancellationToken cancellationToken = default)
+    {
+        LastAuthorization = authorization;
+        if (FailWith is not null) throw FailWith;
+        return Task.FromResult(Published);
+    }
 }
 
 public class FakeTimeProvider(DateTimeOffset now) : TimeProvider

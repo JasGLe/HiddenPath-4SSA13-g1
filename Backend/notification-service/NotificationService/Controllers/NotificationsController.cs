@@ -1,120 +1,193 @@
-
+using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MongoDB.Bson;
-using MongoDB.Driver;
 using NotificationService.DTOs;
 using NotificationService.Models;
+using NotificationService.Security;
 using NotificationService.Services;
 
 namespace NotificationService.Controllers;
 
+/// <summary>
+/// Inbox API. Every endpoint needs a Keycloak JWT. A user only reads/updates/deletes his own
+/// notifications (sub == userId); the admin sees everything; POST is admin-only.
+/// </summary>
 [ApiController]
+[Authorize]
 [Route("api/notifications")]
+[Produces("application/json")]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
 public class NotificationsController : ControllerBase
 {
-    private readonly IMongoCollection<Notification> _notifications;
+    private readonly INotificationStore _store;
     private readonly NotificationWriter _writer;
 
-    public NotificationsController(
-        IMongoCollection<Notification> notifications,
-        NotificationWriter writer)
+    public NotificationsController(INotificationStore store, NotificationWriter writer)
     {
-        _notifications = notifications;
+        _store = store;
         _writer = writer;
     }
 
-    // GET: api/notifications
+    /// <summary>Admin: every notification (optional userId). Others: only their own. Kept as a plain list (existing contract).</summary>
     [HttpGet]
-    public async Task<ActionResult<List<Notification>>> GetAll(
-        [FromQuery] string? userId)
+    [ProducesResponseType<List<Notification>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<Notification>>> GetAll(
+        [FromQuery] string? userId,
+        [FromQuery] PageRequest paging,
+        CancellationToken cancellationToken)
     {
-        var filter = string.IsNullOrWhiteSpace(userId)
-            ? Builders<Notification>.Filter.Empty
-            : Builders<Notification>.Filter.Eq(x => x.UserId, userId);
-
-        var notifications = await _notifications
-            .Find(filter)
-            .SortByDescending(x => x.CreatedAt)
-            .ToListAsync();
-
-        return Ok(notifications);
+        if (!User.IsAdmin())
+        {
+            if (!string.IsNullOrWhiteSpace(userId) && !User.CanAccess(userId))
+                return Forbid();
+            userId = User.UserId();
+        }
+        var page = await _store.QueryAsync(
+            new NotificationQuery(userId?.ToLowerInvariant(), paging.IsRead, paging.Type, paging.Page, paging.Size),
+            cancellationToken);
+        return Ok(page.Items);
     }
 
-    // GET: api/notifications/{id}
-    [HttpGet("{id}")]
-    public async Task<ActionResult<Notification>> GetById(string id)
+    /// <summary>Notifications of the connected user (pagination + filters isRead / type).</summary>
+    [HttpGet("mine")]
+    [ProducesResponseType<PagedResult<Notification>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<Notification>>> Mine(
+        [FromQuery] PageRequest paging,
+        CancellationToken cancellationToken)
     {
-        if (!ObjectId.TryParse(id, out _))
-            return BadRequest("Invalid notification ID.");
+        var me = User.UserId();
+        if (me is null) return Unauthorized();
+        return Ok(await _store.QueryAsync(
+            new NotificationQuery(me, paging.IsRead, paging.Type, paging.Page, paging.Size), cancellationToken));
+    }
 
-        var notification = await _notifications
-            .Find(x => x.Id == id)
-            .FirstOrDefaultAsync();
+    [HttpGet("unread-count")]
+    [ProducesResponseType<UnreadCountResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<UnreadCountResponse>> UnreadCount(CancellationToken cancellationToken)
+    {
+        var me = User.UserId();
+        if (me is null) return Unauthorized();
+        return Ok(new UnreadCountResponse(await _store.CountUnreadAsync(me, cancellationToken)));
+    }
 
-        if (notification == null)
-            return NotFound();
+    [HttpPost("read-all")]
+    [ProducesResponseType<MarkedReadResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<MarkedReadResponse>> ReadAll(CancellationToken cancellationToken)
+    {
+        var me = User.UserId();
+        if (me is null) return Unauthorized();
+        return Ok(new MarkedReadResponse(await _store.MarkAllReadAsync(me, cancellationToken)));
+    }
 
+    [HttpGet("{id}")]
+    [ProducesResponseType<Notification>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<Notification>> GetById(string id, CancellationToken cancellationToken)
+    {
+        var (notification, error) = await LoadOwnedAsync(id, cancellationToken);
+        return error ?? Ok(notification);
+    }
+
+    [HttpPatch("{id}/read")]
+    [ProducesResponseType<Notification>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<Notification>> MarkRead(string id, CancellationToken cancellationToken)
+    {
+        var (notification, error) = await LoadOwnedAsync(id, cancellationToken);
+        if (error is not null) return error;
+        if (!notification!.IsRead)
+        {
+            notification.IsRead = true;
+            await _store.ReplaceAsync(notification, cancellationToken);
+        }
         return Ok(notification);
     }
 
-    // POST: api/notifications
+    /// <summary>Admin only (the other services notify through RabbitMQ).</summary>
     [HttpPost]
-    public async Task<ActionResult<Notification>> Create(
-        CreateNotificationRequest request)
+    [Authorize(Policy = Roles.AdminPolicy)]
+    [ProducesResponseType<Notification>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<Notification>> Create(CreateNotificationRequest request, CancellationToken cancellationToken)
     {
-        var notification = await _writer.CreateAsync(request);
-
-        return CreatedAtAction(
-            nameof(GetById),
-            new { id = notification.Id },
-            notification
-        );
+        request.UserId = request.UserId.ToLowerInvariant();
+        var notification = await _writer.CreateAsync(request, cancellationToken);
+        return CreatedAtAction(nameof(GetById), new { id = notification.Id }, notification);
     }
 
-    // PUT: api/notifications/{id}
+    /// <summary>Owner: may only change IsRead. Admin: every field.</summary>
     [HttpPut("{id}")]
-    public async Task<IActionResult> Update(
-        string id,
-        UpdateNotificationRequest request)
+    [ProducesResponseType<Notification>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<Notification>> Update(string id, UpdateNotificationRequest request,
+        CancellationToken cancellationToken)
     {
-        if (!ObjectId.TryParse(id, out _))
-            return BadRequest("Invalid notification ID.");
-
-        var existing = await _notifications
-            .Find(x => x.Id == id)
-            .FirstOrDefaultAsync();
-
-        if (existing == null)
-            return NotFound();
-
-        existing.UserId = request.UserId;
-        existing.Type = request.Type;
-        existing.Title = request.Title;
-        existing.Message = request.Message;
-        existing.IsRead = request.IsRead;
-
-        await _notifications.ReplaceOneAsync(
-            x => x.Id == id,
-            existing
-        );
-
+        var (existing, error) = await LoadOwnedAsync(id, cancellationToken);
+        if (error is not null) return error;
+        if (User.IsAdmin())
+        {
+            existing!.UserId = request.UserId.ToLowerInvariant();
+            existing.Type = request.Type;
+            existing.Title = request.Title;
+            existing.Message = request.Message;
+        }
+        existing!.IsRead = request.IsRead;
+        await _store.ReplaceAsync(existing, cancellationToken);
         return Ok(existing);
     }
 
-    // DELETE: api/notifications/{id}
     [HttpDelete("{id}")]
-    public async Task<IActionResult> Delete(string id)
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(string id, CancellationToken cancellationToken)
     {
-        if (!ObjectId.TryParse(id, out _))
-            return BadRequest("Invalid notification ID.");
-
-        var result = await _notifications.DeleteOneAsync(
-            x => x.Id == id
-        );
-
-        if (result.DeletedCount == 0)
-            return NotFound();
-
+        var (_, error) = await LoadOwnedAsync(id, cancellationToken);
+        if (error is not null) return error;
+        await _store.DeleteAsync(id, cancellationToken);
         return NoContent();
     }
+
+    private async Task<(Notification? Notification, ActionResult? Error)> LoadOwnedAsync(
+        string id, CancellationToken cancellationToken)
+    {
+        if (!ObjectId.TryParse(id, out _))
+            return (null, Problem(statusCode: StatusCodes.Status400BadRequest, title: "Bad Request",
+                detail: "Invalid notification ID."));
+        var notification = await _store.GetByIdAsync(id, cancellationToken);
+        if (notification is null)
+            return (null, Problem(statusCode: StatusCodes.Status404NotFound, title: "Not Found",
+                detail: $"Notification {id} not found."));
+        if (!User.CanAccess(notification.UserId))
+            return (null, Problem(statusCode: StatusCodes.Status403Forbidden, title: "Forbidden",
+                detail: "This notification belongs to another user."));
+        return (notification, null);
+    }
 }
+
+/// <summary>Query string of the paginated endpoints.</summary>
+public class PageRequest
+{
+    [Range(0, 10_000)]
+    public int Page { get; set; }
+
+    [Range(1, 100)]
+    public int Size { get; set; } = 20;
+
+    public bool? IsRead { get; set; }
+
+    [StringLength(64)]
+    [RegularExpression("^[A-Z_]+$", ErrorMessage = "type must be an upper-case notification type (e.g. EXPERIENCE_PUBLISHED).")]
+    public string? Type { get; set; }
+}
+
+public record UnreadCountResponse(long Count);
+
+public record MarkedReadResponse(long Updated);

@@ -16,6 +16,8 @@ public class IncomingNotificationMessage
     public string Title { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
     public JsonElement? Data { get; set; }
+    /// <summary>Business object concerned (experienceId...), stored for the reminder job.</summary>
+    public string? ReferenceId { get; set; }
 
     /// <summary>Reads a string property of <see cref="Data"/>, or null.</summary>
     public string? DataString(string name)

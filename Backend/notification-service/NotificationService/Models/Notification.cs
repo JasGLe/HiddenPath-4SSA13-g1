@@ -32,6 +32,11 @@ public class Notification
     [BsonElement("eventId")]
     [BsonIgnoreIfNull]
     public string? EventId { get; set; }
+    // Business object concerned (e.g. experienceId for EXPERIENCE_* notifications).
+    [BsonElement("referenceId")]
+    [BsonIgnoreIfNull]
+    public string? ReferenceId { get; set; }
+
 
     // Service that produced it (e.g. user-reputation-service).
     [BsonElement("source")]

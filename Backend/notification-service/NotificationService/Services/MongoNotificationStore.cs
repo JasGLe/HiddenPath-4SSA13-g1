@@ -90,8 +90,72 @@ public class MongoNotificationStore : INotificationStore
                     new CreateIndexOptions { Unique = true, Sparse = true, Name = "ux_eventId" }),
                 new CreateIndexModel<Notification>(
                     keys.Ascending(x => x.UserId).Descending(x => x.CreatedAt),
-                    new CreateIndexOptions { Name = "ix_userId_createdAt" })
+                    new CreateIndexOptions { Name = "ix_userId_createdAt" }),
+                new CreateIndexModel<Notification>(
+                    keys.Ascending(x => x.UserId).Ascending(x => x.IsRead),
+                    new CreateIndexOptions { Name = "ix_userId_isRead" }),
+                new CreateIndexModel<Notification>(
+                    keys.Ascending(x => x.Type).Ascending(x => x.ReferenceId),
+                    new CreateIndexOptions { Name = "ix_type_referenceId" })
             },
             cancellationToken);
+    }
+
+    public async Task<PagedResult<Notification>> QueryAsync(NotificationQuery query, CancellationToken cancellationToken = default)
+    {
+        var f = Builders<Notification>.Filter;
+        var filter = f.Empty;
+        if (!string.IsNullOrWhiteSpace(query.UserId)) filter &= f.Eq(x => x.UserId, query.UserId);
+        if (query.IsRead is not null) filter &= f.Eq(x => x.IsRead, query.IsRead.Value);
+        if (!string.IsNullOrWhiteSpace(query.Type)) filter &= f.Eq(x => x.Type, query.Type);
+
+        var total = await _notifications.CountDocumentsAsync(filter, cancellationToken: cancellationToken);
+        var items = await _notifications.Find(filter)
+            .SortByDescending(x => x.CreatedAt)
+            .Skip(query.Page * query.Size)
+            .Limit(query.Size)
+            .ToListAsync(cancellationToken);
+        return new PagedResult<Notification>(items, query.Page, query.Size, total);
+    }
+
+    public async Task<Notification?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
+    {
+        return await _notifications.Find(x => x.Id == id).FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<bool> ReplaceAsync(Notification notification, CancellationToken cancellationToken = default)
+    {
+        var result = await _notifications.ReplaceOneAsync(x => x.Id == notification.Id, notification,
+            cancellationToken: cancellationToken);
+        return result.MatchedCount > 0;
+    }
+
+    public async Task<bool> DeleteAsync(string id, CancellationToken cancellationToken = default)
+    {
+        var result = await _notifications.DeleteOneAsync(x => x.Id == id, cancellationToken);
+        return result.DeletedCount > 0;
+    }
+
+    public async Task<long> MarkAllReadAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        var result = await _notifications.UpdateManyAsync(
+            x => x.UserId == userId && !x.IsRead,
+            Builders<Notification>.Update.Set(x => x.IsRead, true),
+            cancellationToken: cancellationToken);
+        return result.ModifiedCount;
+    }
+
+    public Task<long> CountUnreadAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        return _notifications.CountDocumentsAsync(x => x.UserId == userId && !x.IsRead,
+            cancellationToken: cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Notification>> ListByTypesAsync(
+        IReadOnlyCollection<string> types,
+        CancellationToken cancellationToken = default)
+    {
+        return await _notifications.Find(Builders<Notification>.Filter.In(x => x.Type, types))
+            .ToListAsync(cancellationToken);
     }
 }
