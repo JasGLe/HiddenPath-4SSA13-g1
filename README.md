@@ -181,11 +181,6 @@ Aucun secret n'est versionné : les valeurs de développement sont dans `.env` (
 ```powershell
 docker compose up -d --build
 docker compose ps
-# démo bout en bout (Git Bash) : jetons, CRUD, submit, validation, notification, 401/403
-bash scripts/demo-experience-notification.sh
-# images Docker Hub
-docker login
-bash scripts/build-push-images.sh
 ```
 
 ### Cycle de vie d'une expérience
