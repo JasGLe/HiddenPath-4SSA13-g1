@@ -15,11 +15,13 @@ export interface Experience {
   categoryId: string;
   categoryName: string | null;
   coverImageUrl: string | null;
-  images: unknown[];
+  images: ExperienceImage[];
+  /** Last moderation refusal reason (REJECTED only). */
+  rejectionReason?: string | null;
 }
 
+/** Body of POST/PUT. No guideId: the backend takes it from the JWT (claim sub). */
 export interface ExperienceRequest {
-  guideId: string;
   title: string;
   description: string;
   price: number;
@@ -59,4 +61,54 @@ export interface ExperienceImage {
 export interface ExperienceImageRequest {
   url: string;
   cover: boolean;
+}
+
+export interface ExperienceSummary {
+  id: string;
+  guideId: string;
+  title: string;
+  city: string;
+  status: ExperienceStatus;
+}
+
+/** GET /api/experiences/:id/guide-reputation (user-reputation-service). */
+export interface GuideReputationView {
+  experience: ExperienceSummary;
+  reputation: { guideId: string; averageRating: number; totalReviews: number; distribution: Record<string, number> };
+}
+
+/** GET /api/experiences/:id/booking-readiness (guide-service + user-reputation-service). */
+export interface BookingReadiness {
+  experience: ExperienceSummary;
+  guideAvailable: boolean;
+  averageRating: number;
+  totalReviews: number;
+  bookable: boolean;
+  reason: string;
+}
+
+export interface SubmissionResult {
+  experienceId: string;
+  status: ExperienceStatus;
+  message: string;
+}
+
+/** notification-service (ASP.NET) */
+export interface AppNotification {
+  id: string;
+  userId: string;
+  type: string;
+  title: string;
+  message: string;
+  isRead: boolean;
+  createdAt: string;
+  referenceId?: string | null;
+}
+
+export interface NotificationPage {
+  items: AppNotification[];
+  page: number;
+  size: number;
+  total: number;
+  totalPages: number;
 }
