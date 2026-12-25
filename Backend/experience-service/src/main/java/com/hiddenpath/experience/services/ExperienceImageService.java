@@ -19,6 +19,13 @@ import java.util.UUID;
 @Service
 public class ExperienceImageService {
 
+    /** Column experience_images.url (varchar 255); uploaded photos go to the text column "content". */
+    static final int MAX_URL_LENGTH = 255;
+    static final String LOCKED_MESSAGE =
+            "Les photos d'une experience en cours de validation ou archivee ne peuvent pas etre modifiees.";
+    static final String LAST_PHOTO_MESSAGE =
+            "Une experience publiee doit garder au moins une photo : ajoutez-en une autre avant de supprimer celle-ci.";
+
     private final ExperienceRepository experienceRepository;
     private final ExperienceImageRepository imageRepository;
 
@@ -30,7 +37,7 @@ public class ExperienceImageService {
 
     @Transactional
     public ExperienceImageResponse create(UUID experienceId, ExperienceImageCreateRequest request) {
-        Experience experience = findManageable(experienceId);
+        Experience experience = findEditable(experienceId);
         boolean first = imageRepository.findAllByExperience_Id(experienceId).isEmpty();
         boolean cover = request.cover() || first;
         if (cover) {
@@ -58,7 +65,7 @@ public class ExperienceImageService {
     @Transactional
     public ExperienceImageResponse update(UUID experienceId, UUID imageId,
                                           ExperienceImageCreateRequest request) {
-        findManageable(experienceId);
+        findEditable(experienceId);
         ExperienceImage image = findImage(experienceId, imageId);
         if (request.cover()) {
             unsetCovers(experienceId, imageId);
@@ -73,8 +80,12 @@ public class ExperienceImageService {
 
     @Transactional
     public void delete(UUID experienceId, UUID imageId) {
-        findManageable(experienceId);
+        Experience experience = findEditable(experienceId);
         ExperienceImage image = findImage(experienceId, imageId);
+        if (experience.getStatus() == ExperienceStatus.PUBLISHED
+                && imageRepository.findAllByExperience_Id(experienceId).size() <= 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, LAST_PHOTO_MESSAGE);
+        }
         boolean wasCover = image.isCover();
         imageRepository.delete(image);
         if (wasCover) {
@@ -94,6 +105,10 @@ public class ExperienceImageService {
             image.setContent(value);
             image.setUrl(null);
         } else {
+            if (value.length() > MAX_URL_LENGTH) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "L'adresse de l'image ne doit pas depasser " + MAX_URL_LENGTH + " caracteres.");
+            }
             image.setUrl(value);
             image.setContent(null);
         }
@@ -122,6 +137,15 @@ public class ExperienceImageService {
         if (!CurrentUser.get().canManage(e.getGuideId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Vous n'etes pas le proprietaire de cette experience.");
+        }
+        return e;
+    }
+
+    /** Photos follow the same rule as PUT /api/experiences/{id}: frozen during review and once archived. */
+    private Experience findEditable(UUID experienceId) {
+        Experience e = findManageable(experienceId);
+        if (e.getStatus() == ExperienceStatus.PENDING_REVIEW || e.getStatus() == ExperienceStatus.ARCHIVED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, LOCKED_MESSAGE);
         }
         return e;
     }
