@@ -72,6 +72,17 @@ class TravelerProfileAccessTest {
     }
 
     @Test
+    void guideOfExperienceHoldingKeycloakId_allowed() {
+        UUID keycloakId = UUID.randomUUID();
+        when(users.findByKeycloakId(keycloakId.toString())).thenReturn(Optional.of(
+                User.builder().id(callerId).keycloakId(keycloakId.toString()).build()));
+        travelerBooked("CONFIRMED", keycloakId);
+
+        assertThatCode(() -> access.check(caller(keycloakId.toString(), "ROLE_guide"), travelerId))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
     void guide_refusedForOtherGuidesBookingOrCancelledOrNone() {
         travelerBooked("CONFIRMED", UUID.randomUUID());
         assertRefused(caller("kc-caller", "ROLE_guide"));

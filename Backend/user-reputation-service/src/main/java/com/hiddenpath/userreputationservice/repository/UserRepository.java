@@ -14,4 +14,12 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
     boolean existsByKeycloakId(String keycloakId);
     Optional<User> findByKeycloakId(String keycloakId);
 
+    /**
+     * A user has two ids: ours, and the Keycloak "sub" that experience-service stores as the guide
+     * of an experience. Use this where the id may come from another service.
+     */
+    default Optional<User> findByAnyId(UUID id) {
+        return findById(id).or(() -> findByKeycloakId(id.toString()));
+    }
+
 }

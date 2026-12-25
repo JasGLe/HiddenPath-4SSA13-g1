@@ -97,7 +97,8 @@ public class UserService {
     /** Full profile for the user themselves and admins, public profile for everyone else. */
     @Transactional(readOnly = true)
     public ProfileView getProfile(UUID id, String callerKeycloakId, boolean admin) {
-        User user = find(id);
+        User user = userRepository.findByAnyId(id)   // "View guide profile" links use the Keycloak id
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
         boolean self = user.getKeycloakId() != null && user.getKeycloakId().equals(callerKeycloakId);
         return admin || self ? UserResponse.from(user) : PublicProfileResponse.from(user);
     }

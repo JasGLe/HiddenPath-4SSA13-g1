@@ -1,5 +1,6 @@
 package com.hiddenpath.userreputationservice.messaging;
 
+import com.hiddenpath.userreputationservice.entity.User;
 import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
 import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
@@ -7,6 +8,8 @@ import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.message.NotificationMessage;
+import com.hiddenpath.userreputationservice.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
@@ -22,13 +25,16 @@ public class NotificationMessageFactory {
 
     static final int COMMENT_PREVIEW_LENGTH = 100;
 
+    private final UserRepository users;
     private final Clock clock;
 
-    public NotificationMessageFactory() {
-        this(Clock.systemUTC());
+    @Autowired
+    public NotificationMessageFactory(UserRepository users) {
+        this(users, Clock.systemUTC());
     }
 
-    NotificationMessageFactory(Clock clock) {
+    NotificationMessageFactory(UserRepository users, Clock clock) {
+        this.users = users;
         this.clock = clock;
     }
 
@@ -122,7 +128,12 @@ public class NotificationMessageFactory {
     private NotificationMessage build(UUID recipient, String type, String title, String text,
                                       Map<String, Object> data) {
         return new NotificationMessage(UUID.randomUUID(), Instant.now(clock), MessagingNames.SOURCE,
-                recipient.toString(), type, title, text, data);
+                keycloakId(recipient), type, title, text, data);
+    }
+
+    /** notification-service finds a user's notifications by the "sub" of their token. */
+    private String keycloakId(UUID userId) {
+        return users.findById(userId).map(User::getKeycloakId).orElse(userId.toString());
     }
 
     private static String preview(String comment) {

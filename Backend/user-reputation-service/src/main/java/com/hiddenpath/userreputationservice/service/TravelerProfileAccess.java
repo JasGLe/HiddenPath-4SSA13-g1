@@ -31,20 +31,26 @@ public class TravelerProfileAccess {
         if (Roles.has(caller, Roles.ADMIN)) {
             return;
         }
-        UUID callerId = users.findByKeycloakId(caller.getName()).map(User::getId).orElse(null);
-        if (callerId != null && (callerId.equals(travelerId)
-                || Roles.has(caller, Roles.GUIDE) && hasBookingWith(callerId, travelerId))) {
+        User user = users.findByKeycloakId(caller.getName()).orElse(null);
+        if (user != null && (user.getId().equals(travelerId)
+                || Roles.has(caller, Roles.GUIDE) && hasBookingWith(user, travelerId))) {
             return;
         }
         throw new AccessDeniedException("You cannot see this traveler's profile");
     }
 
-    private boolean hasBookingWith(UUID guideId, UUID travelerId) {
+    private boolean hasBookingWith(User guide, UUID travelerId) {
         return bookings.bookingsOf(travelerId).stream()
                 .filter(b -> !b.isCancelled())
                 .map(BookingDto::experienceId)
                 .filter(Objects::nonNull)
                 .distinct()
-                .anyMatch(id -> experiences.find(id).map(e -> guideId.equals(e.guideId())).orElse(false));
+                .anyMatch(id -> experiences.find(id).map(e -> isGuide(guide, e.guideId())).orElse(false));
+    }
+
+    /** New experiences hold the guide's Keycloak id, older ones our user id. */
+    private static boolean isGuide(User user, UUID guideId) {
+        return guideId != null
+                && (guideId.equals(user.getId()) || guideId.toString().equals(user.getKeycloakId()));
     }
 }

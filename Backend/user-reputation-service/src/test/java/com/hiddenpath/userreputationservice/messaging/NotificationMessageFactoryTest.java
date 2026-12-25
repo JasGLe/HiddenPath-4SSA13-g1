@@ -7,19 +7,25 @@ import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.message.NotificationMessage;
+import com.hiddenpath.userreputationservice.entity.User;
+import com.hiddenpath.userreputationservice.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class NotificationMessageFactoryTest {
 
     Instant now = Instant.parse("2026-12-09T10:15:30Z");
-    NotificationMessageFactory factory = new NotificationMessageFactory(Clock.fixed(now, ZoneOffset.UTC));
+    UserRepository users = mock(UserRepository.class);
+    NotificationMessageFactory factory = new NotificationMessageFactory(users, Clock.fixed(now, ZoneOffset.UTC));
     UUID userId = UUID.randomUUID();
 
     @Test
@@ -35,6 +41,18 @@ class NotificationMessageFactoryTest {
         assertThat(m.occurredAt()).isEqualTo(now);
         assertThat(m.eventId()).isNotNull();
         assertThat(m.data()).containsEntry("rating", 5);
+    }
+
+    @Test
+    void notificationsAreAddressedToTheKeycloakId() {
+        when(users.findById(userId)).thenReturn(Optional.of(User.builder().id(userId).keycloakId("kc-guide").build()));
+
+        assertThat(factory.reviewReceived(new ReviewCreatedEvent(UUID.randomUUID(), UUID.randomUUID(),
+                userId, UUID.randomUUID(), 5, null)).userId()).isEqualTo("kc-guide");
+        assertThat(factory.trustLevelChanged(new TrustLevelChangedEvent(userId,
+                TrustLevel.BRONZE, TrustLevel.SILVER, 12, 3.8, 2)).userId()).isEqualTo("kc-guide");
+        assertThat(factory.accountStatusChanged(new UserStatusChangedEvent(userId, UserStatus.ACTIVE,
+                UserStatus.BANNED, StatusChangeTrigger.ADMIN, null), 90).userId()).isEqualTo("kc-guide");
     }
 
     @Test
