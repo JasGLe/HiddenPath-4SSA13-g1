@@ -49,12 +49,18 @@ import { ExperienceStatusChip } from '../ui/experience-status';
         <div class="ex-grid ex-stagger">
           @for (e of items(); track e.id) {
             <article class="ex-card ex-lift">
-              <div class="ex-cover ex-cover-sm">
-                @if (e.coverImageUrl) { <img [src]="e.coverImageUrl" [alt]="'Cover of ' + e.title" loading="lazy" /> }
-                @else { <mat-icon>landscape</mat-icon> }
-                @if (e.categoryName) { <span class="ex-chip">{{ e.categoryName }}</span> }
+              <div class="ex-cover my-cover">
+                @if (e.coverImageUrl && !brokenImages().has(e.id)) {
+                  <img [src]="e.coverImageUrl" [alt]="'Cover of ' + e.title" loading="lazy" (error)="onImageError(e.id)" />
+                } @else {
+                  <div class="my-cover-empty" role="img" [attr.aria-label]="'No photo for ' + e.title">
+                    <mat-icon>landscape</mat-icon>
+                    <span>{{ e.coverImageUrl ? 'Photo unavailable' : 'No photo yet' }}</span>
+                  </div>
+                }
               </div>
               <div class="ex-body">
+                @if (e.categoryName) { <span class="my-category">{{ e.categoryName }}</span> }
                 <h3 class="ex-card-title">{{ e.title }}</h3>
                 <p class="ex-loc"><mat-icon>place</mat-icon>{{ e.city }}</p>
                 <div class="ex-status-row">
@@ -77,7 +83,13 @@ import { ExperienceStatusChip } from '../ui/experience-status';
       }
     </div>
   `,
-  styles: `.ex-reject { margin: 6px 0 0; font-size: 13px; color: var(--mat-sys-error); }`,
+  styles: `
+    .ex-reject { margin: 6px 0 0; font-size: 13px; color: var(--mat-sys-error); }
+    /* Fixed 16/9 frame: every card has the same image height, the photo is cropped (cover). */
+    .my-cover { height: auto; aspect-ratio: 16 / 9; }
+    .my-cover-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; }
+    .my-category { align-self: flex-start; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e3f7ea; color: var(--ex-green, #1b7f4b); }
+  `,
 })
 export class MyExperiencesPage implements OnInit {
   private readonly api = inject(ExperiencesApi);
@@ -89,6 +101,8 @@ export class MyExperiencesPage implements OnInit {
   protected readonly items = signal<Experience[]>([]);
   protected readonly loading = signal(true);
   protected readonly error = signal(false);
+  /** Experiences whose cover photo failed to load: show the placeholder instead. */
+  protected readonly brokenImages = signal<ReadonlySet<string>>(new Set());
   protected readonly publishedCount = computed(() => this.items().filter((e) => e.status === 'PUBLISHED').length);
 
   ngOnInit(): void {
@@ -102,6 +116,10 @@ export class MyExperiencesPage implements OnInit {
       next: (p) => { this.items.set(p.content); this.loading.set(false); },
       error: () => { this.loading.set(false); this.error.set(true); },
     });
+  }
+
+  protected onImageError(id: string): void {
+    this.brokenImages.update((set) => new Set(set).add(id));
   }
 
   protected canEdit(e: Experience): boolean {
