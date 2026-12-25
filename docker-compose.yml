@@ -141,12 +141,23 @@ services:
     deploy:
       replicas: ${EXPERIENCE_REPLICAS:-2}
     environment:
+      SPRING_PROFILES_ACTIVE: docker
       DB_PASSWORD: ${DB_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      EUREKA_URL: http://eureka-1:8761/eureka/,http://eureka-2:8762/eureka/
+      # iss of every token = public URL (KC_HOSTNAME); signing keys read on the internal URL
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/hiddenpath
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
     volumes:
       - experience_logs:/app/logs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8080/actuator/health/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 60s
     depends_on:
       postgres-experience:
         condition: service_healthy
@@ -159,6 +170,45 @@ services:
       keycloak:
         condition: service_healthy
 
+  # notification-service (.NET 10): MongoDB (infra) + 2 consumers RabbitMQ, 2 instances in Eureka.
+  notification-service:
+    image: ${DOCKERHUB_USER:-jasserr}/hiddenpath-notification-service:${NOTIFICATION_TAG:-${TAG:-1.0.0}}
+    build: ./Backend/notification-service/NotificationService
+    restart: unless-stopped
+    networks: [hiddenpath-net]
+    deploy:
+      replicas: ${NOTIFICATION_REPLICAS:-2}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      MongoDb__ConnectionString: mongodb://mongodb:27017
+      MongoDb__DatabaseName: notification_db
+      MongoDb__CollectionName: notifications
+      RabbitMq__Host: rabbitmq
+      RabbitMq__User: ${RABBITMQ_USER:-guest}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD:-guest}
+      Eureka__Client__ServiceUrl: http://eureka-1:8761/eureka/,http://eureka-2:8762/eureka/
+      Keycloak__Issuer: http://localhost:8180/realms/hiddenpath
+      Keycloak__MetadataAddress: http://keycloak:8080/realms/hiddenpath/.well-known/openid-configuration
+    volumes:
+      - notification_logs:/app/logs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8080/health/live || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 30s
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-1:
+        condition: service_healthy
+      eureka-2:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
   # ---------- Single entry point ----------
   api-gateway:
     <<: *java-service
@@ -202,6 +252,7 @@ volumes:
   user_reputation_logs:
   experience_pgdata:
   experience_logs:
+  notification_logs:
   eureka_logs:
   gateway_logs:
   web_logs:

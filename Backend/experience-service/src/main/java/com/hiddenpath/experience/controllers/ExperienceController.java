@@ -123,11 +123,20 @@ public class ExperienceController {
     }
 
     @Value("${server.port}")
+
     private String port;
+
+    
+
+    /** Container hostname in Docker (both replicas listen on 8080). */
+
+    @Value("${HOSTNAME:}")
+
+    private String hostname;
 
     @Operation(summary = "Demo load balancing : port de l'instance qui repond (public)")
     @GetMapping("/instance")
     public String getInstance() {
-        return "Request handled by port: " + port;
+        return "Request handled by port: " + port + (hostname == null || hostname.isBlank() ? "" : " (instance " + hostname + ")");
     }
 }

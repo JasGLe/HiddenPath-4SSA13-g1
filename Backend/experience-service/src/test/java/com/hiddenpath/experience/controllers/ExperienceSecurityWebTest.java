@@ -39,7 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {ExperienceController.class, ExperienceIntegrationController.class,
         CategoryController.class, ExperienceImageController.class})
 @Import(SecurityConfig.class)
-@TestPropertySource(properties = "server.port=8085")
+@TestPropertySource(properties = {"server.port=8085", "HOSTNAME="})
 class ExperienceSecurityWebTest {
 
     private static final String BODY = """
