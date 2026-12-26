@@ -6,7 +6,7 @@ import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatIconModule } from '@angular/material/icon';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { RouterLink } from '@angular/router';
-import { EmptyState } from '@shared/ui/empty-state';
+import { ExEmpty } from '../ui/ex-empty';
 import { AppNotification } from '../data-access/models';
 import { NotificationsApi } from '../data-access/notifications.api';
 
@@ -18,7 +18,7 @@ const EXPERIENCE_TYPES = new Set([
 /** "My notifications": GET /notification-service/api/notifications/mine through the gateway only. */
 @Component({
   selector: 'app-notifications',
-  imports: [DatePipe, RouterLink, MatButtonModule, MatButtonToggleModule, MatIconModule, MatPaginatorModule, EmptyState],
+  imports: [DatePipe, RouterLink, MatButtonModule, MatButtonToggleModule, MatIconModule, MatPaginatorModule, ExEmpty],
   template: `
     <div class="ex-page">
       <section class="ex-hero">
@@ -32,27 +32,34 @@ const EXPERIENCE_TYPES = new Set([
             <mat-icon aria-hidden="true">done_all</mat-icon> Mark all as read
           </button>
         </div>
-        <mat-button-toggle-group [value]="filter()" (change)="setFilter($event.value)" aria-label="Filter notifications">
+        <mat-button-toggle-group class="ex-segmented nt-filter" hideSingleSelectionIndicator [value]="filter()" (change)="setFilter($event.value)" aria-label="Filter notifications">
           <mat-button-toggle value="all">All</mat-button-toggle>
-          <mat-button-toggle value="unread">Unread</mat-button-toggle>
+          <mat-button-toggle value="unread">Unread @if (unread() > 0) { <span class="ex-count">{{ unread() }}</span> }</mat-button-toggle>
         </mat-button-toggle-group>
       </section>
 
       @if (loading()) {
-        <p role="status" aria-live="polite">Loading notifications...</p>
+        <div class="ex-skel-stack" role="status" aria-live="polite" aria-label="Loading notifications">
+          @for (s of skeletons; track s) { <div class="ex-skel ex-skel-row"></div> }
+        </div>
       } @else if (error()) {
-        <app-empty-state icon="cloud_off" message="Notifications could not be loaded.">
-          <button mat-stroked-button type="button" (click)="load(page())">Retry</button>
-        </app-empty-state>
+        <div class="ex-state">
+          <app-ex-empty icon="cloud_off" tone="error" title="Something went wrong" message="Notifications could not be loaded.">
+            <button mat-flat-button type="button" (click)="load(page())"><mat-icon aria-hidden="true">refresh</mat-icon> Retry</button>
+          </app-ex-empty>
+        </div>
       } @else if (items().length === 0) {
-        <app-empty-state icon="notifications_none" message="No notification." />
+        <div class="ex-state">
+          <app-ex-empty icon="notifications_none" [title]="filter() === 'unread' ? 'No unread notification' : 'No notification yet'"
+            message="You will be told here when one of your experiences is reviewed, published or archived." />
+        </div>
       } @else {
-        <ul class="nt-list" aria-label="Notifications">
+        <ul class="nt-list ex-stagger" aria-label="Notifications">
           @for (n of items(); track n.id) {
-            <li class="ex-panel ex-pad nt-item" [class.nt-unread]="!n.isRead">
-              <mat-icon aria-hidden="true">{{ icon(n.type) }}</mat-icon>
+            <li class="ex-card-plain ex-lift nt-item" [class.nt-unread]="!n.isRead">
+              <div class="ex-icon-tile ex-tone" [class]="'ex-tone-' + tone(n.type)"><mat-icon aria-hidden="true">{{ icon(n.type) }}</mat-icon></div>
               <div class="nt-text">
-                <strong>{{ n.title }}</strong>
+                <strong class="nt-title">@if (!n.isRead) { <span class="nt-dot" aria-hidden="true"></span><span class="nt-sr">Unread: </span> }{{ n.title }}</strong>
                 <p>{{ n.message }}</p>
                 <small class="ex-muted">{{ n.createdAt | date: 'medium' }}</small>
                 @if (isExperience(n) && n.referenceId) {
@@ -67,17 +74,22 @@ const EXPERIENCE_TYPES = new Set([
             </li>
           }
         </ul>
-        <mat-paginator [length]="total()" [pageSize]="size" [pageIndex]="page()" hidePageSize (page)="onPage($event)"
+        <mat-paginator class="ex-card-plain" [length]="total()" [pageSize]="size" [pageIndex]="page()" hidePageSize (page)="onPage($event)"
                        aria-label="Notification pages" />
       }
     </div>
   `,
   styles: `
-    .nt-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-    .nt-item { display: flex; gap: 12px; align-items: flex-start; }
-    .nt-text { flex: 1; }
-    .nt-text p { margin: 4px 0; }
-    .nt-unread { border-left: 4px solid var(--mat-sys-primary); }
+    .nt-filter { margin-top: 18px; position: relative; z-index: 1; }
+    .nt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+    .nt-item { display: flex; gap: 16px; align-items: flex-start; padding: 18px 20px; position: relative; overflow: hidden; }
+    .nt-text { flex: 1; min-width: 0; }
+    .nt-title { display: inline-flex; align-items: center; gap: 8px; color: var(--ex-ink); }
+    .nt-text p { margin: 4px 0; color: #344054; line-height: 1.5; }
+    .nt-unread { background: linear-gradient(90deg, var(--ex-blue-soft), var(--ex-card) 40%); }
+    .nt-unread::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--ex-blue); }
+    .nt-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ex-blue); flex-shrink: 0; }
+    .nt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   `,
 })
 export class NotificationsPage implements OnInit {
@@ -85,6 +97,7 @@ export class NotificationsPage implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly size = 10;
+  protected readonly skeletons = [1, 2, 3, 4];
   readonly items = signal<AppNotification[]>([]);
   readonly unread = signal(0);
   protected readonly total = signal(0);
@@ -143,6 +156,20 @@ export class NotificationsPage implements OnInit {
 
   protected isExperience(n: AppNotification): boolean {
     return EXPERIENCE_TYPES.has(n.type);
+  }
+
+  /** Colour of the icon tile, same tones as the status badges. */
+  protected tone(type: string): string {
+    switch (type) {
+      case 'EXPERIENCE_PUBLISHED': return 'green';
+      case 'EXPERIENCE_REJECTED':
+      case 'EXPERIENCE_REJECTED_REMINDER':
+      case 'EXPERIENCE_DELETED': return 'rose';
+      case 'EXPERIENCE_ARCHIVED':
+      case 'EXPERIENCE_UNPUBLISHED': return 'violet';
+      case 'EXPERIENCE_SUBMITTED': return 'amber';
+      default: return 'blue';
+    }
   }
 
   protected icon(type: string): string {

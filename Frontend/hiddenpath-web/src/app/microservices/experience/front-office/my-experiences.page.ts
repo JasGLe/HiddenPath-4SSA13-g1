@@ -5,24 +5,20 @@ import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { ConfirmService } from '@shared/ui/confirm-dialog';
-import { EmptyState } from '@shared/ui/empty-state';
 import { ToastService } from '@shared/ui/toast.service';
 import { ExperiencesApi } from '../data-access/experiences.api';
 import { Experience, ExperienceStatus } from '../data-access/models';
+import { STATUS_LABEL } from '../data-access/status';
+import { ExEmpty } from '../ui/ex-empty';
+import { ExperienceStatusChip } from '../ui/experience-status';
 
-/** Readable badge shown instead of "Submit for review" when the experience is not a draft. */
-export const STATUS_LABEL: Record<ExperienceStatus, string> = {
-  DRAFT: 'Draft',
-  PENDING_REVIEW: 'Pending review',
-  PUBLISHED: 'Published',
-  REJECTED: 'Rejected',
-  ARCHIVED: 'Archived',
-};
+/** Kept exported here for the existing imports; the labels now live in data-access/status.ts. */
+export { STATUS_LABEL };
 
 /** GET /api/experiences/mine (guide from the JWT): submit, edit, delete, rejection reason. */
 @Component({
   selector: 'app-my-experiences',
-  imports: [CurrencyPipe, RouterLink, MatButtonModule, MatIconModule, EmptyState],
+  imports: [CurrencyPipe, RouterLink, MatButtonModule, MatIconModule, ExEmpty, ExperienceStatusChip],
   template: `
     <div class="ex-page">
       <section class="ex-hero">
@@ -46,39 +42,46 @@ export const STATUS_LABEL: Record<ExperienceStatus, string> = {
       @if (loading()) {
         <div class="ex-grid">@for (s of skeletons; track s) { <div class="ex-skel"></div> }</div>
       } @else if (items().length === 0) {
-        @if (error()) {
-        <app-empty-state icon="cloud_off" message="Your experiences could not be loaded.">
-          <button mat-stroked-button type="button" (click)="reload()">Retry</button>
-        </app-empty-state>
-        } @else {
-        <app-empty-state icon="tour" message="You have not created any experience yet." />
-        }
+        <div class="ex-state">
+          @if (error()) {
+            <app-ex-empty icon="cloud_off" tone="error" title="Something went wrong" message="Your experiences could not be loaded.">
+              <button mat-flat-button type="button" (click)="reload()"><mat-icon aria-hidden="true">refresh</mat-icon> Retry</button>
+            </app-ex-empty>
+          } @else {
+            <app-ex-empty icon="tour" title="No experience yet" message="You have not created any experience yet. Describe your first one: it starts as a draft.">
+              <a mat-flat-button routerLink="/app/experiences/new"><mat-icon aria-hidden="true">add</mat-icon> New experience</a>
+            </app-ex-empty>
+          }
+          </div>
       } @else {
         <div class="ex-grid ex-stagger">
           @for (e of items(); track e.id) {
             <article class="ex-card ex-lift">
-              <div class="ex-cover my-cover">
+              <div class="ex-cover">
+                <app-experience-status [status]="e.status" [floating]="true" />
+                @if (e.categoryName) { <span class="ex-chip">{{ e.categoryName }}</span> }
                 @if (e.coverImageUrl && !brokenImages().has(e.id)) {
                   <img [src]="e.coverImageUrl" [alt]="'Cover of ' + e.title" loading="lazy" (error)="onImageError(e.id)" />
                 } @else {
                   <div class="my-cover-empty" role="img" [attr.aria-label]="'No photo for ' + e.title">
-                    <mat-icon>landscape</mat-icon>
+                    <mat-icon aria-hidden="true">landscape</mat-icon>
                     <span>{{ e.coverImageUrl ? 'Photo unavailable' : 'No photo yet' }}</span>
                   </div>
                 }
               </div>
               <div class="ex-body">
-                @if (e.categoryName) { <span class="my-category">{{ e.categoryName }}</span> }
                 <h3 class="ex-card-title">{{ e.title }}</h3>
-                <p class="ex-loc"><mat-icon>place</mat-icon>{{ e.city }}</p>
-                <div class="ex-status-row my-price-row">
-                  <strong class="ex-price">{{ e.price | currency: 'EUR' }}</strong>
+                <p class="ex-loc"><mat-icon aria-hidden="true">place</mat-icon>{{ e.city }}</p>
+                <div class="ex-meta">
+                  <span><mat-icon aria-hidden="true">schedule</mat-icon>{{ e.durationMinutes }} min</span>
+                  <span><mat-icon aria-hidden="true">group</mat-icon>up to {{ e.maxParticipants }}</span>
+                  <strong class="ex-price my-price">{{ e.price | currency: 'EUR' }}</strong>
                 </div>
                 @if (e.status === 'REJECTED') {
-                  <p class="ex-reject" role="note"><strong>Rejected:</strong> {{ e.rejectionReason || 'no reason given' }}</p>
+                  <p class="ex-reject" role="note"><mat-icon aria-hidden="true">report</mat-icon><span><strong>Rejected:</strong> {{ e.rejectionReason || 'no reason given' }}</span></p>
                 }
               </div>
-              <div class="ex-card-actions my-actions" role="group" [attr.aria-label]="'Actions for ' + e.title">
+              <div class="ex-card-actions" role="group" [attr.aria-label]="'Actions for ' + e.title">
                 <a mat-button [routerLink]="['/app/experiences', e.id]">View</a>
                 @if (canEdit(e)) { <a mat-button [routerLink]="['/app/experiences', e.id, 'edit']">Edit</a> }
                 @if (canSubmit(e)) {
@@ -86,8 +89,6 @@ export const STATUS_LABEL: Record<ExperienceStatus, string> = {
                           [attr.aria-busy]="submitting().has(e.id)" [attr.aria-label]="'Submit ' + e.title + ' for review'">
                     {{ submitting().has(e.id) ? 'Submitting...' : 'Submit for review' }}
                   </button>
-                } @else {
-                  <span role="status" [class]="'my-state my-state-' + e.status">{{ statusLabel(e.status) }}</span>
                 }
                 @if (canEdit(e)) { <button mat-button type="button" class="ex-danger" (click)="remove(e)" [attr.aria-label]="'Delete ' + e.title">Delete</button> }
               </div>
@@ -98,26 +99,13 @@ export const STATUS_LABEL: Record<ExperienceStatus, string> = {
     </div>
   `,
   styles: `
-    .ex-reject { margin: 6px 0 0; font-size: 13px; color: var(--mat-sys-error); }
-    /* Fixed 16/9 frame: every card has the same image height, the photo is cropped (cover). */
-    .my-cover { height: auto; aspect-ratio: 16 / 9; }
+    .ex-reject { display: flex; gap: 6px; align-items: flex-start; margin: 6px 0 0; padding: 8px 10px; border-radius: 12px;
+      font-size: 13px; background: var(--ex-rose-soft); color: var(--ex-rose-ink); }
+    .ex-reject .mat-icon { font-size: 18px; width: 18px; height: 18px; flex-shrink: 0; }
     .my-cover-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; }
-    /* Actions: own zone under the body, pinned to the bottom of the card, right-aligned. */
-    .ex-card { height: 100%; }
-    .ex-body { flex: 1; }
-    .my-actions { margin-top: auto; align-items: center; gap: 8px; min-height: 52px; box-sizing: border-box; }
-    .my-actions .mat-mdc-button-base { height: 36px; min-width: 72px; margin: 0; }
-    @media (max-width: 640px) {
-      .ex-grid { grid-template-columns: 1fr; }
-      .my-actions { justify-content: flex-end; }
-    }
-    .my-price-row { justify-content: flex-end; }
-    .my-state { margin-right: auto; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 20px; }
-    .my-state-PENDING_REVIEW { background: #fff4d6; color: #8a5a00; }
-    .my-state-PUBLISHED { background: #e3f7ea; color: #1b6b3f; }
-    .my-state-REJECTED { background: #fde2e1; color: #a1261d; }
-    .my-state-ARCHIVED { background: #e7ecf5; color: #3b4a66; }
-    .my-category { align-self: flex-start; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e3f7ea; color: var(--ex-green, #1b7f4b); }
+    .my-price { margin-left: auto; font-size: 16px; }
+    .ex-card-actions .ex-danger { margin-left: auto; }
+    @media (max-width: 640px) { .ex-grid { grid-template-columns: 1fr; } }
   `,
 })
 export class MyExperiencesPage implements OnInit {
