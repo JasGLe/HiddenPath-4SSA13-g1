@@ -65,7 +65,7 @@
 }
 .ex-chip {
   position: absolute; left: 12px; top: 12px; padding: 4px 10px; border-radius: 999px;
-  font-size: 12px; font-weight: 600; background: rgba(255, 255, 255, 0.92); color: var(--ex-green);
+  font-size: 12px; font-weight: 600; background: rgba(255, 255, 255, 0.92); color: var(--ex-green-ink); z-index: 1;
 }
 .ex-body { padding: 16px 18px 4px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .ex-card-title { margin: 0; font: 600 17px/1.35 Roboto, sans-serif; color: var(--ex-ink); letter-spacing: -0.01em; }
