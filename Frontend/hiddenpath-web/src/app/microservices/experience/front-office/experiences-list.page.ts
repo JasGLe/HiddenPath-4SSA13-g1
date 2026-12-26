@@ -10,7 +10,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
 import { debounceTime, distinctUntilChanged, map } from 'rxjs';
-import { EmptyState } from '@shared/ui/empty-state';
+import { ExEmpty } from '../ui/ex-empty';
 import { CategoriesApi } from '../data-access/categories.api';
 import { ExperiencesApi } from '../data-access/experiences.api';
 import { Category, Experience } from '../data-access/models';
@@ -36,7 +36,7 @@ type ListState = 'loading' | 'ready' | 'error';
   selector: 'app-experiences-list',
   imports: [
     ReactiveFormsModule, RouterLink, CurrencyPipe, MatButtonModule, MatFormFieldModule, MatIconModule,
-    MatInputModule, MatSelectModule, MatPaginatorModule, EmptyState,
+    MatInputModule, MatSelectModule, MatPaginatorModule, ExEmpty,
   ],
   template: `
     <div class="ex-page">
@@ -46,24 +46,28 @@ type ListState = 'loading' | 'ready' | 'error';
         <p class="ex-muted">Local experiences hosted by our guides</p>
 
         <form class="ex-filters" [formGroup]="form" (ngSubmit)="search()" role="search" aria-label="Filter experiences">
-          <mat-form-field subscriptSizing="dynamic"><mat-label>Search</mat-label><input matInput formControlName="q" /></mat-form-field>
-          <mat-form-field subscriptSizing="dynamic"><mat-label>City</mat-label><input matInput formControlName="city" /></mat-form-field>
-          <mat-form-field subscriptSizing="dynamic">
+          <mat-form-field appearance="outline" class="ex-search ex-filter-q" subscriptSizing="dynamic">
+            <mat-label>Search</mat-label><mat-icon matPrefix aria-hidden="true">search</mat-icon><input matInput formControlName="q" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="ex-search" subscriptSizing="dynamic">
+            <mat-label>City</mat-label><mat-icon matPrefix aria-hidden="true">place</mat-icon><input matInput formControlName="city" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="ex-search" subscriptSizing="dynamic">
             <mat-label>Category</mat-label>
             <mat-select formControlName="categoryId">
               <mat-option value="">All</mat-option>
               @for (c of categories(); track c.id) { <mat-option [value]="c.id">{{ c.name }}</mat-option> }
             </mat-select>
           </mat-form-field>
-          <mat-form-field class="ex-price-field" subscriptSizing="dynamic"><mat-label>Min price</mat-label><input matInput type="number" min="0" formControlName="minPrice" /></mat-form-field>
-          <mat-form-field class="ex-price-field" subscriptSizing="dynamic"><mat-label>Max price</mat-label><input matInput type="number" min="0" formControlName="maxPrice" /></mat-form-field>
-          <mat-form-field subscriptSizing="dynamic">
+          <mat-form-field appearance="outline" class="ex-search ex-price-field" subscriptSizing="dynamic"><mat-label>Min price</mat-label><input matInput type="number" min="0" formControlName="minPrice" /></mat-form-field>
+          <mat-form-field appearance="outline" class="ex-search ex-price-field" subscriptSizing="dynamic"><mat-label>Max price</mat-label><input matInput type="number" min="0" formControlName="maxPrice" /></mat-form-field>
+          <mat-form-field appearance="outline" class="ex-search" subscriptSizing="dynamic">
             <mat-label>Sort by</mat-label>
             <mat-select formControlName="sort">
               @for (s of sortOptions; track s.value) { <mat-option [value]="s.value">{{ s.label }}</mat-option> }
             </mat-select>
           </mat-form-field>
-          <button mat-flat-button type="submit" [disabled]="form.invalid"><mat-icon aria-hidden="true">search</mat-icon> Search</button>
+          <button mat-flat-button class="ex-filter-go" type="submit" [disabled]="form.invalid"><mat-icon aria-hidden="true">search</mat-icon> Search</button>
         </form>
         @if (form.hasError('priceRange')) {
           <p class="ex-error" role="alert">The minimum price must be lower than or equal to the maximum price.</p>
@@ -77,20 +81,26 @@ type ListState = 'loading' | 'ready' | 'error';
           </div>
         }
         @case ('error') {
-          <app-empty-state icon="cloud_off" message="The experiences could not be loaded.">
-            <button mat-stroked-button type="button" (click)="load(page())">Retry</button>
-          </app-empty-state>
+          <div class="ex-state">
+            <app-ex-empty icon="cloud_off" tone="error" title="Something went wrong" message="The experiences could not be loaded.">
+              <button mat-flat-button type="button" (click)="load(page())"><mat-icon aria-hidden="true">refresh</mat-icon> Retry</button>
+            </app-ex-empty>
+          </div>
         }
         @default {
           @if (items().length === 0) {
-            <app-empty-state icon="explore_off" message="No experience matches your search." />
+            <div class="ex-state">
+              <app-ex-empty icon="explore_off" title="No experience found" message="No experience matches your search. Try another city, category or price range." />
+            </div>
           } @else {
             <p class="ex-muted" aria-live="polite">{{ total() }} experience(s) found</p>
             <div class="ex-grid ex-stagger">
               @for (e of items(); track e.id) {
                 <article class="ex-card ex-lift" [attr.aria-label]="e.title">
                   <div class="ex-cover">
-                    @if (e.coverImageUrl) { <img [src]="e.coverImageUrl" [alt]="'Cover of ' + e.title" loading="lazy" /> }
+                    @if (e.coverImageUrl && !brokenImages().has(e.id)) {
+                      <img [src]="e.coverImageUrl" [alt]="'Cover of ' + e.title" loading="lazy" (error)="onImageError(e.id)" />
+                    }
                     @else { <mat-icon aria-hidden="true">landscape</mat-icon> }
                     @if (e.categoryName) { <span class="ex-chip">{{ e.categoryName }}</span> }
                   </div>
@@ -109,14 +119,22 @@ type ListState = 'loading' | 'ready' | 'error';
                 </article>
               }
             </div>
-            <mat-paginator [length]="total()" [pageSize]="size" [pageIndex]="page()" hidePageSize (page)="onPage($event)"
+            <mat-paginator class="ex-card-plain" [length]="total()" [pageSize]="size" [pageIndex]="page()" hidePageSize (page)="onPage($event)"
                            aria-label="Experiences pages" />
           }
         }
       }
     </div>
   `,
-  styles: `.ex-error { color: var(--mat-sys-error); margin: 8px 0 0; }`,
+  styles: `
+    .ex-error { color: var(--ex-rose-ink); margin: 8px 0 0; font-size: 13px; position: relative; z-index: 1; animation: exErrorIn 0.2s var(--ex-ease); }
+    .ex-filters { position: relative; z-index: 1; }
+    .ex-filter-q { flex: 1 1 220px; }
+    .ex-filter-go { height: 48px; }
+    .ex-foot .mat-mdc-button-base { height: 44px; min-width: 88px; }
+    .ex-card-skel { display: flex; flex-direction: column; }
+    @media (max-width: 600px) { .ex-filters > * { flex: 1 1 100%; } .ex-price-field { flex: 1 1 calc(50% - 6px); } }
+  `,
 })
 export class ExperiencesListPage implements OnInit {
   private readonly api = inject(ExperiencesApi);
@@ -134,6 +152,8 @@ export class ExperiencesListPage implements OnInit {
   protected readonly total = signal(0);
   protected readonly page = signal(0);
   readonly state = signal<ListState>('loading');
+  /** Experiences whose cover photo failed to load: the placeholder is shown instead. */
+  protected readonly brokenImages = signal<ReadonlySet<string>>(new Set());
 
   readonly form = this.fb.group(
     {
@@ -206,6 +226,10 @@ export class ExperiencesListPage implements OnInit {
         },
         error: () => this.state.set('error'),
       });
+  }
+
+  protected onImageError(id: string): void {
+    this.brokenImages.update((set) => new Set(set).add(id));
   }
 
   protected onPage(e: PageEvent): void {

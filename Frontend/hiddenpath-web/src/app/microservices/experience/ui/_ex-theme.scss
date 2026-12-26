@@ -1,5 +1,15 @@
 // Design layer for the experience pages. Every selector is prefixed "ex-" (no clash with other services).
+// Same tokens as the user-reputation layer (_ur-theme.scss): colours, radius, shadows, motion.
+@use '@angular/material' as mat;
+
 :root {
+  /* Same tones as --ur-*; the "-ink" shades are darker so the badge text reaches AA on the soft background. */
+  --ex-amber: #e08a00;  --ex-amber-soft: #fff4dc;  --ex-amber-ink: #8a5300;
+  --ex-rose: #e02d55;   --ex-rose-soft: #ffe7ec;   --ex-rose-ink: #b0173c;
+  --ex-violet: #7a4cf0; --ex-violet-soft: #f0eaff; --ex-violet-ink: #5a32c8;
+  --ex-slate: #5b6475;  --ex-slate-soft: #eef0f4;  --ex-slate-ink: #3d4554;
+  --ex-green-ink: #0b6b35; --ex-blue-ink: #1f4fd1;
+  --ex-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --ex-card: #ffffff;
   --ex-border: #e7e9f0;
   --ex-ink: #101828;
@@ -36,7 +46,7 @@
 .ex-price-field { width: 130px; }
 
 /* Cards keep a fixed max width instead of stretching to fill the row. */
-.ex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 360px)); gap: 20px; }
+.ex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 360px)); gap: 20px; }
 .ex-card {
   display: flex; flex-direction: column; overflow: hidden;
   background: var(--ex-card); border: 1px solid var(--ex-border); border-radius: var(--ex-radius); box-shadow: var(--ex-shadow);
@@ -47,14 +57,15 @@
 /* The image is taken out of the flow (absolute) and clipped, so the photo's natural
    height can no longer grow the cover and paint over the card body. */
 .ex-cover {
-  position: relative; height: 170px; flex-shrink: 0; overflow: hidden;
+  position: relative; aspect-ratio: 16 / 9; flex-shrink: 0; overflow: hidden;
   display: grid; place-items: center; background: var(--ex-cover); color: #7b8aa5;
-  img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;
+    transition: transform 0.4s var(--ex-ease); }
   .mat-icon { font-size: 44px; width: 44px; height: 44px; }
 }
 .ex-chip {
   position: absolute; left: 12px; top: 12px; padding: 4px 10px; border-radius: 999px;
-  font-size: 12px; font-weight: 600; background: rgba(255, 255, 255, 0.92); color: var(--ex-green);
+  font-size: 12px; font-weight: 600; background: rgba(255, 255, 255, 0.92); color: var(--ex-green-ink); z-index: 1;
 }
 .ex-body { padding: 16px 18px 4px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .ex-card-title { margin: 0; font: 600 17px/1.35 Roboto, sans-serif; color: var(--ex-ink); letter-spacing: -0.01em; }
@@ -123,3 +134,160 @@
 .ex-form-row > * { flex: 1 1 180px; }
 .ex-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .ex-tips { margin: 0; padding-left: 18px; color: #344054; line-height: 1.7; font-size: 14px; }
+
+/* ==========================================================================
+   Harmonisation with the user-reputation layer (same values as _ur-theme.scss)
+   ========================================================================== */
+
+/* ---------- page header (app-page-header) + Material cards ---------- */
+.ex-page {
+  @include mat.card-overrides((
+    elevated-container-color: var(--ex-card),
+    elevated-container-elevation: var(--ex-shadow),
+    elevated-container-shape: var(--ex-radius),
+  ));
+  .mat-mdc-card { border: 1px solid var(--ex-border); }
+  app-page-header h1 { font-weight: 700; letter-spacing: -0.02em; color: var(--ex-ink); }
+}
+.ex-card-plain { background: var(--ex-card); border: 1px solid var(--ex-border); border-radius: var(--ex-radius); box-shadow: var(--ex-shadow); }
+
+/* ---------- status badge: one colour per status ---------- */
+.ex-status {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 16px;
+  background: var(--tone-soft, var(--ex-slate-soft)); color: var(--tone-ink, var(--ex-slate-ink));
+  transition: transform 0.18s var(--ex-ease);
+  &::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+}
+.ex-status-DRAFT          { --tone-soft: var(--ex-slate-soft);  --tone-ink: var(--ex-slate-ink); }
+.ex-status-PENDING_REVIEW { --tone-soft: var(--ex-amber-soft);  --tone-ink: var(--ex-amber-ink); }
+.ex-status-PUBLISHED      { --tone-soft: var(--ex-green-soft);  --tone-ink: var(--ex-green-ink); }
+.ex-status-REJECTED       { --tone-soft: var(--ex-rose-soft);   --tone-ink: var(--ex-rose-ink); }
+.ex-status-ARCHIVED       { --tone-soft: var(--ex-violet-soft); --tone-ink: var(--ex-violet-ink); }
+/* badge laid over a photo: white frosted background, still the status colour */
+.ex-status-float { position: absolute; right: 12px; top: 12px; z-index: 1; background: rgba(255, 255, 255, 0.94); box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12); }
+
+/* ---------- tone helpers (icon tiles) ---------- */
+@each $t in 'blue', 'green', 'amber', 'violet', 'rose', 'slate' {
+  .ex-tone-#{$t} { --tone: var(--ex-#{$t}); --tone-soft: var(--ex-#{$t}-soft); }
+}
+.ex-icon-tile.ex-tone { background: var(--tone-soft); color: var(--tone); }
+
+/* ---------- card actions: own zone, same height and spacing on every card ---------- */
+.ex-card-actions {
+  align-items: center; gap: 8px; margin-top: auto; padding: 10px 14px 14px; min-height: 64px; box-sizing: border-box;
+  .mat-mdc-button-base { height: 44px; min-width: 72px; margin: 0; }
+}
+.ex-card { height: 100%; }
+.ex-lift:hover .ex-cover img { transform: scale(1.04); }
+
+/* ---------- tables (same as .ur-table) ---------- */
+.ex-table {
+  width: 100%;
+  @include mat.table-overrides((
+    background-color: transparent,
+    header-headline-color: var(--ex-muted),
+    header-headline-size: 12px,
+    header-headline-weight: 600,
+    header-container-height: 44px,
+    row-item-container-height: 60px,
+    row-item-outline-color: var(--ex-border),
+  ));
+  th.mat-mdc-header-cell { text-transform: uppercase; letter-spacing: 0.05em; background: #fafbfc; }
+  tr.mat-mdc-row { transition: background 0.15s ease; }
+  tr.mat-mdc-row:hover { background: #f8f9ff; }
+}
+.ex-table-card { overflow: hidden; padding: 0; }
+.ex-table-card .mat-mdc-paginator { background: transparent; border-top: 1px solid var(--ex-border); }
+.ex-scroll { overflow-x: auto; }
+
+/* ---------- segmented filter (same as .ur-segmented) ---------- */
+.ex-segmented.mat-button-toggle-group {
+  border: 0; border-radius: 999px; padding: 4px; gap: 2px; background: #eceef3; width: fit-content; max-width: 100%;
+  @include mat.button-toggle-overrides((
+    shape: 999px,
+    divider-color: transparent,
+    selected-state-background-color: #ffffff,
+    selected-state-text-color: var(--ex-ink),
+    text-color: var(--ex-muted),
+    height: 36px,
+  ));
+  /* Material draws a border between toggles; the reference layer removes it the same way. */
+  .mat-button-toggle { border-radius: 999px; border: 0 !important; }
+  .mat-button-toggle-checked { box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12); }
+}
+.ex-count {
+  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; line-height: 1;
+  min-width: 20px; height: 20px; padding: 0 6px; margin-left: 6px; box-sizing: border-box;
+  border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--ex-soft); color: var(--ex-muted);
+}
+.mat-button-toggle-checked .ex-count, .ex-count-strong { background: var(--ex-blue-soft); color: var(--ex-blue-ink); }
+
+/* ---------- inputs on light cards (same as .ur-search) ---------- */
+.ex-search {
+  @include mat.form-field-overrides((
+    outlined-container-shape: 28px,
+    outlined-outline-color: var(--ex-border),
+  ));
+  .mat-mdc-text-field-wrapper { background: var(--ex-card); border-radius: 28px; }
+}
+.ex-field {
+  @include mat.form-field-overrides((
+    outlined-container-shape: 12px,
+    outlined-outline-color: #d0d5dd,
+  ));
+  .mat-mdc-text-field-wrapper { background: var(--ex-card); }
+}
+.ex-page mat-error, .ex-dialog mat-error { animation: exErrorIn 0.2s var(--ex-ease); }
+
+/* ---------- danger buttons ---------- */
+.ex-danger { --mat-button-text-label-text-color: var(--ex-rose-ink); }
+.ex-danger-flat { --mat-button-filled-container-color: var(--ex-rose); --mat-button-filled-label-text-color: #fff; }
+
+/* ---------- skeletons (sizes as classes, no inline style) ---------- */
+.ex-skel-line { height: 44px; border-radius: 12px; }
+.ex-skel-row { height: 88px; }
+.ex-skel-head { height: 90px; }
+.ex-skel-main { height: 420px; }
+.ex-skel-side { height: 300px; }
+.ex-skel-stack { display: flex; flex-direction: column; gap: 12px; }
+.ex-skel-pad { padding: 16px; }
+
+/* ---------- empty / error states in a card ---------- */
+.ex-state { background: var(--ex-card); border: 1px solid var(--ex-border); border-radius: var(--ex-radius); box-shadow: var(--ex-shadow); }
+
+/* ---------- alerts on the detail page ---------- */
+.ex-callout {
+  display: flex; gap: 14px; align-items: flex-start; padding: 16px 20px;
+  border-radius: var(--ex-radius); border: 1px solid var(--tone-soft); background: color-mix(in srgb, var(--tone-soft) 55%, #fff);
+  .ex-icon-tile { background: var(--tone-soft); color: var(--tone); }
+  p { margin: 2px 0 0; color: #344054; font-size: 14px; }
+}
+
+/* ---------- dialogs opened by these pages (panelClass: 'ex-dialog') ---------- */
+.ex-dialog {
+  @include mat.dialog-overrides((
+    container-shape: 24px,
+    container-color: #ffffff,
+  ));
+}
+
+/* ---------- focus + touch targets ---------- */
+.ex-page a:focus-visible, .ex-page button:focus-visible, .ex-page [tabindex]:focus-visible, .ex-drop:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--ex-blue) 55%, transparent); outline-offset: 2px; border-radius: 10px;
+}
+.ex-page .mat-mdc-icon-button { --mat-icon-button-state-layer-size: 44px; }
+
+/* ---------- micro-interactions ---------- */
+.ex-page .mat-mdc-button-base:not([disabled]):active { transform: scale(0.97); }
+.ex-page .mat-mdc-button-base { transition: transform 0.12s ease; }
+.ex-lift:hover .ex-status, .ex-chip-hover:hover { transform: translateY(-1px); }
+
+@keyframes exErrorIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes exFade { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ex-page mat-error, .ex-dialog mat-error { animation: none; }
+  .ex-cover img, .ex-status, .ex-page .mat-mdc-button-base { transition: none; }
+  .ex-lift:hover .ex-cover img, .ex-lift:hover .ex-status, .ex-page .mat-mdc-button-base:active { transform: none; }
+}
