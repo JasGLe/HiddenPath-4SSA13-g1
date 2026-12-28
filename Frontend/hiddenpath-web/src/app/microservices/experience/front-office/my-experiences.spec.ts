@@ -40,8 +40,9 @@ describe('MyExperiencesPage', () => {
     const el: HTMLElement = fixture.nativeElement;
     const submitButtons = Array.from(el.querySelectorAll('button')).filter((b) => b.textContent?.includes('Submit for review'));
     expect(submitButtons.length).toBe(1);
-    const badges = Array.from(el.querySelectorAll('[role=status]')).map((b) => b.textContent?.trim());
-    expect(badges).toEqual(['Pending review', 'Published', 'Rejected', 'Archived']);
+    // every card now shows its coloured status badge on the photo (.ex-status), drafts included
+    const badges = Array.from(el.querySelectorAll('.ex-status')).map((b) => b.textContent?.trim());
+    expect(badges).toEqual(['Draft', 'Pending review', 'Published', 'Rejected', 'Archived']);
     expect(el.textContent).toContain('au moins une image requise');
   });
 

@@ -9,7 +9,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { ConfirmService } from '@shared/ui/confirm-dialog';
-import { EmptyState } from '@shared/ui/empty-state';
+import { ExEmpty } from '../ui/ex-empty';
 import { ToastService } from '@shared/ui/toast.service';
 import { ExperiencesApi } from '../data-access/experiences.api';
 import { BookingReadiness, Experience, GuideReputationView } from '../data-access/models';
@@ -21,16 +21,16 @@ import { ExperienceStatusChip } from '../ui/experience-status';
   selector: 'app-experience-detail',
   imports: [
     CurrencyPipe, DecimalPipe, RouterLink, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule,
-    MatInputModule, EmptyState, ExperienceStatusChip,
+    MatInputModule, ExEmpty, ExperienceStatusChip,
   ],
   template: `
     <div class="ex-page">
       @if (loading()) {
-        <div role="status" aria-live="polite" aria-label="Loading the experience">
-          <div class="ex-skel" style="height: 90px"></div>
+        <div class="ex-skel-stack" role="status" aria-live="polite" aria-label="Loading the experience">
+          <div class="ex-skel ex-skel-head"></div>
           <div class="ex-grid-12">
-            <div class="ex-skel ex-span-8" style="height: 420px"></div>
-            <div class="ex-skel ex-span-4" style="height: 300px"></div>
+            <div class="ex-skel ex-skel-main ex-span-8"></div>
+            <div class="ex-skel ex-skel-side ex-span-4"></div>
           </div>
         </div>
       } @else if (exp(); as e) {
@@ -54,26 +54,32 @@ import { ExperienceStatusChip } from '../ui/experience-status';
               }
               @if (canEdit()) {
                 <a mat-stroked-button [routerLink]="['/app/experiences', e.id, 'edit']"><mat-icon aria-hidden="true">edit</mat-icon> Edit</a>
-                <button mat-stroked-button type="button" (click)="remove()"><mat-icon aria-hidden="true">delete</mat-icon> Delete</button>
+                <button mat-stroked-button type="button" class="ex-danger" (click)="remove()"><mat-icon aria-hidden="true">delete</mat-icon> Delete</button>
               }
             </div>
           }
         </div>
 
         @if (e.status === 'REJECTED') {
-          <div class="ex-panel ex-pad ex-alert" role="alert">
-            <strong>Rejected by the review.</strong>
-            <span>Reason: {{ e.rejectionReason || 'not specified' }}</span>
-            <span class="ex-muted">Edit the experience, then submit it again.</span>
+          <div class="ex-callout ex-tone-rose" role="alert">
+            <div class="ex-icon-tile"><mat-icon aria-hidden="true">report</mat-icon></div>
+            <div>
+              <strong>Rejected by the review.</strong>
+              <p>Reason: {{ e.rejectionReason || 'not specified' }}</p>
+              <p class="ex-muted">Edit the experience, then submit it again.</p>
+            </div>
           </div>
         } @else if (e.status === 'PENDING_REVIEW') {
-          <div class="ex-panel ex-pad" role="status">Waiting for the automatic review...</div>
+          <div class="ex-callout ex-tone-amber" role="status">
+            <div class="ex-icon-tile"><mat-icon aria-hidden="true">hourglass_top</mat-icon></div>
+            <div><strong>Waiting for the automatic review...</strong><p>The result appears here and in your notifications.</p></div>
+          </div>
         }
 
         <div class="ex-grid-12">
           <div class="ex-panel ex-span-8">
             <div class="ex-detail-cover">
-              @if (e.coverImageUrl) { <img [src]="e.coverImageUrl" [alt]="'Cover of ' + e.title" /> }
+              @if (e.coverImageUrl && !coverBroken()) { <img [src]="e.coverImageUrl" [alt]="'Cover of ' + e.title" (error)="coverBroken.set(true)" /> }
               @else { <mat-icon aria-hidden="true">landscape</mat-icon> }
             </div>
             <div class="ex-pad">
@@ -86,7 +92,7 @@ import { ExperienceStatusChip } from '../ui/experience-status';
             <div class="ex-panel ex-pad">
               <span class="ex-kicker">Price per person</span>
               <div class="ex-price-big">{{ e.price | currency: 'EUR' }}</div>
-              <div class="ex-tiles" style="margin-top: 18px">
+              <div class="ex-tiles ex-tiles-gap">
                 <div class="ex-tile">
                   <div class="ex-icon-tile"><mat-icon aria-hidden="true">schedule</mat-icon></div>
                   <div><div class="ex-tile-label">Duration</div><div class="ex-tile-value">{{ e.durationMinutes }} min</div></div>
@@ -136,17 +142,21 @@ import { ExperienceStatusChip } from '../ui/experience-status';
           </aside>
         </div>
       } @else {
-        <app-empty-state icon="search_off" message="This experience does not exist or is not published.">
-          <a mat-stroked-button routerLink="/app/experiences">Back to experiences</a>
-        </app-empty-state>
+        <div class="ex-state">
+          <app-ex-empty icon="search_off" title="Experience not found" message="This experience does not exist or is not published.">
+            <a mat-stroked-button routerLink="/app/experiences">Back to experiences</a>
+          </app-ex-empty>
+        </div>
       }
     </div>
   `,
   styles: `
-    .ex-alert { display: flex; flex-direction: column; gap: 4px; border-left: 4px solid var(--mat-sys-error); margin-bottom: 16px; }
     .ex-rating { display: flex; align-items: center; gap: 6px; }
-    .ex-ok { color: #2b8a3e; display: flex; gap: 6px; align-items: center; }
-    .ex-ko { color: var(--mat-sys-error); display: flex; gap: 6px; align-items: center; }
+    .ex-tiles-gap { margin-top: 18px; }
+    .ex-actions .mat-mdc-button-base { height: 44px; }
+    .ex-detail-cover { height: auto; aspect-ratio: 16 / 9; max-height: 420px; }
+    .ex-ok { color: var(--ex-green-ink); display: flex; gap: 6px; align-items: center; }
+    .ex-ko { color: var(--ex-rose-ink); display: flex; gap: 6px; align-items: center; }
   `,
 })
 export class ExperienceDetailPage implements OnInit {
@@ -162,6 +172,8 @@ export class ExperienceDetailPage implements OnInit {
 
   protected readonly exp = signal<Experience | null>(null);
   protected readonly loading = signal(true);
+  /** The cover photo failed to load: show the placeholder instead. */
+  protected readonly coverBroken = signal(false);
   protected readonly submitting = signal(false);
   protected readonly checking = signal(false);
   protected readonly reputation = signal<GuideReputationView | null>(null);
