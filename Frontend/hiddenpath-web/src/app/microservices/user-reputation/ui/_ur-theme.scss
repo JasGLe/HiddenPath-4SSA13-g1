@@ -1,0 +1,162 @@
+// Light design layer for the user-reputation pages (FrontOffice + BackOffice).
+// Loaded once from src/styles.scss. Every selector is prefixed with "ur-" so it
+// cannot clash with other microservices' pages.
+@use '@angular/material' as mat;
+
+:root {
+  --ur-bg: #f5f6fa;
+  --ur-card: #ffffff;
+  --ur-border: #e7e9f0;
+  --ur-ink: #101828;
+  --ur-muted: #667085;
+  --ur-soft: #f2f4f7;
+  --ur-radius: 18px;
+  --ur-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 6px 20px -10px rgba(16, 24, 40, 0.10);
+  --ur-shadow-hover: 0 2px 4px rgba(16, 24, 40, 0.04), 0 18px 36px -14px rgba(16, 24, 40, 0.22);
+  --ur-hero: linear-gradient(120deg, #eef4ff 0%, #f4f0ff 48%, #fff4ea 100%);
+  --ur-cover: linear-gradient(115deg, #d9e5ff 0%, #e7ddff 45%, #ffe3cc 100%);
+
+  --ur-blue: #2f6bff;   --ur-blue-soft: #e8efff;
+  --ur-green: #12a150;  --ur-green-soft: #e3f7ea;
+  --ur-amber: #e08a00;  --ur-amber-soft: #fff4dc;
+  --ur-violet: #7a4cf0; --ur-violet-soft: #f0eaff;
+  --ur-orange: #ea5a0c; --ur-orange-soft: #ffeedf;
+  --ur-rose: #e02d55;   --ur-rose-soft: #ffe7ec;
+  --ur-slate: #5b6475;  --ur-slate-soft: #eef0f4;
+}
+
+/* ---------- page + cards ---------- */
+.ur-page {
+  display: flex; flex-direction: column; gap: 20px;
+  max-width: 1280px; margin: 0 auto; width: 100%;
+  animation: urRise 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+  @include mat.card-overrides((
+    elevated-container-color: var(--ur-card),
+    elevated-container-elevation: var(--ur-shadow),
+    elevated-container-shape: var(--ur-radius),
+  ));
+  .mat-mdc-card { border: 1px solid var(--ur-border); }
+  app-page-header h1 { font-weight: 700; letter-spacing: -0.02em; color: var(--ur-ink); }
+}
+
+.ur-card {
+  background: var(--ur-card); border: 1px solid var(--ur-border); border-radius: var(--ur-radius);
+  box-shadow: var(--ur-shadow);
+}
+.ur-pad { padding: 22px 24px; }
+.ur-lift { transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease; }
+.ur-lift:hover { transform: translateY(-3px); box-shadow: var(--ur-shadow-hover); border-color: transparent; }
+
+.ur-hero {
+  position: relative; overflow: hidden; border-radius: 24px; padding: 28px;
+  background: var(--ur-hero); border: 1px solid #e9e6fb;
+  &::after {
+    content: ''; position: absolute; right: -60px; top: -80px; width: 260px; height: 260px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(122, 76, 240, 0.16), transparent 70%); pointer-events: none;
+  }
+}
+
+.ur-title { margin: 0; font: 600 16px/1.4 Roboto, sans-serif; color: var(--ur-ink); letter-spacing: -0.01em; }
+.ur-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.ur-kicker { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ur-muted); }
+.ur-muted { color: var(--ur-muted); font-size: 13px; }
+.ur-grid-12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px; }
+.ur-span-4 { grid-column: span 4; } .ur-span-5 { grid-column: span 5; }
+.ur-span-7 { grid-column: span 7; } .ur-span-8 { grid-column: span 8; }
+@media (max-width: 1000px) { .ur-grid-12 > * { grid-column: 1 / -1; } }
+
+/* ---------- tone helpers (icons, dots, tiles) ---------- */
+@each $t in 'blue', 'green', 'amber', 'violet', 'orange', 'rose', 'slate' {
+  .ur-tone-#{$t} { --tone: var(--ur-#{$t}); --tone-soft: var(--ur-#{$t}-soft); }
+}
+.ur-icon-tile {
+  width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; flex-shrink: 0;
+  background: var(--tone-soft, var(--ur-soft)); color: var(--tone, var(--ur-slate));
+  .mat-icon { font-size: 22px; width: 22px; height: 22px; }
+}
+
+/* ---------- tables ---------- */
+.ur-table {
+  width: 100%;
+  @include mat.table-overrides((
+    background-color: transparent,
+    header-headline-color: var(--ur-muted),
+    header-headline-size: 12px,
+    header-headline-weight: 600,
+    header-container-height: 44px,
+    row-item-container-height: 60px,
+    row-item-outline-color: var(--ur-border),
+  ));
+  th.mat-mdc-header-cell { text-transform: uppercase; letter-spacing: 0.05em; background: #fafbfc; }
+  tr.mat-mdc-row { transition: background 0.15s ease; }
+  tr.mat-mdc-row:hover { background: #f8f9ff; }
+  tr.ur-click { cursor: pointer; }
+}
+.ur-table-card { overflow: hidden; padding: 0; }
+.ur-table-card .mat-mdc-paginator { background: transparent; border-top: 1px solid var(--ur-border); }
+.ur-scroll { overflow-x: auto; }
+
+/* ---------- segmented filter (mat-button-toggle) ---------- */
+.ur-segmented.mat-button-toggle-group {
+  border: 0; border-radius: 999px; padding: 4px; gap: 2px; background: #eceef3;
+  @include mat.button-toggle-overrides((
+    shape: 999px,
+    divider-color: transparent,
+    selected-state-background-color: #ffffff,
+    selected-state-text-color: var(--ur-ink),
+    text-color: var(--ur-muted),
+    height: 36px,
+  ));
+  .mat-button-toggle { border-radius: 999px; border: 0 !important; }
+  .mat-button-toggle-checked { box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12); }
+}
+.ur-count {
+  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; line-height: 1;
+  min-width: 20px; height: 20px; padding: 0 6px; margin-left: 6px; box-sizing: border-box;
+  border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--ur-soft); color: var(--ur-muted);
+}
+.mat-button-toggle-checked .ur-count { background: var(--ur-blue-soft); color: var(--ur-blue); }
+
+/* ---------- inputs on light cards ---------- */
+.ur-search {
+  @include mat.form-field-overrides((
+    outlined-container-shape: 28px,
+    outlined-outline-color: var(--ur-border),
+  ));
+  .mat-mdc-text-field-wrapper { background: var(--ur-card); border-radius: 28px; }
+}
+
+/* ---------- danger buttons ---------- */
+.ur-danger-text { --mat-button-text-label-text-color: var(--ur-rose); }
+.ur-danger-flat {
+  --mat-button-filled-container-color: var(--ur-rose);
+  --mat-button-filled-label-text-color: #fff;
+}
+
+/* ---------- skeletons ---------- */
+.ur-skel {
+  border-radius: 12px; color: transparent !important; pointer-events: none;
+  background: linear-gradient(90deg, #eef0f4 25%, #f7f8fa 50%, #eef0f4 75%);
+  background-size: 200% 100%; animation: urShimmer 1.4s ease-in-out infinite;
+}
+
+/* ---------- motion ---------- */
+@keyframes urRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes urShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+.ur-stagger > * { opacity: 0; animation: urRise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+@for $i from 1 through 12 {
+  .ur-stagger > *:nth-child(#{$i}) { animation-delay: #{($i - 1) * 55}ms; }
+}
+
+/* ---------- dialogs opened by these pages (panelClass: 'ur-dialog') ---------- */
+.ur-dialog {
+  @include mat.dialog-overrides((
+    container-shape: 24px,
+    container-color: #ffffff,
+  ));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ur-page, .ur-stagger > *, .ur-skel { animation: none !important; opacity: 1 !important; }
+  .ur-lift, .ur-lift:hover { transition: none; transform: none; }
+}

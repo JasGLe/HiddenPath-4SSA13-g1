@@ -1,19 +1,23 @@
 package com.hiddenpath.booking.config;
 
+import com.hiddenpath.booking.client.UserReputationClient;
+import com.hiddenpath.booking.client.dto.UserMeResponse;
 import com.hiddenpath.booking.exception.ForbiddenOperationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
 
-/**
- * Extracts the authenticated traveler/guide/admin identity and roles from the Keycloak JWT.
- */
 @Component
 public class CurrentUserService {
+
+    private final UserReputationClient userReputationClient;
+
+    public CurrentUserService(UserReputationClient userReputationClient) {
+        this.userReputationClient = userReputationClient;
+    }
 
     public UUID getCurrentUserId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -21,28 +25,11 @@ public class CurrentUserService {
             throw new ForbiddenOperationException("Authenticated user context is required");
         }
 
-        Object principal = authentication.getPrincipal();
-        if (principal instanceof Jwt jwt) {
-            String sub = jwt.getSubject();
-            if (sub != null && !sub.isBlank()) {
-                try {
-                    return UUID.fromString(sub);
-                } catch (IllegalArgumentException ex) {
-                    throw new ForbiddenOperationException("JWT subject is not a valid UUID: " + sub);
-                }
-            }
+        UserMeResponse me = userReputationClient.getMe();
+        if (me == null || me.id() == null) {
+            throw new ForbiddenOperationException("Unable to resolve user-reputation user ID");
         }
-
-        String name = authentication.getName();
-        if (name != null && !name.isBlank()) {
-            try {
-                return UUID.fromString(name);
-            } catch (IllegalArgumentException ex) {
-                throw new ForbiddenOperationException("Authenticated principal is not a valid UUID: " + name);
-            }
-        }
-
-        throw new ForbiddenOperationException("Unable to determine authenticated user ID");
+        return me.id();
     }
 
     public boolean hasRole(String role) {

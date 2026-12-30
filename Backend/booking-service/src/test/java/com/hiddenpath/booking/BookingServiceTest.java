@@ -35,8 +35,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -192,6 +191,8 @@ class BookingServiceTest {
 
         assertThat(response.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
         verify(outboxService).enqueueBookingEvent(booking, "BookingConfirmed", MessagingNames.BOOKING_CONFIRMED_KEY);
+        verify(outboxService).enqueueDomainEvent(eq(booking), eq("booking.confirmed"),
+                eq(MessagingNames.BOOKING_CONFIRMED_DOMAIN_KEY), isNull());
     }
 
     @Test
@@ -219,6 +220,8 @@ class BookingServiceTest {
 
         assertThat(response.getStatus()).isEqualTo(BookingStatus.CANCELLED);
         verify(outboxService).enqueueBookingEvent(booking, "BookingCancelled", MessagingNames.BOOKING_CANCELLED_KEY);
+        verify(outboxService).enqueueDomainEvent(eq(booking), eq("booking.cancelled"),
+                eq(MessagingNames.BOOKING_CANCELLED_DOMAIN_KEY), any(java.util.Map.class));
     }
 
     @Test
@@ -246,6 +249,8 @@ class BookingServiceTest {
         BookingResponse response = bookingService.validateAttendance(bookingId);
 
         assertThat(response.getStatus()).isEqualTo(BookingStatus.COMPLETED);
+        verify(outboxService).enqueueDomainEvent(eq(booking), eq("booking.completed"),
+                eq(MessagingNames.BOOKING_COMPLETED_DOMAIN_KEY), isNull());
     }
 
     @Test

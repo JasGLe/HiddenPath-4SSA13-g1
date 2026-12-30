@@ -1,14 +1,13 @@
 package com.hiddenpath.userreputationservice.service;
 
-import com.hiddenpath.userreputationservice.client.BookingClient;
-import com.hiddenpath.userreputationservice.client.ExperienceClient;
 import com.hiddenpath.userreputationservice.client.dto.BookingDto;
 import com.hiddenpath.userreputationservice.client.dto.ExperienceDto;
 import com.hiddenpath.userreputationservice.dto.ReviewableExperienceResponse;
 import com.hiddenpath.userreputationservice.entity.User;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
+import com.hiddenpath.userreputationservice.events.projection.BookingReadModel;
+import com.hiddenpath.userreputationservice.events.projection.ExperienceReadModel;
 import com.hiddenpath.userreputationservice.repository.ReviewRepository;
-import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
@@ -25,8 +24,9 @@ import java.util.UUID;
 
 /**
  * Lists the experiences the current traveler is allowed to review, by combining
- * booking-service (COMPLETED bookings), experience-service (still PUBLISHED)
- * and local reviews (not reviewed yet).
+ * COMPLETED bookings, experiences still PUBLISHED and local reviews (not reviewed yet).
+ * Bookings and experiences come from the local snapshots fed by booking.* / experience.*
+ * events, with OpenFeign to booking-service / experience-service as fallback.
  */
 @Slf4j
 @Service
@@ -36,8 +36,8 @@ public class ReviewEligibilityService {
 
     private final UserService userService;
     private final ReviewRepository reviewRepository;
-    private final BookingClient bookingClient;
-    private final ExperienceClient experienceClient;
+    private final BookingReadModel bookings;
+    private final ExperienceReadModel experiences;
 
     public List<ReviewableExperienceResponse> reviewableFor(Jwt jwt) {
         User me = userService.requireCurrentUser(jwt);
@@ -47,7 +47,7 @@ public class ReviewEligibilityService {
 
         // Most recent COMPLETED booking per experience
         Map<UUID, BookingDto> latestByExperience = new LinkedHashMap<>();
-        bookingClient.getByUser(me.getId()).stream()
+        bookings.bookingsOf(me.getId()).stream()
                 .filter(BookingDto::isCompleted)
                 .filter(b -> b.experienceId() != null)
                 .sorted(Comparator.comparing(BookingDto::bookingDate,
@@ -59,13 +59,7 @@ public class ReviewEligibilityService {
             if (reviewRepository.existsByAuthorIdAndExperienceId(me.getId(), booking.experienceId())) {
                 continue;
             }
-            ExperienceDto experience;
-            try {
-                experience = experienceClient.getById(booking.experienceId());
-            } catch (FeignException.NotFound e) {
-                log.debug("Experience {} no longer exists, skipped", booking.experienceId());
-                continue;
-            }
+            ExperienceDto experience = experiences.find(booking.experienceId()).orElse(null);
             if (experience == null || !experience.isPublished()) {
                 continue;
             }

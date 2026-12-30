@@ -5,6 +5,7 @@ import com.hiddenpath.userreputationservice.dto.ReportCreateRequest;
 import com.hiddenpath.userreputationservice.dto.ReportResponse;
 import com.hiddenpath.userreputationservice.dto.ReportUpdateRequest;
 import com.hiddenpath.userreputationservice.entity.enums.ReportStatus;
+import com.hiddenpath.userreputationservice.entity.enums.ReportTargetType;
 import com.hiddenpath.userreputationservice.service.ReportService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -38,8 +39,10 @@ public class ReportController {
     @GetMapping
     public PageResponse<ReportResponse> list(
             @RequestParam(required = false) ReportStatus status,
+            @RequestParam(required = false) ReportTargetType targetType,
+            @RequestParam(required = false) UUID targetId,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return reportService.list(status, pageable);
+        return reportService.list(status, targetType, targetId, pageable);
     }
 
     @PreAuthorize("hasRole('admin')")

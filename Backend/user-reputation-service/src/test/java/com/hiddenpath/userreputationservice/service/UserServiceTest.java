@@ -3,6 +3,7 @@ package com.hiddenpath.userreputationservice.service;
 import com.hiddenpath.userreputationservice.entity.User;
 import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
+import com.hiddenpath.userreputationservice.messaging.event.UserCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
 import org.junit.jupiter.api.Test;
@@ -12,11 +13,15 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.oauth2.jwt.Jwt;
+
+import java.time.Instant;
 
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -48,5 +53,22 @@ class UserServiceTest {
         userService.updateStatus(user.getId(), UserStatus.ACTIVE);
 
         verifyNoInteractions(events);
+    }
+
+    @Test
+    void create_raisesUserCreatedEventForWelcomeEmail() {
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "none").subject("kc-new")
+                .claim("email", "new@h.p").claim("given_name", "Nour").claim("family_name", "B")
+                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build();
+        UUID newId = UUID.randomUUID();
+        when(userRepository.save(any())).thenAnswer(i -> {
+            User u = i.getArgument(0);
+            u.setId(newId);
+            return u;
+        });
+
+        userService.create(jwt, null);
+
+        verify(events).publishEvent(new UserCreatedEvent(newId));
     }
 }

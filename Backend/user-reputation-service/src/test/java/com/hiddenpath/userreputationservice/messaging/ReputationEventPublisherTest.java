@@ -7,7 +7,6 @@ import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.message.NotificationMessage;
-import com.hiddenpath.userreputationservice.messaging.message.ReviewCreatedMessage;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.AmqpConnectException;
 import org.springframework.amqp.core.Message;
@@ -34,14 +33,14 @@ class ReputationEventPublisherTest {
     UUID guideId = UUID.randomUUID();
 
     @Test
-    void reviewCreated_sendsDomainEventAndNotification() {
+    void reviewCreated_sendsNotificationOnly() {
         publisher.onReviewCreated(new ReviewCreatedEvent(UUID.randomUUID(), UUID.randomUUID(), guideId,
                 UUID.randomUUID(), 5, "Great"));
 
-        verify(rabbitTemplate).convertAndSend(eq(REPUTATION_EXCHANGE), eq(REVIEW_CREATED_KEY),
-                argThat((Object o) -> o instanceof ReviewCreatedMessage m && m.guideId().equals(guideId)));
+        // the domain event review.created.v1 goes through the outbox (DomainEventOutbox), not from here
         verify(rabbitTemplate).convertAndSend(eq(NOTIFICATION_EXCHANGE), eq(REVIEW_RECEIVED_KEY),
                 argThat((Object o) -> o instanceof NotificationMessage m && m.type().equals("REVIEW_RECEIVED")));
+        verifyNoMoreInteractions(rabbitTemplate);
     }
 
     @Test

@@ -163,6 +163,12 @@ public class BookingService {
                 "BookingConfirmed",
                 MessagingNames.BOOKING_CONFIRMED_KEY
         );
+        outboxService.enqueueDomainEvent(
+                saved,
+                "booking.confirmed",
+                MessagingNames.BOOKING_CONFIRMED_DOMAIN_KEY,
+                null
+        );
 
         return BookingMapper.toResponse(saved);
     }
@@ -180,6 +186,7 @@ public class BookingService {
             throw new BookingConflictException("This booking cannot be cancelled");
         }
 
+        BookingStatus previousStatus = booking.getStatus();
         booking.setStatus(BookingStatus.CANCELLED);
         Booking saved = bookingRepository.save(booking);
 
@@ -187,6 +194,12 @@ public class BookingService {
                 saved,
                 "BookingCancelled",
                 MessagingNames.BOOKING_CANCELLED_KEY
+        );
+        outboxService.enqueueDomainEvent(
+                saved,
+                "booking.cancelled",
+                MessagingNames.BOOKING_CANCELLED_DOMAIN_KEY,
+                java.util.Map.of("previousStatus", previousStatus.name())
         );
 
         return BookingMapper.toResponse(saved);
@@ -205,6 +218,13 @@ public class BookingService {
 
         booking.setStatus(BookingStatus.COMPLETED);
         Booking saved = bookingRepository.save(booking);
+
+        outboxService.enqueueDomainEvent(
+                saved,
+                "booking.completed",
+                MessagingNames.BOOKING_COMPLETED_DOMAIN_KEY,
+                null
+        );
 
         return BookingMapper.toResponse(saved);
     }

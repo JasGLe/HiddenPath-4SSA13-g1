@@ -1,6 +1,6 @@
 package com.hiddenpath.userreputationservice.service;
 
-import com.hiddenpath.userreputationservice.client.ExperienceClient;
+import com.hiddenpath.userreputationservice.events.projection.ExperienceReadModel;
 import com.hiddenpath.userreputationservice.dto.UserResponse;
 import com.hiddenpath.userreputationservice.entity.User;
 import com.hiddenpath.userreputationservice.entity.enums.TrustLevel;
@@ -36,7 +36,7 @@ class TrustLevelServiceTest {
 
     @Mock UserRepository userRepository;
     @Mock ReviewRepository reviewRepository;
-    @Mock ExperienceClient experienceClient;
+    @Mock ExperienceReadModel experienceReadModel;
     @Mock ApplicationEventPublisher events;
 
     @InjectMocks TrustLevelService trustLevelService;
@@ -62,10 +62,10 @@ class TrustLevelServiceTest {
         when(userRepository.findById(guideId)).thenReturn(Optional.of(guide));
         stats(15, 3.6);
         when(reviewRepository.findDistinctExperienceIdsByGuideId(guideId)).thenReturn(List.of(e1, e2, e3, e4));
-        when(experienceClient.getById(e1)).thenReturn(experience(e1, "PUBLISHED"));
-        when(experienceClient.getById(e2)).thenReturn(experience(e2, "PUBLISHED"));
-        when(experienceClient.getById(e3)).thenReturn(experience(e3, "DRAFT"));
-        when(experienceClient.getById(e4)).thenThrow(notFound(e4)); // removed -> counts as not published
+        when(experienceReadModel.find(e1)).thenReturn(Optional.of(experience(e1, "PUBLISHED")));
+        when(experienceReadModel.find(e2)).thenReturn(Optional.of(experience(e2, "PUBLISHED")));
+        when(experienceReadModel.find(e3)).thenReturn(Optional.of(experience(e3, "DRAFT")));
+        when(experienceReadModel.find(e4)).thenReturn(Optional.empty()); // removed -> counts as not published
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
         UserResponse res = trustLevelService.recompute(guideId);
@@ -81,8 +81,8 @@ class TrustLevelServiceTest {
         when(userRepository.findById(guideId)).thenReturn(Optional.of(guide));
         stats(12, 3.8);
         when(reviewRepository.findDistinctExperienceIdsByGuideId(guideId)).thenReturn(List.of(e1, e2));
-        when(experienceClient.getById(e1)).thenReturn(experience(e1, "PUBLISHED"));
-        when(experienceClient.getById(e2)).thenReturn(experience(e2, "PUBLISHED"));
+        when(experienceReadModel.find(e1)).thenReturn(Optional.of(experience(e1, "PUBLISHED")));
+        when(experienceReadModel.find(e2)).thenReturn(Optional.of(experience(e2, "PUBLISHED")));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
         trustLevelService.recompute(guideId);
@@ -125,7 +125,7 @@ class TrustLevelServiceTest {
 
         assertThatThrownBy(() -> trustLevelService.recompute(guideId))
                 .isInstanceOf(ConflictException.class);
-        verifyNoInteractions(experienceClient);
+        verifyNoInteractions(experienceReadModel);
     }
 
     @Test
@@ -135,7 +135,7 @@ class TrustLevelServiceTest {
 
         assertThatThrownBy(() -> trustLevelService.recompute(guideId))
                 .isInstanceOf(BadRequestException.class);
-        verifyNoInteractions(experienceClient);
+        verifyNoInteractions(experienceReadModel);
     }
 
     @Test
@@ -144,7 +144,7 @@ class TrustLevelServiceTest {
         when(userRepository.findById(guideId)).thenReturn(Optional.of(guide));
         stats(5, 4.0);
         when(reviewRepository.findDistinctExperienceIdsByGuideId(guideId)).thenReturn(List.of(e1));
-        when(experienceClient.getById(e1)).thenThrow(serviceDown(e1));
+        when(experienceReadModel.find(e1)).thenThrow(serviceDown(e1));
 
         assertThatThrownBy(() -> trustLevelService.recompute(guideId))
                 .isInstanceOf(RetryableException.class);

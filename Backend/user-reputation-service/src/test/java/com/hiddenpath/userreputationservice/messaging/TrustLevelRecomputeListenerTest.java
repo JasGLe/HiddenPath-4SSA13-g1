@@ -1,20 +1,18 @@
 package com.hiddenpath.userreputationservice.messaging;
 
+import com.hiddenpath.userreputationservice.events.EventEnvelopeReader;
+import com.hiddenpath.userreputationservice.events.EventTestSupport;
 import com.hiddenpath.userreputationservice.exception.BadRequestException;
 import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
-import com.hiddenpath.userreputationservice.messaging.message.ReviewCreatedMessage;
 import com.hiddenpath.userreputationservice.service.TrustLevelService;
 import feign.Request;
 import feign.RetryableException;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.amqp.AmqpRejectAndDontRequeueException;
+import org.springframework.amqp.core.Message;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
@@ -22,15 +20,16 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
-@ExtendWith(MockitoExtension.class)
 class TrustLevelRecomputeListenerTest {
 
-    @Mock TrustLevelService trustLevelService;
-    @InjectMocks TrustLevelRecomputeListener listener;
+    TrustLevelService trustLevelService = mock(TrustLevelService.class);
+    TrustLevelRecomputeListener listener =
+            new TrustLevelRecomputeListener(trustLevelService, new EventEnvelopeReader(EventTestSupport.JSON));
 
     UUID guideId = UUID.randomUUID();
-    ReviewCreatedMessage message = new ReviewCreatedMessage(UUID.randomUUID(), ReviewCreatedMessage.TYPE,
-            Instant.now(), MessagingNames.SOURCE, UUID.randomUUID(), UUID.randomUUID(), guideId, UUID.randomUUID(), 5);
+    Message message = EventTestSupport.message("review.created", Map.of(
+            "reviewId", UUID.randomUUID(), "experienceId", UUID.randomUUID(),
+            "guideId", guideId, "authorId", UUID.randomUUID(), "rating", 5));
 
     @Test
     void recomputes() {
@@ -58,5 +57,13 @@ class TrustLevelRecomputeListenerTest {
                 .thenThrow(new RetryableException(-1, "Connection refused", Request.HttpMethod.GET, (Long) null, request));
 
         assertThatThrownBy(() -> listener.onReviewCreated(message)).isInstanceOf(RetryableException.class);
+    }
+
+    @Test
+    void withoutGuideId_rejectedToDlq() {
+        Message bad = EventTestSupport.message("review.created", Map.of("reviewId", UUID.randomUUID()));
+
+        assertThatThrownBy(() -> listener.onReviewCreated(bad)).isInstanceOf(AmqpRejectAndDontRequeueException.class);
+        verifyNoInteractions(trustLevelService);
     }
 }

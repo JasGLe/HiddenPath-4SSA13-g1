@@ -11,12 +11,7 @@ public final class MessagingNames {
 
     public static final String SOURCE = "user-reputation-service";
 
-    // Internal domain events of user-reputation
-    public static final String REPUTATION_EXCHANGE = "reputation.events";
-    public static final String REPUTATION_DLX = "reputation.events.dlx";
-    public static final String REVIEW_CREATED_KEY = "reputation.review.created";
-    public static final String TRUST_RECOMPUTE_QUEUE = "user-reputation.trust-recompute";
-    public static final String TRUST_RECOMPUTE_DLQ = "user-reputation.trust-recompute.dlq";
+    // Domain events (review.created → trust recompute…) live on hiddenpath.events: see events.DomainEvents
 
     // Shared notification-service channel
     public static final String NOTIFICATION_EXCHANGE = "hiddenpath.notifications";
@@ -28,4 +23,12 @@ public final class MessagingNames {
     public static final String REVIEW_RECEIVED_KEY = "notification.reputation.review-received";
     public static final String TRUST_LEVEL_CHANGED_KEY = "notification.reputation.trust-level-changed";
     public static final String ACCOUNT_STATUS_CHANGED_KEY = "notification.reputation.account-status-changed";
+    public static final String GUIDE_APPLICATION_DECIDED_KEY = "notification.reputation.guide-application-decided";
+
+    // Async mail service: user-reputation publishes MailRequest, MailListener sends it by SMTP
+    public static final String MAIL_EXCHANGE = "hiddenpath.mail";
+    public static final String MAIL_DLX = "hiddenpath.mail.dlx";
+    public static final String MAIL_QUEUE = "user-reputation.mail";
+    public static final String MAIL_DLQ = "user-reputation.mail.dlq";
+    public static final String MAIL_BINDING = "mail.reputation.#";
 }

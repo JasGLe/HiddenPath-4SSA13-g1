@@ -2,6 +2,7 @@ package com.hiddenpath.userreputationservice.messaging;
 
 import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
+import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
@@ -101,6 +102,21 @@ public class NotificationMessageFactory {
         }
 
         return build(e.userId(), NotificationMessage.ACCOUNT_STATUS_CHANGED, title, text, data);
+    }
+
+    /** The user's guide application was approved or rejected. */
+    public NotificationMessage guideApplicationDecided(GuideApplicationDecidedEvent e) {
+        String title = e.approved() ? "You are now a guide" : "Your guide application was not accepted";
+        String text = e.approved()
+                ? "Welcome aboard! Your guide application was approved. Log in again to see your guide space."
+                : "Your guide application was rejected.";
+        if (e.adminNote() != null && !e.adminNote().isBlank()) {
+            text += " Note from the team: \"" + e.adminNote().strip() + "\"";
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("applicationId", e.applicationId());
+        data.put("approved", e.approved());
+        return build(e.userId(), NotificationMessage.GUIDE_APPLICATION_DECIDED, title, text, data);
     }
 
     private NotificationMessage build(UUID recipient, String type, String title, String text,
