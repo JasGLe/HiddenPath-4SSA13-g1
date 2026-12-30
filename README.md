@@ -224,6 +224,7 @@ Collection Postman du parcours de démonstration (31 requêtes avec leurs vérif
 |---|---|---|
 | `/app/experiences/{id}/insights` | guide propriétaire, admin | score de qualité et conseils, vérification de modération avant soumission, dernier rapport, prix conseillé, historique des statuts |
 | `/app/experiences/notifications` | authentifié | boîte de réception, notifications en direct, détail des rejets, langue de lecture, types en sourdine |
+| `/admin/experiences/dashboard` | admin | tableau de bord sans terme technique : état général, expériences à valider, chiffres par statut, notifications |
 | `/admin/experiences/operations` | admin | outbox, disjoncteurs et pannes simulées, trace d'une requête, statistiques des notifications |
 
 ### Cycle de vie d'une expérience
