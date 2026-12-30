@@ -2,6 +2,7 @@ package com.hiddenpath.userreputationservice.messaging;
 
 import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.SuspensionAppealDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
 import lombok.extern.slf4j.Slf4j;
@@ -58,6 +59,12 @@ public class ReputationEventPublisher {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onGuideApplicationDecided(GuideApplicationDecidedEvent e) {
         send(NOTIFICATION_EXCHANGE, GUIDE_APPLICATION_DECIDED_KEY, notifications.guideApplicationDecided(e));
+    }
+
+    /** Suspension appeal accepted or rejected: notification to the user who appealed. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onAppealDecided(SuspensionAppealDecidedEvent e) {
+        send(NOTIFICATION_EXCHANGE, APPEAL_DECIDED_KEY, notifications.appealDecided(e));
     }
 
     private void send(String exchange, String routingKey, Object payload) {

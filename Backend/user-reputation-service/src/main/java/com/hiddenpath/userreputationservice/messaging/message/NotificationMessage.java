@@ -22,4 +22,5 @@ public record NotificationMessage(
     public static final String TRUST_LEVEL_CHANGED = "TRUST_LEVEL_CHANGED";
     public static final String ACCOUNT_STATUS_CHANGED = "ACCOUNT_STATUS_CHANGED";
     public static final String GUIDE_APPLICATION_DECIDED = "GUIDE_APPLICATION_DECIDED";
+    public static final String APPEAL_DECIDED = "APPEAL_DECIDED";
 }

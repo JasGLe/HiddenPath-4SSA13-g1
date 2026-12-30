@@ -5,6 +5,7 @@ import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
 import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.SuspensionAppealDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.message.NotificationMessage;
@@ -88,7 +89,7 @@ public class NotificationMessageFactory {
         if (e.trigger() == StatusChangeTrigger.AUTO_REPORT_THRESHOLD) {
             title = "Your account has been suspended";
             text = "Your account was suspended after " + e.confirmedReports()
-                    + " confirmed reports in the last " + windowDays + " days. Contact support to appeal.";
+                    + " confirmed reports in the last " + windowDays + " days. If this is a mistake, you can appeal in the app.";
         } else if (e.newStatus() == UserStatus.ACTIVE) {
             title = "Your account is active again";
             text = "An administrator changed your account status from " + e.previousStatus()
@@ -116,13 +117,25 @@ public class NotificationMessageFactory {
         String text = e.approved()
                 ? "Welcome aboard! Your guide application was approved. Log in again to see your guide space."
                 : "Your guide application was rejected.";
-        if (e.adminNote() != null && !e.adminNote().isBlank()) {
-            text += " Note from the team: \"" + e.adminNote().strip() + "\"";
-        }
+        text += teamNote(e.adminNote());
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("applicationId", e.applicationId());
         data.put("approved", e.approved());
         return build(e.userId(), NotificationMessage.GUIDE_APPLICATION_DECIDED, title, text, data);
+    }
+
+    /** The user's suspension appeal was accepted or rejected. */
+    public NotificationMessage appealDecided(SuspensionAppealDecidedEvent e) {
+        String title = e.accepted() ? "Your appeal was accepted" : "Your appeal was rejected";
+        String text = (e.accepted()
+                ? "Your suspension was lifted and your account is active again."
+                : "An administrator reviewed your appeal and kept the suspension of your account.")
+                + teamNote(e.adminNote());
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("appealId", e.appealId());
+        data.put("accepted", e.accepted());
+        return build(e.userId(), NotificationMessage.APPEAL_DECIDED, title, text, data);
     }
 
     private NotificationMessage build(UUID recipient, String type, String title, String text,
@@ -134,6 +147,10 @@ public class NotificationMessageFactory {
     /** notification-service finds a user's notifications by the "sub" of their token. */
     private String keycloakId(UUID userId) {
         return users.findById(userId).map(User::getKeycloakId).orElse(userId.toString());
+    }
+
+    private static String teamNote(String adminNote) {
+        return adminNote == null || adminNote.isBlank() ? "" : " Note from the team: \"" + adminNote.strip() + "\"";
     }
 
     private static String preview(String comment) {

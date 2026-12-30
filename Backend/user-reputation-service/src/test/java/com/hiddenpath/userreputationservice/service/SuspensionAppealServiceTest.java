@@ -9,6 +9,7 @@ import com.hiddenpath.userreputationservice.entity.enums.AppealStatus;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
 import com.hiddenpath.userreputationservice.exception.BadRequestException;
 import com.hiddenpath.userreputationservice.exception.ConflictException;
+import com.hiddenpath.userreputationservice.messaging.event.SuspensionAppealDecidedEvent;
 import com.hiddenpath.userreputationservice.repository.SuspensionAppealRepository;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +20,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.Jwt;
 
@@ -37,6 +39,7 @@ class SuspensionAppealServiceTest {
     @Mock SuspensionAppealRepository appeals;
     @Mock UserRepository users;
     @Mock UserService userService;
+    @Mock ApplicationEventPublisher events;
     @InjectMocks SuspensionAppealService service;
 
     Jwt jwt = GuideApplicationServiceTest.jwt("kc-lina", "traveler");
@@ -80,6 +83,9 @@ class SuspensionAppealServiceTest {
         assertThat(r.decidedAt()).isNotNull();
         assertThatThrownBy(() -> service.decide(appeal.getId(), new AppealDecisionRequest(AppealStatus.REJECTED, null)))
                 .isInstanceOf(ConflictException.class);
+        verify(events, times(1)).publishEvent(
+                new SuspensionAppealDecidedEvent(appeal.getId(), lina.getId(), true, "Sorry"));
+        verifyNoMoreInteractions(events);
     }
 
     @Test
@@ -89,6 +95,8 @@ class SuspensionAppealServiceTest {
         assertThat(appeal.getStatus()).isEqualTo(AppealStatus.REJECTED);
         assertThat(appeal.getAdminNote()).isEqualTo("Confirmed by three people");
         verify(userService, never()).updateStatus(any(), any());
+        verify(events).publishEvent(new SuspensionAppealDecidedEvent(appeal.getId(), lina.getId(), false,
+                "Confirmed by three people"));
     }
 
     @Test
@@ -100,5 +108,6 @@ class SuspensionAppealServiceTest {
                 .isInstanceOf(BadRequestException.class);
         assertThat(appeal.getStatus()).isEqualTo(AppealStatus.PENDING);
         verify(userService, never()).updateStatus(any(), any());
+        verifyNoInteractions(events);
     }
 }

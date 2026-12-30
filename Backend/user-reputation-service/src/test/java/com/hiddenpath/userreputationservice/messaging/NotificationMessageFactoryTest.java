@@ -4,6 +4,7 @@ import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
 import com.hiddenpath.userreputationservice.entity.enums.TrustLevel;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.SuspensionAppealDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.message.NotificationMessage;
@@ -119,5 +120,22 @@ class NotificationMessageFactoryTest {
 
         assertThat(m.title()).isEqualTo("Your guide application was not accepted");
         assertThat(m.message()).isEqualTo("Your guide application was rejected.");
+    }
+
+    @Test
+    void appealDecided_rejectedWithNote_andAcceptedWithout() {
+        NotificationMessage no = factory.appealDecided(
+                new SuspensionAppealDecidedEvent(UUID.randomUUID(), userId, false, " Three people confirmed it "));
+        assertThat(no.type()).isEqualTo("APPEAL_DECIDED");
+        assertThat(no.title()).isEqualTo("Your appeal was rejected");
+        assertThat(no.message()).isEqualTo("An administrator reviewed your appeal and kept the suspension of your "
+                + "account. Note from the team: \"Three people confirmed it\"");
+        assertThat(no.data()).containsEntry("accepted", false);
+
+        NotificationMessage yes = factory.appealDecided(
+                new SuspensionAppealDecidedEvent(UUID.randomUUID(), userId, true, null));
+        assertThat(yes.title()).isEqualTo("Your appeal was accepted");
+        assertThat(yes.message()).isEqualTo("Your suspension was lifted and your account is active again.");
+        assertThat(yes.data()).containsEntry("accepted", true);
     }
 }

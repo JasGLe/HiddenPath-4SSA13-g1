@@ -11,9 +11,11 @@ import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
 import com.hiddenpath.userreputationservice.exception.BadRequestException;
 import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
+import com.hiddenpath.userreputationservice.messaging.event.SuspensionAppealDecidedEvent;
 import com.hiddenpath.userreputationservice.repository.SuspensionAppealRepository;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -33,6 +35,7 @@ public class SuspensionAppealService {
     private final SuspensionAppealRepository appeals;
     private final UserRepository users;
     private final UserService userService;
+    private final ApplicationEventPublisher events;
 
     public AppealResponse submit(Jwt jwt, AppealCreateRequest req) {
         User user = userService.requireCurrentUser(jwt);
@@ -65,7 +68,10 @@ public class SuspensionAppealService {
         return PageResponse.from(page.map(AppealResponse::from));
     }
 
-    /** ACCEPTED reactivates the account, which notifies and emails the user like any status change. */
+    /**
+     * The user is notified of the decision. ACCEPTED also reactivates the account, which notifies and
+     * emails them like any status change (notification-service then shows only the decision as unread).
+     */
     public AppealResponse decide(UUID id, AppealDecisionRequest req) {
         if (req.status() == AppealStatus.PENDING) {
             throw new BadRequestException("Decision must be ACCEPTED or REJECTED");
@@ -85,6 +91,9 @@ public class SuspensionAppealService {
         appeal.setStatus(req.status());
         appeal.setAdminNote(req.adminNote());
         appeal.setDecidedAt(Instant.now());
-        return AppealResponse.from(appeals.save(appeal));
+        SuspensionAppeal saved = appeals.save(appeal);
+        events.publishEvent(new SuspensionAppealDecidedEvent(saved.getId(), saved.getUser().getId(),
+                req.status() == AppealStatus.ACCEPTED, req.adminNote()));
+        return AppealResponse.from(saved);
     }
 }
