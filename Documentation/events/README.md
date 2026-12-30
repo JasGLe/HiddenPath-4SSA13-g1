@@ -66,6 +66,7 @@ AMQP properties: `content_type=application/json`, `delivery_mode=2` (persistent)
 | `guide.trust-level-changed.v1` | trust level recomputed and changed | `guideId`, `previousLevel`, `newLevel`, `direction` (UPGRADE/DOWNGRADE), `totalReviews`, `averageRating`, `publishedExperiences` |
 | `guide.application-decided.v1` | admin approves/rejects a guide application | `applicationId`, `userId`, `approved` |
 | `review.created.v1` | review saved | `reviewId`, `experienceId`, `guideId`, `authorId`, `rating` |
+| `review.deleted.v1` | review deleted by its author or an admin | `reviewId`, `experienceId`, `guideId`, `authorId` |
 
 `userId`/`guideId` = user-reputation `User.id` (same id as `booking.userId`), except in `guide.suspended.v1`:
 its `guideId` is the Keycloak id, which is what experience-service stores as `Experience.guideId`.

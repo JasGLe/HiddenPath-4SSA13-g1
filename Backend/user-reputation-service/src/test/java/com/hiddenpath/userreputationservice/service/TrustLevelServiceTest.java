@@ -5,7 +5,6 @@ import com.hiddenpath.userreputationservice.dto.UserResponse;
 import com.hiddenpath.userreputationservice.entity.User;
 import com.hiddenpath.userreputationservice.entity.enums.TrustLevel;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
-import com.hiddenpath.userreputationservice.exception.BadRequestException;
 import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
 import com.hiddenpath.userreputationservice.repository.ReviewRepository;
@@ -144,13 +143,19 @@ class TrustLevelServiceTest {
     }
 
     @Test
-    void recompute_tooFewReviews() {
+    void recompute_tooFewReviewsLeft_backToNewcomer() {
+        guide.setTrustLevel(TrustLevel.BRONZE);
         when(userRepository.findByAnyId(guideId)).thenReturn(Optional.of(guide));
-        stats(2, 5.0);
+        stats(0, 0);
+        when(reviewRepository.findDistinctExperienceIdsByGuideId(guideId)).thenReturn(List.of());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        assertThatThrownBy(() -> trustLevelService.recompute(guideId))
-                .isInstanceOf(BadRequestException.class);
-        verifyNoInteractions(experienceReadModel);
+        assertThat(trustLevelService.recompute(guideId).trustLevel()).isEqualTo(TrustLevel.NEWCOMER);
+
+        ArgumentCaptor<TrustLevelChangedEvent> captor = ArgumentCaptor.forClass(TrustLevelChangedEvent.class);
+        verify(events).publishEvent(captor.capture());
+        assertThat(captor.getValue().direction()).isEqualTo("DOWNGRADE");
+        assertThat(captor.getValue().totalReviews()).isZero();
     }
 
     @Test

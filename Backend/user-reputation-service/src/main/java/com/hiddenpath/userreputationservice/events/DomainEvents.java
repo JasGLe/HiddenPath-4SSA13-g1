@@ -20,6 +20,7 @@ public final class DomainEvents {
     public static final String GUIDE_TRUST_LEVEL_CHANGED = "guide.trust-level-changed";
     public static final String GUIDE_APPLICATION_DECIDED = "guide.application-decided";
     public static final String REVIEW_CREATED = "review.created";
+    public static final String REVIEW_DELETED = "review.deleted";
 
     // ---- consumed by user-reputation (published by booking-service / experience-service) ----
     public static final String BOOKING_CONFIRMED = "booking.confirmed";

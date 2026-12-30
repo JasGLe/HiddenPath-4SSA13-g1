@@ -5,7 +5,6 @@ import com.hiddenpath.userreputationservice.entity.User;
 import com.hiddenpath.userreputationservice.entity.enums.TrustLevel;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
 import com.hiddenpath.userreputationservice.events.projection.ExperienceReadModel;
-import com.hiddenpath.userreputationservice.exception.BadRequestException;
 import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
 import com.hiddenpath.userreputationservice.repository.ReviewRepository;
@@ -30,8 +29,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class TrustLevelService {
 
-    static final long MIN_REVIEWS = 3;
-
     private final UserRepository userRepository;
     private final ReviewRepository reviewRepository;
     private final ExperienceReadModel experienceReadModel;
@@ -49,9 +46,6 @@ public class TrustLevelService {
 
         ReviewRepository.ReputationStats stats = reviewRepository.computeStats(guideId);
         long total = stats == null || stats.getTotal() == null ? 0 : stats.getTotal();
-        if (total < MIN_REVIEWS) {
-            throw new BadRequestException("Need at least " + MIN_REVIEWS + " reviews to compute a trust level");
-        }
         double average = stats.getAverage() == null ? 0 : stats.getAverage();
 
         long published = countPublishedExperiences(reviewRepository.findDistinctExperienceIdsByGuideId(guideId));

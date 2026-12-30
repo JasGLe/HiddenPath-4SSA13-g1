@@ -15,6 +15,7 @@ import com.hiddenpath.userreputationservice.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
@@ -158,6 +159,34 @@ class ReviewServiceTest {
         assertThatThrownBy(() -> reviewService.create(null, req)).isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> reviewService.create(null, req)).isInstanceOf(ResourceNotFoundException.class);
         verify(reviewRepository, never()).save(any());
+    }
+
+    private Review review(User by) {
+        Review review = Review.builder().id(UUID.randomUUID()).author(by).experienceId(experienceId)
+                .guideId(guideId).rating(1).build();
+        when(reviewRepository.findById(review.getId())).thenReturn(Optional.of(review));
+        return review;
+    }
+
+    @Test
+    void delete_ownReview_raisesReviewDeleted() {
+        Review review = review(author);
+
+        reviewService.delete(review.getId(), null, false);
+
+        verify(reviewRepository).delete(review);
+        verify(events).publishEvent(new ReviewChangedEvent(ReviewChangedEvent.Change.DELETED, review.getId(),
+                experienceId, guideId, author.getId()));
+    }
+
+    @Test
+    void delete_someoneElsesReview_isRefused() {
+        Review review = review(guide());
+
+        assertThatThrownBy(() -> reviewService.delete(review.getId(), null, false))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(reviewRepository, never()).delete(any(Review.class));
+        verifyNoInteractions(events);
     }
 
     private User guide() {

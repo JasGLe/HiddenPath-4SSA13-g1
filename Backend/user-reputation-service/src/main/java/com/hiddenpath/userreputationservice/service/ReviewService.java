@@ -15,6 +15,7 @@ import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
 import com.hiddenpath.userreputationservice.repository.ReviewRepository;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
@@ -119,6 +120,7 @@ public class ReviewService {
             }
         }
         reviewRepository.delete(review);
+        events.publishEvent(ReviewChangedEvent.of(ReviewChangedEvent.Change.DELETED, review));
     }
 
     @Transactional(readOnly = true)

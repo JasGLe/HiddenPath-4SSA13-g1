@@ -7,6 +7,7 @@ import com.hiddenpath.userreputationservice.events.DomainEvents;
 import com.hiddenpath.userreputationservice.events.EventEnvelope;
 import com.hiddenpath.userreputationservice.events.projection.ExperienceSnapshotRepository;
 import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserCreatedEvent;
@@ -133,6 +134,18 @@ public class DomainEventOutbox {
         payload.put("authorId", e.authorId());
         payload.put("rating", e.rating());
         add(REVIEW_CREATED, e.reviewId(), payload);
+    }
+
+    @EventListener
+    public void onReviewChanged(ReviewChangedEvent e) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("reviewId", e.reviewId());
+        payload.put("experienceId", e.experienceId());
+        payload.put("guideId", e.guideId());
+        payload.put("authorId", e.authorId());
+        add(switch (e.change()) {
+            case DELETED -> REVIEW_DELETED;
+        }, e.reviewId(), payload);
     }
 
     private void add(String type, UUID aggregateId, Map<String, Object> payload) {

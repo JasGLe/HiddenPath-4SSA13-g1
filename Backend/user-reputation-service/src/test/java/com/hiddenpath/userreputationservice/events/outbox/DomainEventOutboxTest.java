@@ -10,6 +10,7 @@ import com.hiddenpath.userreputationservice.events.EventEnvelope;
 import com.hiddenpath.userreputationservice.events.EventTestSupport;
 import com.hiddenpath.userreputationservice.events.projection.ExperienceSnapshotRepository;
 import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserCreatedEvent;
@@ -154,6 +155,17 @@ class DomainEventOutboxTest {
         assertThat(row.getRoutingKey()).isEqualTo("review.created.v1");
         assertThat(envelope(row).payload().get("guideId").asString()).isEqualTo(guideId.toString());
         assertThat(row.getEnvelope()).doesNotContain("private comment");
+    }
+
+    @Test
+    void reviewDeleted_hasGuideIdForTheTrustRecompute() {
+        UUID guideId = UUID.randomUUID();
+        outbox.onReviewChanged(new ReviewChangedEvent(ReviewChangedEvent.Change.DELETED, UUID.randomUUID(),
+                UUID.randomUUID(), guideId, userId));
+
+        OutboxEvent row = saved();
+        assertThat(row.getRoutingKey()).isEqualTo("review.deleted.v1");
+        assertThat(envelope(row).payload().get("guideId").asString()).isEqualTo(guideId.toString());
     }
 
     @Test
