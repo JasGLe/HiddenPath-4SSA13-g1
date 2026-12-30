@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, linkedSignal } from '@angular/core';
 
 const GRADIENTS = [
   ['#2f6bff', '#7a4cf0'], ['#12a150', '#0ea5a4'], ['#e08a00', '#ea5a0c'],
@@ -9,7 +9,7 @@ const GRADIENTS = [
 @Component({
   selector: 'app-avatar',
   template: `
-    @if (src()) { <img [src]="src()" alt="" [style.width.px]="size()" [style.height.px]="size()"> }
+    @if (src() && !broken()) { <img [src]="src()" alt="" (error)="broken.set(true)" [style.width.px]="size()" [style.height.px]="size()"> }
     @else {
       <span class="initials" [style.width.px]="size()" [style.height.px]="size()" [style.font-size.px]="size() * 0.38"
             [style.background]="bg()">{{ initials() }}</span>
@@ -29,6 +29,8 @@ export class Avatar {
   readonly src = input<string | null | undefined>(null);
   readonly size = input(40);
   readonly ring = input(false);
+  /** The picture did not load: the initials are shown instead. */
+  readonly broken = linkedSignal({ source: this.src, computation: () => false });
   protected readonly initials = computed(() =>
     this.name().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('') || '?');
   protected readonly bg = computed(() => {
