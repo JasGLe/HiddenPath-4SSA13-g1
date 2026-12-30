@@ -58,8 +58,21 @@ public class Experience {
     @Column(columnDefinition = "TEXT")
     private String validationReport;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    // ---- denormalized counters fed by events (nullable: added to an existing table by ddl-auto=update) ----
 
+    /** Average rating of the reviews (review.created.v1), null without review. */
+    private Double averageRating;
+
+    /** Number of reviews received (review.created.v1). */
+    private Integer reviewCount;
+
+    /** Bookings currently confirmed (booking.confirmed.v1 minus cancellations of confirmed bookings). */
+    private Integer confirmedBookings;
+
+    /** Bookings completed (booking.completed.v1). */
+    private Integer completedBookings;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "category_id", nullable = false)
     private Category category;
 
