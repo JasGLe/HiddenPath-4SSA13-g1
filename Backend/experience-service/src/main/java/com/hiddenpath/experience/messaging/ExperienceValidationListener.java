@@ -56,7 +56,8 @@ public class ExperienceValidationListener {
     /** Runs inside the processor's transaction. */
     void handle(EventEnvelope envelope) {
         UUID experienceId = uuid(envelope, "experienceId");
-        Experience e = experienceRepository.findById(experienceId).orElse(null);
+        // locked: an administrator may publish or reject the same experience at the same time
+        Experience e = experienceRepository.findForUpdate(experienceId).orElse(null);
         if (e == null) {
             log.warn("Validation ignoree : experience {} introuvable", experienceId);
             return;
