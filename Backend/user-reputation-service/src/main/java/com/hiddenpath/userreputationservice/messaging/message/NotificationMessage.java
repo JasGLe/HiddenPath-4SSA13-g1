@@ -23,4 +23,5 @@ public record NotificationMessage(
     public static final String ACCOUNT_STATUS_CHANGED = "ACCOUNT_STATUS_CHANGED";
     public static final String GUIDE_APPLICATION_DECIDED = "GUIDE_APPLICATION_DECIDED";
     public static final String APPEAL_DECIDED = "APPEAL_DECIDED";
+    public static final String REVIEW_REPLIED = "REVIEW_REPLIED";
 }

@@ -12,6 +12,7 @@ import com.hiddenpath.userreputationservice.entity.enums.ReportStatus;
 import com.hiddenpath.userreputationservice.entity.enums.ReportTargetType;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
 import com.hiddenpath.userreputationservice.exception.ConflictException;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewRepliedEvent;
 import com.hiddenpath.userreputationservice.service.ModerationService;
 import com.hiddenpath.userreputationservice.service.ReportService;
 import com.hiddenpath.userreputationservice.service.ReviewService;
@@ -34,7 +35,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /** Filters used by the Angular back office: admin user list, reviews by author, reports by target. */
 @DataJpaTest
@@ -50,6 +54,7 @@ class BackOfficeQueriesTest {
     @Autowired ReviewRepository reviewRepository;
     @Autowired ReportRepository reportRepository;
 
+    ApplicationEventPublisher events;
     UserService userService;
     ReviewService reviewService;
     ReportService reportService;
@@ -58,7 +63,7 @@ class BackOfficeQueriesTest {
 
     @BeforeEach
     void setUp() {
-        ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+        events = mock(ApplicationEventPublisher.class);
         userService = new UserService(userRepository, events, null);
         reviewService = new ReviewService(reviewRepository, userRepository, userService, null, null, events);
         reportService = new ReportService(reportRepository, reviewRepository, userRepository, userService,
@@ -191,6 +196,7 @@ class BackOfficeQueriesTest {
         }
         reviewService.reply(id, jwtOf(youssef), "Thanks");
         assertThat(reviewService.reply(id, jwtOf(youssef), "  Thank you! ").guideReply()).isEqualTo("Thank you!");
+        verify(events, times(1)).publishEvent(any(ReviewRepliedEvent.class)); // editing the reply does not notify again
         assertThat(reviewService.search(null, youssef.getId(), null, false, null, false, PageRequest.of(0, 20)).content())
                 .singleElement().satisfies(r -> {
                     assertThat(r.guideReply()).isEqualTo("Thank you!");

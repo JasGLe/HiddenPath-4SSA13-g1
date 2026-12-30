@@ -17,6 +17,7 @@ import com.hiddenpath.userreputationservice.repository.ReviewRepository;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewRepliedEvent;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -127,7 +128,7 @@ public class ReviewService {
                 .map(User::getId).filter(userId::equals).isPresent();
     }
 
-    /** One public reply per review, by the reviewed guide; replying again replaces the text. */
+    /** One public reply per review, by the reviewed guide; replying again replaces the text, without a new notification. */
     public ReviewResponse reply(UUID id, Jwt jwt, String text) {
         Review review = find(id);
         if (!isCaller(jwt, review.getGuideId())) {
@@ -136,9 +137,15 @@ public class ReviewService {
         if (review.isHidden()) {
             throw new ConflictException("This review was hidden by a moderator");
         }
+        boolean firstReply = review.getGuideReply() == null;
         review.setGuideReply(text.strip());
         review.setGuideRepliedAt(Instant.now());
-        return ReviewResponse.from(reviewRepository.save(review));
+        Review saved = reviewRepository.save(review);
+        if (firstReply) {
+            events.publishEvent(new ReviewRepliedEvent(saved.getId(), saved.getExperienceId(),
+                    saved.getAuthor().getId(), saved.getGuideReply()));
+        }
+        return ReviewResponse.from(saved);
     }
 
     /** By the guide who wrote it, or by an admin. */

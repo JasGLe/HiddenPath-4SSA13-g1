@@ -2,6 +2,7 @@ package com.hiddenpath.userreputationservice.messaging;
 
 import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewRepliedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.SuspensionAppealDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
@@ -65,6 +66,12 @@ public class ReputationEventPublisher {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onAppealDecided(SuspensionAppealDecidedEvent e) {
         send(NOTIFICATION_EXCHANGE, APPEAL_DECIDED_KEY, notifications.appealDecided(e));
+    }
+
+    /** The guide replied to a review: notification to its author. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onReviewReplied(ReviewRepliedEvent e) {
+        send(NOTIFICATION_EXCHANGE, REVIEW_REPLIED_KEY, notifications.reviewReplied(e));
     }
 
     private void send(String exchange, String routingKey, Object payload) {

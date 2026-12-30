@@ -25,6 +25,7 @@ public final class MessagingNames {
     public static final String ACCOUNT_STATUS_CHANGED_KEY = "notification.reputation.account-status-changed";
     public static final String GUIDE_APPLICATION_DECIDED_KEY = "notification.reputation.guide-application-decided";
     public static final String APPEAL_DECIDED_KEY = "notification.reputation.appeal-decided";
+    public static final String REVIEW_REPLIED_KEY = "notification.reputation.review-replied";
 
     // Async mail service: user-reputation publishes MailRequest, MailListener sends it by SMTP
     public static final String MAIL_EXCHANGE = "hiddenpath.mail";

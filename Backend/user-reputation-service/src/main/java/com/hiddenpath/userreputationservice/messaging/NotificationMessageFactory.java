@@ -5,6 +5,7 @@ import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
 import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewRepliedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.SuspensionAppealDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
@@ -136,6 +137,15 @@ public class NotificationMessageFactory {
         data.put("appealId", e.appealId());
         data.put("accepted", e.accepted());
         return build(e.userId(), NotificationMessage.APPEAL_DECIDED, title, text, data);
+    }
+
+    /** The guide replied to the traveler's review. */
+    public NotificationMessage reviewReplied(ReviewRepliedEvent e) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("reviewId", e.reviewId());
+        data.put("experienceId", e.experienceId());
+        return build(e.authorId(), NotificationMessage.REVIEW_REPLIED, "The guide replied to your review",
+                "\"" + preview(e.reply()) + "\"", data);
     }
 
     private NotificationMessage build(UUID recipient, String type, String title, String text,
