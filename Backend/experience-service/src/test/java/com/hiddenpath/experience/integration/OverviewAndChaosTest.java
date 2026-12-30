@@ -18,6 +18,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
 import java.util.Map;
 
 import static com.hiddenpath.experience.integration.ExperienceIntegrationService.GUIDE_SERVICE;
@@ -128,19 +130,21 @@ class OverviewAndChaosTest {
 
     @Test
     void theServicesAreCalledInParallel() {
+        // each call waits for the other one to be in flight: sequential calls would time out and degrade
+        CyclicBarrier bothInFlight = new CyclicBarrier(2);
         when(reputationClient.getReputation(GUIDE_A)).thenAnswer(i -> {
-            Thread.sleep(250);
+            bothInFlight.await(5, TimeUnit.SECONDS);
             return new ReputationDto(GUIDE_A, 4.6, 9, Map.of());
         });
         when(guideClient.getGuide(7L)).thenAnswer(i -> {
-            Thread.sleep(250);
+            bothInFlight.await(5, TimeUnit.SECONDS);
             return Map.of("id", 7);
         });
 
         Overview result = overview.overview(experience.getId(), 7L, null, null);
 
         assertThat(result.degraded()).isFalse();
-        assertThat(result.elapsedMs()).isLessThan(450);
+        assertThat(result.unavailableServices()).isEmpty();
     }
 
     @Test
