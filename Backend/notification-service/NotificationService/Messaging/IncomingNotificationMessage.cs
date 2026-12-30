@@ -34,4 +34,15 @@ public class IncomingNotificationMessage
             ? value.GetString()
             : null;
     }
+
+    /// <summary>Reads a boolean property of <see cref="Data"/>, or null.</summary>
+    public bool? DataBool(string name)
+    {
+        if (Data is not { ValueKind: JsonValueKind.Object } data)
+            return null;
+
+        return data.TryGetProperty(name, out var value) && value.ValueKind is (JsonValueKind.True or JsonValueKind.False)
+            ? value.GetBoolean()
+            : null;
+    }
 }

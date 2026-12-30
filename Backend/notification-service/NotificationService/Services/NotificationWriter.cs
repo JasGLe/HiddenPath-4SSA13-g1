@@ -18,6 +18,7 @@ public enum StoreResult
 /// - a delivery whose eventId is already stored is ignored (at-least-once safe);
 /// - a new TRUST_LEVEL_CHANGED marks the user's older unread TRUST_LEVEL_CHANGED as read;
 /// - an ACCOUNT_STATUS_CHANGED to BANNED marks all the user's other unread notifications as read;
+/// - an accepted APPEAL_DECIDED marks the user's unread ACCOUNT_STATUS_CHANGED (suspended, active again) as read;
 /// - an automatic notification of a type muted by the user is stored already read and is not pushed live;
 /// - every other stored notification is announced to the user's live connections.
 /// </summary>
@@ -157,6 +158,12 @@ public class NotificationWriter
         {
             // A banned account: only the ban notice stays unread.
             await _store.MarkUnreadAsReadAsync(message.UserId, null, stored.Id!, cancellationToken);
+        }
+        else if (message.Type == NotificationTypes.AppealDecided && message.DataBool("accepted") == true)
+        {
+            // The decision already says that the suspension is over.
+            await _store.MarkUnreadAsReadAsync(
+                message.UserId, NotificationTypes.AccountStatusChanged, stored.Id!, cancellationToken);
         }
     }
 }

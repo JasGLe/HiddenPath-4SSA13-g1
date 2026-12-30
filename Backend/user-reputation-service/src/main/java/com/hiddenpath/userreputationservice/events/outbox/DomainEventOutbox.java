@@ -1,12 +1,19 @@
 package com.hiddenpath.userreputationservice.events.outbox;
 
+import com.hiddenpath.userreputationservice.entity.User;
+import com.hiddenpath.userreputationservice.entity.enums.GuideApplicationStatus;
+import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
 import com.hiddenpath.userreputationservice.events.DomainEvents;
 import com.hiddenpath.userreputationservice.events.EventEnvelope;
+import com.hiddenpath.userreputationservice.events.projection.ExperienceSnapshotRepository;
 import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
+import com.hiddenpath.userreputationservice.repository.GuideApplicationRepository;
+import com.hiddenpath.userreputationservice.repository.UserRepository;
 import com.hiddenpath.userreputationservice.security.BearerTokens;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,6 +40,9 @@ public class DomainEventOutbox {
 
     private final OutboxEventRepository outbox;
     private final JsonMapper jsonMapper;
+    private final UserRepository users;
+    private final GuideApplicationRepository guideApplications;
+    private final ExperienceSnapshotRepository experiences;
 
     @EventListener
     public void onUserCreated(UserCreatedEvent e) {
@@ -50,6 +60,37 @@ public class DomainEventOutbox {
         payload.put("trigger", e.trigger());
         payload.put("confirmedReports", e.confirmedReports());
         add(USER_STATUS_CHANGED, e.userId(), payload);
+
+        if (e.newStatus() != UserStatus.ACTIVE) {
+            users.findById(e.userId()).ifPresent(user -> addGuideSuspended(user, e.newStatus()));
+        }
+    }
+
+    /**
+     * A suspended or banned guide: experience-service takes the guide's published experiences offline.
+     * Here guideId is the Keycloak id, because that is what experience-service stores on an experience;
+     * our own id is in userId. Travelers get no event.
+     */
+    private void addGuideSuspended(User user, UserStatus newStatus) {
+        UUID guideId = user.keycloakUuid();
+        if (guideId == null || !isGuide(user)) {
+            return; // no usable Keycloak id: no experience can belong to that account
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("guideId", guideId);
+        payload.put("userId", user.getId());
+        // shown to the guide inside a French notification ("... a ete archivee. Raison : ...")
+        payload.put("reason", newStatus == UserStatus.BANNED ? "Guide banni" : "Guide suspendu");
+        add(GUIDE_SUSPENDED, user.getId(), payload);
+    }
+
+    /**
+     * The guide role lives in Keycloak, so we use what we know locally: an approved application, or
+     * an experience of this user (covers guides who got the role directly in Keycloak).
+     */
+    private boolean isGuide(User user) {
+        return guideApplications.existsByApplicantIdAndStatus(user.getId(), GuideApplicationStatus.APPROVED)
+                || experiences.existsByGuideIdIn(user.knownIds());
     }
 
     @EventListener
@@ -83,6 +124,20 @@ public class DomainEventOutbox {
         payload.put("authorId", e.authorId());
         payload.put("rating", e.rating());
         add(REVIEW_CREATED, e.reviewId(), payload);
+    }
+
+    @EventListener
+    public void onReviewChanged(ReviewChangedEvent e) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("reviewId", e.reviewId());
+        payload.put("experienceId", e.experienceId());
+        payload.put("guideId", e.guideId());
+        payload.put("authorId", e.authorId());
+        add(switch (e.change()) {
+            case DELETED -> REVIEW_DELETED;
+            case HIDDEN -> REVIEW_HIDDEN;
+            case RESTORED -> REVIEW_RESTORED;
+        }, e.reviewId(), payload);
     }
 
     private void add(String type, UUID aggregateId, Map<String, Object> payload) {

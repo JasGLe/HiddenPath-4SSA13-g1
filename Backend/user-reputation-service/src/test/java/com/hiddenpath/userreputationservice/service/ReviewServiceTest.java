@@ -15,6 +15,7 @@ import com.hiddenpath.userreputationservice.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
@@ -53,7 +54,7 @@ class ReviewServiceTest {
     @BeforeEach
     void setUp() {
         author = User.builder().id(UUID.randomUUID()).email("a@b.c").firstName("A").lastName("B").build();
-        req = new ReviewCreateRequest(experienceId, 5, "Great");
+        req = new ReviewCreateRequest(experienceId, 5, "Great", 4, null, 5);
         when(userService.requireCurrentUser(any())).thenReturn(author);
     }
 
@@ -68,6 +69,9 @@ class ReviewServiceTest {
 
         assertThat(res.experienceId()).isEqualTo(experienceId);
         assertThat(res.guideId()).as("guide of the experience").isEqualTo(guideId);
+        assertThat(res.communicationRating()).isEqualTo(4);
+        assertThat(res.safetyRating()).isNull();
+        assertThat(res.authenticityRating()).isEqualTo(5);
         verify(reviewRepository).save(any(Review.class));
     }
 
@@ -158,6 +162,45 @@ class ReviewServiceTest {
         assertThatThrownBy(() -> reviewService.create(null, req)).isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> reviewService.create(null, req)).isInstanceOf(ResourceNotFoundException.class);
         verify(reviewRepository, never()).save(any());
+    }
+
+    private Review review(User by) {
+        Review review = Review.builder().id(UUID.randomUUID()).author(by).experienceId(experienceId)
+                .guideId(guideId).rating(1).build();
+        when(reviewRepository.findById(review.getId())).thenReturn(Optional.of(review));
+        return review;
+    }
+
+    @Test
+    void delete_ownReview_raisesReviewDeleted() {
+        Review review = review(author);
+
+        reviewService.delete(review.getId(), null, false);
+
+        verify(reviewRepository).delete(review);
+        verify(events).publishEvent(new ReviewChangedEvent(ReviewChangedEvent.Change.DELETED, review.getId(),
+                experienceId, guideId, author.getId()));
+    }
+
+    @Test
+    void delete_someoneElsesReview_isRefused() {
+        Review review = review(guide());
+
+        assertThatThrownBy(() -> reviewService.delete(review.getId(), null, false))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(reviewRepository, never()).delete(any(Review.class));
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void delete_ownHiddenReview_isRefused() {
+        Review review = review(author);
+        review.setHiddenAt(java.time.Instant.now());
+
+        assertThatThrownBy(() -> reviewService.delete(review.getId(), null, false))
+                .isInstanceOf(ConflictException.class);
+        verify(reviewRepository, never()).delete(any(Review.class));
+        verifyNoInteractions(events);
     }
 
     private User guide() {

@@ -6,6 +6,7 @@ import com.hiddenpath.userreputationservice.events.EventEnvelopeReader;
 import com.hiddenpath.userreputationservice.events.inbox.IdempotentConsumer;
 import com.hiddenpath.userreputationservice.events.projection.BookingSnapshot;
 import com.hiddenpath.userreputationservice.events.projection.BookingSnapshotRepository;
+import com.hiddenpath.userreputationservice.service.GuideBadgeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
@@ -33,6 +34,7 @@ public class BookingEventsListener {
     private final EventEnvelopeReader reader;
     private final IdempotentConsumer idempotent;
     private final BookingSnapshotRepository snapshots;
+    private final GuideBadgeService guideBadges;
 
     @RabbitListener(queues = BOOKING_EVENTS_QUEUE)
     @Transactional
@@ -72,6 +74,9 @@ public class BookingEventsListener {
         snapshot.setLastEventAt(occurredAt);
         snapshots.save(snapshot);
         log.info("Booking {} of user {} is now {} (local snapshot)", p.bookingId(), p.userId(), status);
+        if (BookingDto.COMPLETED.equals(status) && snapshot.getExperienceId() != null) {
+            guideBadges.awardNewBadgesForExperience(snapshot.getExperienceId());
+        }
     }
 
     static String statusFor(String type) {

@@ -2,7 +2,6 @@ package com.hiddenpath.userreputationservice.messaging;
 
 import com.hiddenpath.userreputationservice.events.EventEnvelopeReader;
 import com.hiddenpath.userreputationservice.events.EventTestSupport;
-import com.hiddenpath.userreputationservice.exception.BadRequestException;
 import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
 import com.hiddenpath.userreputationservice.service.TrustLevelService;
@@ -33,19 +32,25 @@ class TrustLevelRecomputeListenerTest {
 
     @Test
     void recomputes() {
-        listener.onReviewCreated(message);
+        listener.onReviewEvent(message);
+        verify(trustLevelService).recompute(guideId);
+    }
+
+    @Test
+    void reviewDeleted_recomputes() {
+        listener.onReviewEvent(EventTestSupport.message("review.deleted", Map.of(
+                "reviewId", UUID.randomUUID(), "guideId", guideId)));
         verify(trustLevelService).recompute(guideId);
     }
 
     @Test
     void businessRejection_acknowledged() {
         when(trustLevelService.recompute(guideId))
-                .thenThrow(new BadRequestException("Need at least 3 reviews"))
                 .thenThrow(new ConflictException("inactive"))
                 .thenThrow(new ResourceNotFoundException("unknown"));
 
-        for (int i = 0; i < 3; i++) {
-            assertThatCode(() -> listener.onReviewCreated(message)).doesNotThrowAnyException();
+        for (int i = 0; i < 2; i++) {
+            assertThatCode(() -> listener.onReviewEvent(message)).doesNotThrowAnyException();
         }
     }
 
@@ -56,14 +61,14 @@ class TrustLevelRecomputeListenerTest {
         when(trustLevelService.recompute(guideId))
                 .thenThrow(new RetryableException(-1, "Connection refused", Request.HttpMethod.GET, (Long) null, request));
 
-        assertThatThrownBy(() -> listener.onReviewCreated(message)).isInstanceOf(RetryableException.class);
+        assertThatThrownBy(() -> listener.onReviewEvent(message)).isInstanceOf(RetryableException.class);
     }
 
     @Test
     void withoutGuideId_rejectedToDlq() {
         Message bad = EventTestSupport.message("review.created", Map.of("reviewId", UUID.randomUUID()));
 
-        assertThatThrownBy(() -> listener.onReviewCreated(bad)).isInstanceOf(AmqpRejectAndDontRequeueException.class);
+        assertThatThrownBy(() -> listener.onReviewEvent(bad)).isInstanceOf(AmqpRejectAndDontRequeueException.class);
         verifyNoInteractions(trustLevelService);
     }
 }

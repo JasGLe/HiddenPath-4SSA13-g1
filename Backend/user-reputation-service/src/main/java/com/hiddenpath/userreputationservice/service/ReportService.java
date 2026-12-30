@@ -13,10 +13,12 @@ import org.springframework.data.jpa.domain.Specification;
 import com.hiddenpath.userreputationservice.exception.BadRequestException;
 import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
+import com.hiddenpath.userreputationservice.messaging.event.ReportDecidedEvent;
 import com.hiddenpath.userreputationservice.repository.ReportRepository;
 import com.hiddenpath.userreputationservice.repository.ReviewRepository;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Pageable;
@@ -34,6 +36,7 @@ public class ReportService {
     private final UserRepository userRepository;
     private final UserService userService;
     private final ModerationService moderationService;
+    private final ApplicationEventPublisher events;
 
     public ReportResponse create(Jwt jwt, ReportCreateRequest req) {
         User reporter = userService.requireCurrentUser(jwt);
@@ -96,6 +99,12 @@ public class ReportService {
         report.setResolvedAt(closed ? Instant.now() : null);
         if (previous != ReportStatus.RESOLVED && req.status() == ReportStatus.RESOLVED) {
             moderationService.onReportConfirmed(report); // F7
+        } else if (previous == ReportStatus.RESOLVED && req.status() != ReportStatus.RESOLVED) {
+            moderationService.onConfirmationWithdrawn(report);
+        }
+        if (closed && previous != req.status()) {
+            events.publishEvent(new ReportDecidedEvent(report.getId(), report.getReporter().getId(),
+                    report.getTargetType(), req.status() == ReportStatus.RESOLVED));
         }
         return ReportResponse.from(report);
     }

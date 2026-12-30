@@ -13,9 +13,20 @@ export class ReviewsApi {
     return this.http.post<Review>(this.base, body);
   }
 
-  search(filter: { experienceId?: string | null; guideId?: string | null; authorId?: string | null } & PageQuery):
+  /** includeHidden only works for an admin, or for the author on their own list. */
+  search(filter: { experienceId?: string | null; guideId?: string | null; authorId?: string | null; includeHidden?: boolean } & PageQuery):
       Observable<Page<Review>> {
     return this.http.get<Page<Review>>(this.base, { params: cleanParams(filter) });
+  }
+
+  /** Reviewed guide only: writes or replaces the public reply. */
+  reply(id: string, text: string): Observable<Review> {
+    return this.http.put<Review>(`${this.base}/${id}/reply`, { text });
+  }
+
+  /** The guide or an admin. */
+  deleteReply(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/${id}/reply`);
   }
 
   /** Author or admin. */

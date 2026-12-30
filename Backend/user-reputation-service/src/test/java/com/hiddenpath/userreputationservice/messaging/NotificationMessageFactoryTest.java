@@ -1,9 +1,15 @@
 package com.hiddenpath.userreputationservice.messaging;
 
+import com.hiddenpath.userreputationservice.entity.enums.GuideBadge;
+import com.hiddenpath.userreputationservice.entity.enums.ReportTargetType;
 import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
 import com.hiddenpath.userreputationservice.entity.enums.TrustLevel;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
+import com.hiddenpath.userreputationservice.messaging.event.GuideBadgeEarnedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.ReportDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewRepliedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.SuspensionAppealDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.message.NotificationMessage;
@@ -119,5 +125,63 @@ class NotificationMessageFactoryTest {
 
         assertThat(m.title()).isEqualTo("Your guide application was not accepted");
         assertThat(m.message()).isEqualTo("Your guide application was rejected.");
+    }
+
+    @Test
+    void appealDecided_rejectedWithNote_andAcceptedWithout() {
+        NotificationMessage no = factory.appealDecided(
+                new SuspensionAppealDecidedEvent(UUID.randomUUID(), userId, false, " Three people confirmed it "));
+        assertThat(no.type()).isEqualTo("APPEAL_DECIDED");
+        assertThat(no.title()).isEqualTo("Your appeal was rejected");
+        assertThat(no.message()).isEqualTo("An administrator reviewed your appeal and kept the suspension of your "
+                + "account. Note from the team: \"Three people confirmed it\"");
+        assertThat(no.data()).containsEntry("accepted", false);
+
+        NotificationMessage yes = factory.appealDecided(
+                new SuspensionAppealDecidedEvent(UUID.randomUUID(), userId, true, null));
+        assertThat(yes.title()).isEqualTo("Your appeal was accepted");
+        assertThat(yes.message()).isEqualTo("Your suspension was lifted and your account is active again.");
+        assertThat(yes.data()).containsEntry("accepted", true);
+    }
+
+    @Test
+    void reviewReplied_isAddressedToTheAuthor() {
+        when(users.findById(userId)).thenReturn(Optional.of(User.builder().id(userId).keycloakId("kc-author").build()));
+
+        NotificationMessage m = factory.reviewReplied(
+                new ReviewRepliedEvent(UUID.randomUUID(), UUID.randomUUID(), userId, "Thank you! " + "x".repeat(200)));
+
+        assertThat(m.userId()).isEqualTo("kc-author");
+        assertThat(m.type()).isEqualTo("REVIEW_REPLIED");
+        assertThat(m.title()).isEqualTo("The guide replied to your review");
+        assertThat(m.message()).startsWith("\"Thank you! xx").endsWith("x…\"").hasSize(100 + 3);
+        assertThat(m.data()).containsKeys("reviewId", "experienceId");
+    }
+
+    @Test
+    void reportDecided_saysWhatHappened() {
+        NotificationMessage yes = factory.reportDecided(
+                new ReportDecidedEvent(UUID.randomUUID(), userId, ReportTargetType.REVIEW, true));
+        assertThat(yes.type()).isEqualTo("REPORT_DECIDED");
+        assertThat(yes.title()).isEqualTo("Your report was confirmed");
+        assertThat(yes.message()).isEqualTo("An administrator confirmed your report about a review. "
+                + "The review is no longer public. Thank you for keeping HiddenPath safe.");
+
+        NotificationMessage no = factory.reportDecided(
+                new ReportDecidedEvent(UUID.randomUUID(), userId, ReportTargetType.USER, false));
+        assertThat(no.title()).isEqualTo("Your report was not confirmed");
+        assertThat(no.message()).isEqualTo("An administrator checked your report about a user and did not confirm it.");
+        assertThat(no.data()).containsEntry("confirmed", false).containsEntry("targetType", "USER");
+    }
+
+    @Test
+    void badgeEarned_namesTheBadge() {
+        NotificationMessage m = factory.badgeEarned(new GuideBadgeEarnedEvent(userId, GuideBadge.TOP_RATED));
+
+        assertThat(m.type()).isEqualTo("BADGE_EARNED");
+        assertThat(m.title()).isEqualTo("You earned the \"Top rated\" badge");
+        assertThat(m.data()).containsEntry("badge", "TOP_RATED");
+        assertThat(factory.badgeEarned(new GuideBadgeEarnedEvent(userId, GuideBadge.TEN_EXPERIENCES_COMPLETED)).title())
+                .isEqualTo("You earned the \"10 experiences completed\" badge");
     }
 }

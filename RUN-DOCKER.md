@@ -11,14 +11,15 @@ One `docker compose` starts the whole platform from the repo root:
 | `hiddenpath-mongodb` | MongoDB (notification-service) | `localhost:27017` |
 | `hiddenpath-eureka-1`, `hiddenpath-eureka-2` | 2 Eureka servers replicating each other | http://localhost:8761, http://localhost:8762 |
 | `hiddenpath-user-reputation-1`, `-2` | 2 replicas of user-reputation (no host port) | through the gateway only |
-| `hiddenpath-api-gateway` | Spring Cloud Gateway, Random LB on user-reputation | http://localhost:8888 |
+| `hiddenpath-api-gateway-1`, `-2` | 2 instances of Spring Cloud Gateway, Random LB on user-reputation (no host port) | through `gateway-lb` only |
+| `hiddenpath-gateway-lb` | nginx, sends every call to a gateway that is up | http://localhost:8888 |
 | `hiddenpath-web` | Angular app on nginx, calls the gateway only | http://localhost:4200 |
 
 All containers are on the `hiddenpath-net` network and each one has a Docker volume
 (`docker volume ls | grep hiddenpath`).
 
 Start order (enforced with `depends_on: condition: service_healthy`):
-Postgres / RabbitMQ / Keycloak / Mailpit / MongoDB → Eureka 1 + 2 → user-reputation ×2 → gateway → web.
+Postgres / RabbitMQ / Keycloak / Mailpit / MongoDB → Eureka 1 + 2 → user-reputation ×2 → gateway ×2 → gateway-lb → web.
 
 ---
 
@@ -121,6 +122,34 @@ docker start hiddenpath-user-reputation-2 hiddenpath-eureka-1
 Right after a stop, the gateway's Eureka cache still lists the stopped replica (up to ~30 s). A GET
 sent to it is retried on the other replica (about 2 s slower), so it still succeeds; a POST/PUT/DELETE
 gets the fallback below instead (never replayed). After that every call goes to the live replica.
+
+### Second gateway (failover)
+
+The frontend and Postman still call `http://localhost:8888`. That port is now nginx (`gateway-lb`, config in
+`infra/nginx/gateway-lb.conf`), which forwards to the 2 gateways:
+
+- All your calls go to the same gateway while it is up (`ip_hash`), so `/actuator/circuitbreakers` always
+  shows the same circuit breaker: each gateway has its own state. The other gateway is the backup.
+- If the gateway can't be reached, the same request is sent to the other one. A POST that already
+  reached a gateway is never sent again.
+- A restarted gateway is found again by itself (nginx asks Docker's DNS every 5 s).
+
+The `X-Gateway` response header is the address of the gateway that answered (two addresses = the first one
+failed and the second one answered).
+
+```zsh
+gw() { curl -s -D - -o /dev/null http://localhost:8888/user-reputation-service/api/users/instance | grep -iE 'HTTP/|x-gateway' }
+gw                                          # note the address
+docker inspect -f '{{.Name}} {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' hiddenpath-api-gateway-1 hiddenpath-api-gateway-2
+docker stop hiddenpath-api-gateway-2        # the one with that address
+gw                                          # still 200, from the other gateway
+docker start hiddenpath-api-gateway-2
+docker logs --tail 20 hiddenpath-gateway-lb # one line per call: gateway used, status, time
+```
+
+Limits: if both gateways are down, calls get 502/504 until one is back. nginx itself has no backup (Docker
+restarts it if it crashes). The second gateway uses about 400-500 MB of memory: to run only one, set
+`GATEWAY_REPLICAS=1` in `.env`, then `docker compose up -d`.
 
 ### Circuit breaker, retry and fallback (gateway 1.2.0)
 
