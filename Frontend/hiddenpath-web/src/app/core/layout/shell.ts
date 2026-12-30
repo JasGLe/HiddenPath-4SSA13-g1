@@ -34,7 +34,7 @@ interface MenuGroup { name: string; items: MenuItem[]; }
           <a mat-button routerLink="/admin">Back office</a>
         }
       }
-      <button mat-button [matMenuTriggerFor]="userMenu"><mat-icon>account_circle</mat-icon> {{ auth.displayName() }}</button>
+      <button mat-button [matMenuTriggerFor]="userMenu" [attr.aria-label]="auth.displayName()"><mat-icon>account_circle</mat-icon> <span class="name">{{ auth.displayName() }}</span></button>
       <mat-menu #userMenu="matMenu">
         <a mat-menu-item [href]="auth.accountUrl()" target="_blank" rel="noopener">Keycloak account</a>
         <button mat-menu-item (click)="auth.logout()">Log out</button>
@@ -69,14 +69,14 @@ interface MenuGroup { name: string; items: MenuItem[]; }
     .tag { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: #f0eaff; color: #7a4cf0; }
     .spacer { flex: 1; }
     .container { flex: 1; background: #f5f6fa; }
-    .side { width: 256px; padding: 8px 12px; border-right: 1px solid #e7e9f0; background: #ffffff; }
+    .side { width: 280px; padding: 8px 12px; border-right: 1px solid #e7e9f0; background: #ffffff; }
     .group { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; padding: 16px 12px 4px; color: #98a2b3; }
     .side a.mat-mdc-list-item { border-radius: 12px; margin: 2px 0; }
     .active { background: #e8efff; }
     .active, .active .mat-icon { color: #2f6bff !important; }
     .active span { color: #2f6bff; font-weight: 600; }
     .content { padding: 28px 32px; box-sizing: border-box; background: #f5f6fa; }
-    @media (max-width: 600px) { .content { padding: 16px; } }
+    @media (max-width: 600px) { .content { padding: 16px; } .tag, .name { display: none; } }
   `,
 })
 export class Shell {
