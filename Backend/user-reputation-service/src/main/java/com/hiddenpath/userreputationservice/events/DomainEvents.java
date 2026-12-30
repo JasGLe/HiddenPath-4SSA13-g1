@@ -16,9 +16,13 @@ public final class DomainEvents {
     // ---- published by user-reputation (through the outbox) ----
     public static final String USER_CREATED = "user.created";
     public static final String USER_STATUS_CHANGED = "user.status-changed";
+    public static final String GUIDE_SUSPENDED = "guide.suspended";
     public static final String GUIDE_TRUST_LEVEL_CHANGED = "guide.trust-level-changed";
     public static final String GUIDE_APPLICATION_DECIDED = "guide.application-decided";
     public static final String REVIEW_CREATED = "review.created";
+    public static final String REVIEW_DELETED = "review.deleted";
+    public static final String REVIEW_HIDDEN = "review.hidden";
+    public static final String REVIEW_RESTORED = "review.restored";
 
     // ---- consumed by user-reputation (published by booking-service / experience-service) ----
     public static final String BOOKING_CONFIRMED = "booking.confirmed";

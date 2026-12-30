@@ -17,24 +17,31 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, JpaSpecif
 
     boolean existsByAuthorIdAndExperienceId(UUID authorId, UUID experienceId);
 
-    long countByAuthorId(UUID authorId);
+    /** Visible reviews written by this user (a hidden review does not help a traveler badge). */
+    long countByAuthorIdAndHiddenAtIsNull(UUID authorId);
 
     @EntityGraph(attributePaths = "author")
     Page<Review> findAll(Specification<Review> spec, Pageable pageable);
 
-    @Query("select avg(r.rating) as average, count(r) as total from Review r where r.guideId = :guideId")
+    @Query("select avg(r.rating) as average, count(r) as total, avg(r.communicationRating) as communication, " +
+            "avg(r.safetyRating) as safety, avg(r.authenticityRating) as authenticity from Review r " +
+            "where r.guideId = :guideId and r.hiddenAt is null")
     ReputationStats computeStats(@Param("guideId") UUID guideId);
 
     @Query("select r.rating as rating, count(r) as total from Review r " +
-            "where r.guideId = :guideId group by r.rating")
+            "where r.guideId = :guideId and r.hiddenAt is null group by r.rating")
     List<RatingCount> countByRating(@Param("guideId") UUID guideId);
 
-    @Query("select distinct r.experienceId from Review r where r.guideId = :guideId")
+    @Query("select distinct r.experienceId from Review r " +
+            "where r.guideId = :guideId and r.hiddenAt is null")
     List<UUID> findDistinctExperienceIdsByGuideId(@Param("guideId") UUID guideId);
 
     interface ReputationStats {
         Double getAverage();
         Long getTotal();
+        Double getCommunication();
+        Double getSafety();
+        Double getAuthenticity();
     }
 
     interface RatingCount {

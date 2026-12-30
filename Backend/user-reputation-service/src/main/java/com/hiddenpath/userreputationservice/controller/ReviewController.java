@@ -2,6 +2,7 @@ package com.hiddenpath.userreputationservice.controller;
 
 import com.hiddenpath.userreputationservice.dto.PageResponse;
 import com.hiddenpath.userreputationservice.dto.ReviewCreateRequest;
+import com.hiddenpath.userreputationservice.dto.ReviewReplyRequest;
 import com.hiddenpath.userreputationservice.dto.ReviewResponse;
 import com.hiddenpath.userreputationservice.service.ReviewService;
 import jakarta.validation.Valid;
@@ -37,17 +38,38 @@ public class ReviewController {
             @RequestParam(required = false) UUID experienceId,
             @RequestParam(required = false) UUID guideId,
             @RequestParam(required = false) UUID authorId,
+            @RequestParam(defaultValue = "false") boolean includeHidden,
+            @AuthenticationPrincipal Jwt jwt,
+            Authentication authentication,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return reviewService.search(experienceId, guideId, authorId, pageable);
+        return reviewService.search(experienceId, guideId, authorId, includeHidden, jwt,
+                isAdmin(authentication), pageable);
+    }
+
+    /** Reviewed guide only: writes or replaces the public reply. */
+    @PutMapping("/{id}/reply")
+    public ReviewResponse reply(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt,
+                                @Valid @RequestBody ReviewReplyRequest req) {
+        return reviewService.reply(id, jwt, req.text());
+    }
+
+    @DeleteMapping("/{id}/reply")
+    public ResponseEntity<Void> deleteReply(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt,
+                                            Authentication authentication) {
+        reviewService.deleteReply(id, jwt, isAdmin(authentication));
+        return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable UUID id,
                                        @AuthenticationPrincipal Jwt jwt,
                                        Authentication authentication) {
-        boolean admin = authentication.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_admin"));
-        reviewService.delete(id, jwt, admin);
+        reviewService.delete(id, jwt, isAdmin(authentication));
         return ResponseEntity.noContent().build();
+    }
+
+    private static boolean isAdmin(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_admin"));
     }
 }

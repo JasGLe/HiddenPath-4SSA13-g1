@@ -92,6 +92,18 @@ public class ReputationDigestService
             CultureInfo.InvariantCulture,
             $"Hi {name}, you are a {level} guide with {reputation.AverageRating:0.0}★ from {reputation.TotalReviews} {reviews} ({fiveStarShare}% five-star).");
 
+        var details = new (string Name, double? Average)[]
+            {
+                ("communication", reputation.Details?.Communication),
+                ("safety", reputation.Details?.Safety),
+                ("authenticity", reputation.Details?.Authenticity)
+            }
+            .Where(x => x.Average is not null)
+            .Select(x => string.Create(CultureInfo.InvariantCulture, $"{x.Name} {x.Average:0.0}"))
+            .ToList();
+        if (details.Count > 0)
+            text += $" In detail: {string.Join(", ", details)}.";
+
         if (newReviews is not null)
         {
             text += newReviews switch

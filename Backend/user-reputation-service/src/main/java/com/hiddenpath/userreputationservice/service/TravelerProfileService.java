@@ -59,7 +59,7 @@ public class TravelerProfileService {
                 .forEach(completedExperienceIds::add);
         List<String> cities = citiesOf(completedExperienceIds);
 
-        long reviews = reviewRepository.countByAuthorId(userId);
+        long reviews = reviewRepository.countByAuthorIdAndHiddenAtIsNull(userId);
         Double reviewRate = completed == 0 ? null : round(Math.min(1.0, (double) reviews / completed));
 
         TravelerBadge badge = TravelerBadge.compute(completed, reliability, cities.size(), reviewRate);

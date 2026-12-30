@@ -2,9 +2,11 @@ package com.hiddenpath.userreputationservice.web;
 
 import com.hiddenpath.userreputationservice.config.SecurityConfig;
 import com.hiddenpath.userreputationservice.controller.*;
+import com.hiddenpath.userreputationservice.dto.AppealResponse;
 import com.hiddenpath.userreputationservice.dto.PublicProfileResponse;
 import com.hiddenpath.userreputationservice.dto.UserResponse;
 import com.hiddenpath.userreputationservice.entity.User;
+import com.hiddenpath.userreputationservice.entity.enums.AppealStatus;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
 import com.hiddenpath.userreputationservice.service.*;
@@ -37,7 +39,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** HTTP status codes of the access rules: account status on writes, admin-only calls, private data. */
 @WebMvcTest(controllers = {UserController.class, TravelerController.class, TrustLevelController.class,
-        ReviewController.class, ReportController.class, GuideApplicationController.class})
+        ReviewController.class, ReportController.class, GuideApplicationController.class,
+        SuspensionAppealController.class})
 @Import(SecurityConfig.class)
 class AccessRulesWebTest {
 
@@ -49,6 +52,7 @@ class AccessRulesWebTest {
     @MockitoBean ReviewService reviewService;
     @MockitoBean ReportService reportService;
     @MockitoBean GuideApplicationService guideApplicationService;
+    @MockitoBean SuspensionAppealService suspensionAppealService;
     @MockitoBean ReviewEligibilityService reviewEligibilityService;
     @MockitoBean TravelerProfileService travelerProfileService;
     @MockitoBean TravelerProfileAccess travelerProfileAccess;
@@ -88,6 +92,25 @@ class AccessRulesWebTest {
         mvc.perform(get("/api/users/me").with(as(UserStatus.BANNED))).andExpect(status().isOk());
         mvc.perform(patch("/api/users/me").with(as(UserStatus.ACTIVE))
                 .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isOk());
+    }
+
+    @Test
+    void appeal_openToSuspendedUsersOnly_andDecidedByAdminsOnly() throws Exception {
+        when(suspensionAppealService.submit(any(), any())).thenReturn(new AppealResponse(id, id, "U S", "u@h.p", "m",
+                AppealStatus.PENDING, null, null, null));
+        String body = "{\"message\":\"m\"}";
+        mvc.perform(post("/api/suspension-appeals").with(as(UserStatus.SUSPENDED, "traveler"))
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated());
+        mvc.perform(post("/api/suspension-appeals").with(as(UserStatus.BANNED, "traveler"))
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+
+        String decision = "{\"status\":\"ACCEPTED\"}";
+        mvc.perform(patch("/api/suspension-appeals/" + id).with(as(UserStatus.ACTIVE, "traveler"))
+                .contentType(MediaType.APPLICATION_JSON).content(decision)).andExpect(status().isForbidden());
+        mvc.perform(patch("/api/suspension-appeals/" + id).with(as(UserStatus.SUSPENDED, "admin"))
+                .contentType(MediaType.APPLICATION_JSON).content(decision)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/suspension-appeals").with(as(UserStatus.ACTIVE, "traveler"))).andExpect(status().isForbidden());
+        verify(suspensionAppealService, never()).decide(any(), any());
     }
 
     @Test

@@ -6,6 +6,7 @@ import com.hiddenpath.userreputationservice.events.EventTestSupport;
 import com.hiddenpath.userreputationservice.events.inbox.IdempotentConsumer;
 import com.hiddenpath.userreputationservice.events.projection.BookingSnapshot;
 import com.hiddenpath.userreputationservice.events.projection.BookingSnapshotRepository;
+import com.hiddenpath.userreputationservice.service.GuideBadgeService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -28,8 +29,9 @@ class BookingEventsListenerTest {
 
     IdempotentConsumer idempotent = mock(IdempotentConsumer.class);
     BookingSnapshotRepository snapshots = mock(BookingSnapshotRepository.class);
+    GuideBadgeService guideBadges = mock(GuideBadgeService.class);
     BookingEventsListener listener =
-            new BookingEventsListener(new EventEnvelopeReader(EventTestSupport.JSON), idempotent, snapshots);
+            new BookingEventsListener(new EventEnvelopeReader(EventTestSupport.JSON), idempotent, snapshots, guideBadges);
 
     UUID bookingId = UUID.randomUUID(), userId = UUID.randomUUID(), experienceId = UUID.randomUUID();
     Instant t0 = Instant.parse("2026-12-14T10:00:00Z");
@@ -67,6 +69,7 @@ class BookingEventsListenerTest {
         assertThat(s.getBookingDate()).isEqualTo(LocalDate.of(2026, 12, 1));
         assertThat(s.getStatus()).isEqualTo("COMPLETED");
         assertThat(s.getLastEventAt()).isEqualTo(t0);
+        verify(guideBadges).awardNewBadgesForExperience(experienceId);
     }
 
     @Test
@@ -86,6 +89,13 @@ class BookingEventsListenerTest {
         listener.onMessage(EventTestSupport.message(UUID.randomUUID(), "booking.confirmed", t0.plusSeconds(5), payload()));
 
         verify(snapshots, never()).save(any());
+    }
+
+    @Test
+    void confirmed_awardsNoBadge() {
+        listener.onMessage(EventTestSupport.message("booking.confirmed", payload()));
+
+        verifyNoInteractions(guideBadges);
     }
 
     @Test

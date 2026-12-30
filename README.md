@@ -153,7 +153,7 @@ Swagger : `/swagger` (schéma Bearer).
 | Exchange | Routing key | Queue | Producteur → Consommateur |
 |---|---|---|---|
 | `hiddenpath.events` (topic) | `experience.submitted.v1` | `experience.validation.queue` (DLQ `.dlq` via `hiddenpath.events.dlx`) | experience → experience (validation async) |
-| `hiddenpath.events` | `guide.suspended.v1` | `experience.guide-suspended.queue` (DLQ `.dlq`) | guide-service → experience (dépublication) |
+| `hiddenpath.events` | `guide.suspended.v1` | `experience.guide-suspended.queue` (DLQ `.dlq`) | user-reputation → experience (dépublication) |
 | `hiddenpath.events` | `review.created.v1` | `experience.reviews.queue` | user-reputation → experience |
 | `hiddenpath.events` | `experience.published/unpublished/deleted/archived.v1` | `booking.experience-status.queue` | experience → (déclarée) |
 | `hiddenpath.events` | `experience.#` | `notification-service.experience-events` (DLQ `.dlq`) | experience → notification |

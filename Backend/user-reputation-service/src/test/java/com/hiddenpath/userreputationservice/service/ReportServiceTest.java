@@ -5,6 +5,7 @@ import com.hiddenpath.userreputationservice.entity.Report;
 import com.hiddenpath.userreputationservice.entity.User;
 import com.hiddenpath.userreputationservice.entity.enums.ReportStatus;
 import com.hiddenpath.userreputationservice.entity.enums.ReportTargetType;
+import com.hiddenpath.userreputationservice.messaging.event.ReportDecidedEvent;
 import com.hiddenpath.userreputationservice.repository.ReportRepository;
 import com.hiddenpath.userreputationservice.repository.ReviewRepository;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -30,6 +32,7 @@ class ReportServiceTest {
     @Mock UserRepository userRepository;
     @Mock UserService userService;
     @Mock ModerationService moderationService;
+    @Mock ApplicationEventPublisher events;
     @InjectMocks ReportService reportService;
 
     Report report;
@@ -57,5 +60,24 @@ class ReportServiceTest {
         reportService.update(report.getId(), new ReportUpdateRequest(ReportStatus.REJECTED, null));
 
         verify(moderationService, never()).onReportConfirmed(any());
+        verify(moderationService).onConfirmationWithdrawn(report);
+    }
+
+    @Test
+    void reporterIsToldOncePerDecision() {
+        reportService.update(report.getId(), new ReportUpdateRequest(ReportStatus.IN_REVIEW, null));
+        verifyNoInteractions(events);
+
+        reportService.update(report.getId(), new ReportUpdateRequest(ReportStatus.RESOLVED, null));
+        reportService.update(report.getId(), new ReportUpdateRequest(ReportStatus.RESOLVED, "note added later"));
+        verify(events, times(1)).publishEvent(decided(true));
+
+        reportService.update(report.getId(), new ReportUpdateRequest(ReportStatus.REJECTED, "confirmed by mistake"));
+        verify(events).publishEvent(decided(false));
+        verifyNoMoreInteractions(events);
+    }
+
+    private ReportDecidedEvent decided(boolean confirmed) {
+        return new ReportDecidedEvent(report.getId(), report.getReporter().getId(), ReportTargetType.USER, confirmed);
     }
 }

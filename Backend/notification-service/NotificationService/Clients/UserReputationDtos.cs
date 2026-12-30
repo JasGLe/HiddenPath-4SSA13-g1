@@ -17,4 +17,13 @@ public class ReputationDto
     public double AverageRating { get; set; }
     public long TotalReviews { get; set; }
     public Dictionary<int, long> Distribution { get; set; } = new();
+    public DetailedRatingsDto? Details { get; set; }
+}
+
+/// <summary>Average of each optional detailed rating; null when no review has it.</summary>
+public class DetailedRatingsDto
+{
+    public double? Communication { get; set; }
+    public double? Safety { get; set; }
+    public double? Authenticity { get; set; }
 }

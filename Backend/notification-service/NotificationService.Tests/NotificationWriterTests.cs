@@ -17,9 +17,10 @@ public class NotificationWriterTests
         _writer = new NotificationWriter(_store, new FakeTimeProvider(DateTimeOffset.Parse("2026-12-09T10:00:00Z")));
     }
 
-    private static IncomingNotificationMessage Message(string type, string? eventId = null, string? newStatus = null)
+    private static IncomingNotificationMessage Message(string type, string? eventId = null, string? newStatus = null,
+        string? data = null)
     {
-        var json = newStatus is null ? "{}" : $$"""{"newStatus":"{{newStatus}}"}""";
+        var json = data ?? (newStatus is null ? "{}" : $$"""{"newStatus":"{{newStatus}}"}""");
         NotificationMessageParser.TryParse(Encoding.UTF8.GetBytes($$"""
             {"eventId":"{{eventId ?? Guid.NewGuid().ToString()}}","source":"user-reputation-service",
              "occurredAt":"2026-12-09T09:00:00Z","userId":"{{User}}","type":"{{type}}",
@@ -82,6 +83,20 @@ public class NotificationWriterTests
         await _writer.StoreFromMessageAsync(Message(NotificationTypes.AccountStatusChanged, newStatus: "SUSPENDED"));
 
         Assert.All(_store.Items, x => Assert.False(x.IsRead));
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public async Task AppealDecided_WhenAccepted_MarksStatusChangesAsRead(string accepted, bool statusRead)
+    {
+        await _writer.StoreFromMessageAsync(Message(NotificationTypes.ReviewReceived));
+        await _writer.StoreFromMessageAsync(Message(NotificationTypes.AccountStatusChanged, newStatus: "SUSPENDED"));
+        await _writer.StoreFromMessageAsync(Message(NotificationTypes.AppealDecided, data: $$"""{"accepted":{{accepted}}}"""));
+
+        Assert.Equal(statusRead, _store.Items.Single(x => x.Type == NotificationTypes.AccountStatusChanged).IsRead);
+        Assert.False(_store.Items.Single(x => x.Type == NotificationTypes.ReviewReceived).IsRead);
+        Assert.False(_store.Items.Single(x => x.Type == NotificationTypes.AppealDecided).IsRead);
     }
 
     [Fact]

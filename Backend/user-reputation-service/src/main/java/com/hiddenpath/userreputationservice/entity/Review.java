@@ -36,7 +36,25 @@ public class Review {
     @Column(length = 2000)
     private String comment;
 
+    // optional details, 1..5 or null (always null on reviews older than this feature)
+    private Integer communicationRating;
+    private Integer safetyRating;
+    private Integer authenticityRating;
+
     @CreationTimestamp
     @Column(updatable = false)
     private Instant createdAt;
+
+    /** Set when an admin confirms a report on this review: it is no longer shown or counted. Null = visible. */
+    private Instant hiddenAt;
+
+    /** Public answer of the reviewed guide, null without one. */
+    @Column(length = 1000)
+    private String guideReply;
+
+    private Instant guideRepliedAt;
+
+    public boolean isHidden() {
+        return hiddenAt != null;
+    }
 }

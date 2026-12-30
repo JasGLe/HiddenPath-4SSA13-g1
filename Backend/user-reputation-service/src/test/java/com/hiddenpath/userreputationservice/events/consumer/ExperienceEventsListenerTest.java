@@ -6,7 +6,7 @@ import com.hiddenpath.userreputationservice.events.EventTestSupport;
 import com.hiddenpath.userreputationservice.events.inbox.IdempotentConsumer;
 import com.hiddenpath.userreputationservice.events.projection.ExperienceSnapshot;
 import com.hiddenpath.userreputationservice.events.projection.ExperienceSnapshotRepository;
-import com.hiddenpath.userreputationservice.exception.BadRequestException;
+import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.service.TrustLevelService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -80,7 +80,7 @@ class ExperienceEventsListenerTest {
 
     @Test
     void recomputeFailure_doesNotFailTheMessage() {
-        doThrow(new BadRequestException("Need at least 3 reviews")).when(trustLevelService).recompute(guideId);
+        doThrow(new ConflictException("inactive")).when(trustLevelService).recompute(guideId);
         assertThatCode(() -> listener.onMessage(EventTestSupport.message("experience.deleted", payload)))
                 .doesNotThrowAnyException();
 

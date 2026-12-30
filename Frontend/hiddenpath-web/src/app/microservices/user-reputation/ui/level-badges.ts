@@ -1,6 +1,7 @@
 import { Component, computed, input } from '@angular/core';
-import { label } from '../data-access/levels';
-import { TravelerBadge, TrustLevel } from '../data-access/models';
+import { MatIconModule } from '@angular/material/icon';
+import { GUIDE_BADGES, label } from '../data-access/levels';
+import { GuideBadge, TravelerBadge, TrustLevel } from '../data-access/models';
 
 const BADGE_STYLES = `
   .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; line-height: 22px;
@@ -38,6 +39,24 @@ export class TrustLevelBadge {
 export class TravelerBadgeChip {
   readonly badge = input.required<TravelerBadge>();
   protected readonly text = computed(() => label(this.badge()));
+}
+
+/** One badge earned by a guide. */
+@Component({
+  selector: 'app-guide-badge',
+  imports: [MatIconModule],
+  template: `<span [class]="'gb gb-' + badge()"><mat-icon aria-hidden="true">{{ info().icon }}</mat-icon>{{ info().label }}</span>`,
+  styles: `
+    .gb { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; line-height: 22px;
+      padding: 0 10px 0 6px; border-radius: 999px; white-space: nowrap; border: 1px solid transparent; }
+    .gb mat-icon { font-size: 15px; width: 15px; height: 15px; }
+    .gb-TOP_RATED { background: #fff8db; color: #a15c07; border-color: #fbe38e; }
+    .gb-TEN_EXPERIENCES_COMPLETED { background: #e3f7ea; color: #0b7a3b; border-color: #b6e8c8; }
+  `,
+})
+export class GuideBadgeChip {
+  readonly badge = input.required<GuideBadge>();
+  protected readonly info = computed(() => GUIDE_BADGES.find((b) => b.badge === this.badge())!);
 }
 
 /** Colours shared by charts and heroes. */

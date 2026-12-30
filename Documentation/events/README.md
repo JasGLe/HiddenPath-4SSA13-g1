@@ -61,12 +61,21 @@ AMQP properties: `content_type=application/json`, `delivery_mode=2` (persistent)
 | Routing key | When | Payload |
 |---|---|---|
 | `user.created.v1` | profile created | `userId` |
-| `user.status-changed.v1` | admin change or auto-suspension | `userId`, `previousStatus`, `newStatus` (ACTIVE/SUSPENDED/BANNED), `trigger` (ADMIN/AUTO_REPORT_THRESHOLD), `confirmedReports` |
+| `user.status-changed.v1` | admin change or auto-suspension | `userId`, `previousStatus`, `newStatus` (ACTIVE/SUSPENDED/BANNED), `trigger` (ADMIN/AUTO_REPORT_THRESHOLD), `confirmedReports` (auto-suspension: number of different reporters) |
+| `guide.suspended.v1` | a guide is suspended or banned (admin or auto-suspension), with `user.status-changed.v1` | `guideId` (**Keycloak id**), `userId` (`User.id`), `reason` |
 | `guide.trust-level-changed.v1` | trust level recomputed and changed | `guideId`, `previousLevel`, `newLevel`, `direction` (UPGRADE/DOWNGRADE), `totalReviews`, `averageRating`, `publishedExperiences` |
 | `guide.application-decided.v1` | admin approves/rejects a guide application | `applicationId`, `userId`, `approved` |
 | `review.created.v1` | review saved | `reviewId`, `experienceId`, `guideId`, `authorId`, `rating` |
+| `review.deleted.v1` | review deleted by its author or an admin | `reviewId`, `experienceId`, `guideId`, `authorId` |
+| `review.hidden.v1` | an admin confirmed a report on the review: no longer shown or counted | same as `review.deleted.v1` |
+| `review.restored.v1` | that confirmation was withdrawn: the review is shown and counted again | same as `review.deleted.v1` |
 
-`userId`/`guideId` = user-reputation `User.id` (same id as `booking.userId`).
+`userId`/`guideId` = user-reputation `User.id` (same id as `booking.userId`), except in `guide.suspended.v1`:
+its `guideId` is the Keycloak id, which is what experience-service stores as `Experience.guideId`.
+A guide = approved guide application, or at least one experience known from `experience.*` events.
+experience-service consumes `guide.suspended.v1` (`experience.guide-suspended.queue`) and archives the
+guide's PUBLISHED experiences. There is no event for the way back: reactivating a guide does not
+republish them.
 
 ### Consumed by user-reputation-service (contract for booking/experience owners)
 
@@ -88,8 +97,7 @@ snapshot for.
 
 - booking-service: on `user.status-changed.v1` with `newStatus=BANNED`, cancel the traveler's future
   PENDING/CONFIRMED bookings.
-- experience-service: on `user.status-changed.v1` (SUSPENDED/BANNED guide) hide the guide's experiences;
-  on `guide.trust-level-changed.v1` keep a local trust badge for listings; on
+- experience-service: on `guide.trust-level-changed.v1` keep a local trust badge for listings; on
   `guide.application-decided.v1` keep the list of approved guides.
 - Publishing from a Spring service: `spring-boot-starter-amqp`, declare `hiddenpath.events`, send the
   envelope after commit (`@TransactionalEventListener(AFTER_COMMIT)`) or through an outbox.

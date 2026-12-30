@@ -125,4 +125,19 @@ public class ReputationDigestServiceTests
 
         Assert.Equal("Hi Lina, you are a NEWCOMER guide with 5.0★ from 1 review (100% five-star). 1 new review since your last summary.", text);
     }
+
+    [Fact]
+    public void Message_ListsOnlyTheDetailedRatingsThatExist()
+    {
+        var text = ReputationDigestService.BuildMessage(
+            new UserProfileDto { FirstName = "Lina", TrustLevel = "GOLD" },
+            new ReputationDto
+            {
+                AverageRating = 4.5, TotalReviews = 2, Distribution = new() { [5] = 1 },
+                Details = new DetailedRatingsDto { Communication = 4.75, Authenticity = 5 }
+            },
+            null);
+
+        Assert.Equal("Hi Lina, you are a GOLD guide with 4.5★ from 2 reviews (50% five-star). In detail: communication 4.8, authenticity 5.0.", text);
+    }
 }

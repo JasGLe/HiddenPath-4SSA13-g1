@@ -67,4 +67,19 @@ public class User {
     @OneToMany(mappedBy = "reporter")
     @Builder.Default
     private List<Report> reports = new ArrayList<>();
+
+    /** Keycloak id as a UUID, or null without a usable one (seeded test user). */
+    public UUID keycloakUuid() {
+        try {
+            return keycloakId == null ? null : UUID.fromString(keycloakId);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    /** Ids other services may use for this user: ours and the Keycloak id. */
+    public List<UUID> knownIds() {
+        UUID keycloakUuid = keycloakUuid();
+        return keycloakUuid == null ? List.of(id) : List.of(id, keycloakUuid);
+    }
 }
