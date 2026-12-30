@@ -3,19 +3,20 @@ package com.hiddenpath.guideservice.service;
 
 import com.hiddenpath.guideservice.entity.Guide;
 import com.hiddenpath.guideservice.entity.UnavailabilityPeriod;
+import com.hiddenpath.guideservice.messaging.event.GuideUnavailabilityDeclaredEvent;
 import com.hiddenpath.guideservice.repository.GuideRepository;
 import com.hiddenpath.guideservice.repository.UnavailabilityPeriodRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import org.springframework.context.ApplicationEventPublisher;
 import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
 @Transactional
 public class UnavailabilityManagementService {
-
+    private final ApplicationEventPublisher eventPublisher;
     private final GuideRepository guideRepository;
     private final UnavailabilityPeriodRepository
             unavailabilityPeriodRepository;
@@ -23,13 +24,13 @@ public class UnavailabilityManagementService {
     // Constructor injection
     public UnavailabilityManagementService(
             GuideRepository guideRepository,
-            UnavailabilityPeriodRepository unavailabilityPeriodRepository) {
+            UnavailabilityPeriodRepository unavailabilityPeriodRepository,
+            ApplicationEventPublisher eventPublisher) {
 
         this.guideRepository = guideRepository;
-        this.unavailabilityPeriodRepository =
-                unavailabilityPeriodRepository;
+        this.unavailabilityPeriodRepository = unavailabilityPeriodRepository;
+        this.eventPublisher = eventPublisher;
     }
-
     // 1. Declare an unavailability period
     public UnavailabilityPeriod declareUnavailability(
             Long guideId,
@@ -58,7 +59,20 @@ public class UnavailabilityManagementService {
 
         period.setGuide(guide);
 
-        return unavailabilityPeriodRepository.save(period);
+        UnavailabilityPeriod savedPeriod =
+                unavailabilityPeriodRepository.save(period);
+
+        eventPublisher.publishEvent(
+                new GuideUnavailabilityDeclaredEvent(
+                        guideId,
+                        savedPeriod.getId(),
+                        savedPeriod.getStartDateTime(),
+                        savedPeriod.getEndDateTime(),
+                        java.time.Instant.now()
+                )
+        );
+
+        return savedPeriod;
     }
 
     // 2. Retrieve all unavailability periods of a guide
