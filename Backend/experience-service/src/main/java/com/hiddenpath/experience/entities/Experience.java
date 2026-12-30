@@ -66,6 +66,9 @@ public class Experience {
     /** Number of reviews received (review.created.v1). */
     private Integer reviewCount;
 
+    /** Exact sum of the ratings: the average is always recomputed from it, never from a rounded average. */
+    private Long ratingSum;
+
     /** Bookings currently confirmed (booking.confirmed.v1 minus cancellations of confirmed bookings). */
     private Integer confirmedBookings;
 

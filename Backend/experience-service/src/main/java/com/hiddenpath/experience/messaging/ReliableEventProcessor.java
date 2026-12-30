@@ -22,7 +22,8 @@ import java.util.function.Consumer;
  * Common delivery guarantees of the experience-service consumers:
  * <ol>
  *   <li>invalid message (bad JSON, missing field) -> sent once to the DLQ, never retried (no infinite loop);</li>
- *   <li>duplicate eventId -> ignored (idempotence, table processed_events, same transaction as the handler);</li>
+ *   <li>duplicate eventId -> ignored (idempotence, row of processed_events inserted first, in the transaction
+ *       of the handler: safe even when two replicas receive the same delivery at the same time);</li>
  *   <li>technical failure -> bounded retry (max-attempts, exponential backoff) then DLQ.</li>
  * </ol>
  * The message is always acknowledged at the end (AUTO ack), so RabbitMQ never redelivers it forever.
@@ -70,11 +71,11 @@ public class ReliableEventProcessor {
         for (int attempt = 1; ; attempt++) {
             try {
                 Boolean done = tx.execute(status -> {
-                    if (processedEvents.existsById(key)) {
+                    if (processedEvents.existsById(key) || claimedByAnotherInstance(key)) {
+                        status.setRollbackOnly();
                         return Boolean.FALSE;
                     }
                     handleWithCorrelation(envelope, handler);
-                    processedEvents.saveAndFlush(new ProcessedEvent(key));
                     return Boolean.TRUE;
                 });
                 if (Boolean.FALSE.equals(done)) {
@@ -85,10 +86,6 @@ public class ReliableEventProcessor {
             } catch (InvalidEventException ex) {
                 deadLetter(message, queue, ex.getMessage());
                 return Outcome.DEAD_LETTERED;
-            } catch (DataIntegrityViolationException ex) {
-                // another instance processed the same eventId concurrently
-                log.info("Event {} already processed by another instance", envelope.eventId());
-                return Outcome.DUPLICATE;
             } catch (RuntimeException ex) {
                 if (attempt >= maxAttempts) {
                     deadLetter(message, queue, "failed after " + attempt + " attempts: " + ex.getMessage());
@@ -98,6 +95,22 @@ public class ReliableEventProcessor {
                         envelope.eventId(), queue, ex.getMessage());
                 sleep(backoffMs * (1L << (attempt - 1)));
             }
+        }
+    }
+
+    /**
+     * Claims the event BEFORE handling it: the INSERT of the idempotence row waits for a concurrent
+     * transaction on the same key (another replica that received the same delivery) and fails on the
+     * primary key once that transaction commits. The claim is rolled back with the handler when it fails,
+     * so a retry is still possible.
+     */
+    private boolean claimedByAnotherInstance(String key) {
+        try {
+            processedEvents.saveAndFlush(new ProcessedEvent(key));
+            return false;
+        } catch (DataIntegrityViolationException ex) {
+            log.info("Event {} is already handled by another instance", key);
+            return true;
         }
     }
 

@@ -14,7 +14,8 @@ import java.util.function.Consumer;
 /**
  * Business counters of an experience maintained from events (eventual consistency). Every method runs in
  * the transaction of ReliableEventProcessor, together with the processed_events row: a redelivered event
- * is never counted twice.
+ * is never counted twice. The experience row is locked while a counter is recomputed, so the replicas
+ * never lose an update when they consume two events of the same experience at the same time.
  */
 @Service
 public class ExperienceActivityService {
@@ -29,14 +30,18 @@ public class ExperienceActivityService {
         this.experiences = experiences;
     }
 
-    /** Incremental average: avg' = (avg * n + rating) / (n + 1), rounded to 2 decimals. */
+    /**
+     * Average = exact sum of the ratings / number of reviews, rounded to 2 decimals only for display.
+     * Recomputing from the rounded average would add a rounding error at every review.
+     */
     public boolean recordReview(UUID experienceId, int rating) {
-        return experiences.findById(experienceId).map(e -> {
+        return experiences.findForUpdate(experienceId).map(e -> {
             int count = valueOf(e.getReviewCount());
-            double average = e.getAverageRating() == null ? 0 : e.getAverageRating();
-            double next = (average * count + rating) / (count + 1);
-            e.setAverageRating(BigDecimal.valueOf(next).setScale(2, RoundingMode.HALF_UP).doubleValue());
+            long sum = ratingSum(e, count) + rating;
+            e.setRatingSum(sum);
             e.setReviewCount(count + 1);
+            e.setAverageRating(BigDecimal.valueOf(sum)
+                    .divide(BigDecimal.valueOf(count + 1L), 2, RoundingMode.HALF_UP).doubleValue());
             experiences.save(e);
             log.info("Avis {}/5 sur {} : moyenne {} ({} avis)", rating, experienceId, e.getAverageRating(), count + 1);
             return true;
@@ -64,11 +69,19 @@ public class ExperienceActivityService {
     }
 
     private boolean update(UUID experienceId, Consumer<Experience> change) {
-        return experiences.findById(experienceId).map(e -> {
+        return experiences.findForUpdate(experienceId).map(e -> {
             change.accept(e);
             experiences.save(e);
             return true;
         }).orElseGet(() -> unknown(experienceId));
+    }
+
+    /** Rows reviewed before the sum was stored: the sum is rebuilt once from the average. */
+    private static long ratingSum(Experience e, int count) {
+        if (e.getRatingSum() != null) {
+            return e.getRatingSum();
+        }
+        return e.getAverageRating() == null ? 0 : Math.round(e.getAverageRating() * count);
     }
 
     private static boolean unknown(UUID experienceId) {

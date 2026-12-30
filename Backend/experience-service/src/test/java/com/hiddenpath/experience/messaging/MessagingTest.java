@@ -55,8 +55,17 @@ class MessagingTest {
             return i.getArgument(0);
         });
         TransactionTemplate tx = mock(TransactionTemplate.class);
-        when(tx.execute(any())).thenAnswer(i -> ((TransactionCallback<Object>) i.getArgument(0))
-                .doInTransaction(new SimpleTransactionStatus()));
+        when(tx.execute(any())).thenAnswer(i -> {
+            Set<String> before = new HashSet<>(seen);
+            try {
+                return ((TransactionCallback<Object>) i.getArgument(0)).doInTransaction(new SimpleTransactionStatus());
+            } catch (RuntimeException ex) {
+                // rollback: the claim of the event is released with the failed handler
+                seen.clear();
+                seen.addAll(before);
+                throw ex;
+            }
+        });
         rabbit = mock(RabbitTemplate.class);
         processor = new ReliableEventProcessor(json, processed, tx, rabbit, 3, 0);
         experiences = mock(ExperienceRepository.class);

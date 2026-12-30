@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -33,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -43,6 +45,7 @@ class ActivityEventsTest {
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     private final Set<String> seen = new HashSet<>();
     private RabbitTemplate rabbit;
+    private ProcessedEventRepository processed;
     private ReliableEventProcessor processor;
     private ExperienceRepository experiences;
     private Experience experience;
@@ -52,20 +55,29 @@ class ActivityEventsTest {
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setUp() {
-        ProcessedEventRepository processed = mock(ProcessedEventRepository.class);
+        processed = mock(ProcessedEventRepository.class);
         when(processed.existsById(anyString())).thenAnswer(i -> seen.contains(i.<String>getArgument(0)));
         when(processed.saveAndFlush(any())).thenAnswer(i -> {
             seen.add(i.<ProcessedEvent>getArgument(0).getId());
             return i.getArgument(0);
         });
         TransactionTemplate tx = mock(TransactionTemplate.class);
-        when(tx.execute(any())).thenAnswer(i -> ((TransactionCallback<Object>) i.getArgument(0))
-                .doInTransaction(new SimpleTransactionStatus()));
+        when(tx.execute(any())).thenAnswer(i -> {
+            Set<String> before = new HashSet<>(seen);
+            try {
+                return ((TransactionCallback<Object>) i.getArgument(0)).doInTransaction(new SimpleTransactionStatus());
+            } catch (RuntimeException ex) {
+                // rollback: the claim of the event is released with the failed handler
+                seen.clear();
+                seen.addAll(before);
+                throw ex;
+            }
+        });
         rabbit = mock(RabbitTemplate.class);
         processor = new ReliableEventProcessor(json, processed, tx, rabbit, 3, 0);
         experiences = mock(ExperienceRepository.class);
         experience = experience(GUIDE_A, ExperienceStatus.PUBLISHED);
-        when(experiences.findById(experience.getId())).thenReturn(Optional.of(experience));
+        when(experiences.findForUpdate(experience.getId())).thenReturn(Optional.of(experience));
         when(experiences.save(any(Experience.class))).thenAnswer(i -> i.getArgument(0));
         ExperienceActivityService activity = new ExperienceActivityService(experiences);
         reviews = new ReviewCreatedListener(activity, processor);
@@ -96,6 +108,49 @@ class ActivityEventsTest {
 
         assertThat(experience.getReviewCount()).isEqualTo(3);
         assertThat(experience.getAverageRating()).isEqualTo(4.33);
+    }
+
+    @Test
+    void averageIsExactAfterManyReviews() throws Exception {
+        reviews.onReviewCreated(review(5));
+        for (int i = 0; i < 30; i++) {
+            reviews.onReviewCreated(review(4));
+        }
+
+        // 125 / 31 = 4.032..., a rounded incremental average drifts to 4.07
+        assertThat(experience.getReviewCount()).isEqualTo(31);
+        assertThat(experience.getRatingSum()).isEqualTo(125L);
+        assertThat(experience.getAverageRating()).isEqualTo(4.03);
+    }
+
+    @Test
+    void sumOfAnExperienceReviewedBeforeItWasStoredIsRebuiltFromTheAverage() throws Exception {
+        experience.setAverageRating(4.5);
+        experience.setReviewCount(2);
+
+        reviews.onReviewCreated(review(3));
+
+        assertThat(experience.getRatingSum()).isEqualTo(12L);
+        assertThat(experience.getAverageRating()).isEqualTo(4.0);
+    }
+
+    @Test
+    void deliveryClaimedByAnotherReplicaIsNotHandled() throws Exception {
+        doThrow(new DataIntegrityViolationException("duplicate key")).when(processed).saveAndFlush(any());
+
+        assertThat(processor.process(review(5), RabbitConfig.Q_REVIEWS, reviews::handle)).isEqualTo(Outcome.DUPLICATE);
+        assertThat(experience.getReviewCount()).isNull();
+    }
+
+    @Test
+    void failedHandlerReleasesItsClaimSoTheRetryIsHandled() throws Exception {
+        Message m = review(5);
+        when(experiences.findForUpdate(experience.getId()))
+                .thenThrow(new IllegalStateException("database unavailable"))
+                .thenReturn(Optional.of(experience));
+
+        assertThat(processor.process(m, RabbitConfig.Q_REVIEWS, reviews::handle)).isEqualTo(Outcome.PROCESSED);
+        assertThat(experience.getReviewCount()).isEqualTo(1);
     }
 
     @Test
