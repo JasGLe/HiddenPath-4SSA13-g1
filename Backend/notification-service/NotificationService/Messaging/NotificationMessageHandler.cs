@@ -49,13 +49,16 @@ public class NotificationMessageHandler
         {
             var result = await _writer.StoreFromMessageAsync(message!, cancellationToken);
 
-            _logger.LogInformation(
-                "{Result} {Type} for user {UserId} (event {EventId}) [{RoutingKey}]",
-                result,
-                message!.Type,
-                message.UserId,
-                message.EventId,
-                routingKey);
+            if (_logger.IsEnabled(LogLevel.Information))
+            {
+                _logger.LogInformation(
+                    "{Result} {Type} for user {UserId} (event {EventId}) [{RoutingKey}]",
+                    result,
+                    message!.Type,
+                    message.UserId,
+                    message.EventId,
+                    routingKey);
+            }
 
             return MessageOutcome.Ack;
         }

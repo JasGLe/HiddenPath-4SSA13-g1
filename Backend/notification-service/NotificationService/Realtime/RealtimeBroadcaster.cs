@@ -55,8 +55,11 @@ public class RealtimeBroadcaster : BackgroundService, INotificationBroadcaster, 
     {
         if (await TryPublishAsync(notification, cancellationToken)) return;
         var reached = _stream.Dispatch(notification);
-        _logger.LogDebug("No broker: {Type} pushed to {Count} live connection(s) of this replica only",
-            notification.Type, reached);
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            _logger.LogDebug("No broker: {Type} pushed to {Count} live connection(s) of this replica only",
+                notification.Type, reached);
+        }
     }
 
     private async Task<bool> TryPublishAsync(Notification notification, CancellationToken cancellationToken)
@@ -128,7 +131,10 @@ public class RealtimeBroadcaster : BackgroundService, INotificationBroadcaster, 
         consumer.ReceivedAsync += OnMessageAsync;
         await _consumeChannel.BasicConsumeAsync(_queue, autoAck: true, consumer, cancellationToken);
         _publishChannel = await _connection.CreateChannelAsync(cancellationToken: cancellationToken);
-        _logger.LogInformation("Real-time fanout ready: {Queue} bound to {Exchange}", _queue, Exchange);
+        if (_logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation("Real-time fanout ready: {Queue} bound to {Exchange}", _queue, Exchange);
+        }
     }
 
     private Task OnMessageAsync(object sender, BasicDeliverEventArgs delivery)
@@ -138,7 +144,7 @@ public class RealtimeBroadcaster : BackgroundService, INotificationBroadcaster, 
             var notification = JsonSerializer.Deserialize<Notification>(delivery.Body.Span, JsonOptions);
             if (notification is null || string.IsNullOrWhiteSpace(notification.UserId)) return Task.CompletedTask;
             var reached = _stream.Dispatch(notification);
-            if (reached > 0)
+            if (reached > 0 && _logger.IsEnabled(LogLevel.Information))
                 _logger.LogInformation("Pushed {Type} to {Count} live connection(s) of user {UserId}",
                     notification.Type, reached, notification.UserId);
         }

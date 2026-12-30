@@ -124,7 +124,7 @@ public class RejectedReminderScheduler : BackgroundService
             {
                 using var scope = _scopes.CreateScope();
                 var created = await scope.ServiceProvider.GetRequiredService<RejectedReminderService>().RunAsync(stoppingToken);
-                if (created > 0) _logger.LogInformation("{Count} rejected-experience reminder(s) created", created);
+                if (created > 0 && _logger.IsEnabled(LogLevel.Information)) _logger.LogInformation("{Count} rejected-experience reminder(s) created", created);
             }
             catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {

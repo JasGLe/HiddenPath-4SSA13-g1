@@ -22,7 +22,7 @@ namespace NotificationService.Tests;
 public class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
-    public const string Scheme = "Test";
+    public const string SchemeName = "Test";
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -30,11 +30,11 @@ public class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> option
             return Task.FromResult(AuthenticateResult.NoResult());
         var parts = value.ToString().Split(';');
         var roles = parts.Length > 1 ? parts[1].Split(',', StringSplitOptions.RemoveEmptyEntries) : [];
-        var identity = new ClaimsIdentity(Scheme, "preferred_username", ClaimTypes.Role);
+        var identity = new ClaimsIdentity(SchemeName, "preferred_username", ClaimTypes.Role);
         identity.AddClaim(new Claim("sub", parts[0]));
         identity.AddClaim(new Claim("realm_access", JsonSerializer.Serialize(new { roles })));
         KeycloakAuthentication.AddRealmRoles(identity); // same conversion as with a real Keycloak token
-        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme)));
+        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
     }
 }
 
@@ -61,14 +61,14 @@ public class ApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<IUserReputationClient>(Reputation);
             services.RemoveAll<IExperienceClient>();
             services.AddSingleton<IExperienceClient>(Experiences);
-            services.AddAuthentication(TestAuthHandler.Scheme)
-                .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.Scheme, _ => { });
+            services.AddAuthentication(TestAuthHandler.SchemeName)
+                .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
             services.PostConfigure<AuthenticationOptions>(o =>
             {
-                o.DefaultScheme = TestAuthHandler.Scheme;
-                o.DefaultAuthenticateScheme = TestAuthHandler.Scheme;
-                o.DefaultChallengeScheme = TestAuthHandler.Scheme;
-                o.DefaultForbidScheme = TestAuthHandler.Scheme;
+                o.DefaultScheme = TestAuthHandler.SchemeName;
+                o.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
+                o.DefaultChallengeScheme = TestAuthHandler.SchemeName;
+                o.DefaultForbidScheme = TestAuthHandler.SchemeName;
             });
         });
     }

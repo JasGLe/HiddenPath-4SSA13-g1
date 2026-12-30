@@ -152,7 +152,7 @@ public class NotificationsController : ControllerBase
             existing.Title = request.Title;
             existing.Message = request.Message;
         }
-        existing!.IsRead = request.IsRead;
+        existing!.IsRead = request.IsRead ?? false;
         await _store.ReplaceAsync(existing, cancellationToken);
         return Ok(existing);
     }

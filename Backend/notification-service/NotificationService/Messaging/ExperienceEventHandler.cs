@@ -37,7 +37,10 @@ public class ExperienceEventHandler
                 _metrics?.DeadLettered(ExperienceEventsConsumer.ConsumerName);
                 return MessageOutcome.Reject;
             case MapStatus.Ignored:
-                _logger.LogDebug("Experience event [{RoutingKey}] ignored: {Reason}", routingKey, result.Error);
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug("Experience event [{RoutingKey}] ignored: {Reason}", routingKey, result.Error);
+                }
                 return MessageOutcome.Ack;
         }
 
@@ -45,8 +48,11 @@ public class ExperienceEventHandler
         try
         {
             var stored = await _writer.StoreFromMessageAsync(message, cancellationToken);
-            _logger.LogInformation("{Result} {Type} for guide {UserId} (event {EventId}) [{RoutingKey}]",
-                stored, message.Type, message.UserId, message.EventId, routingKey);
+            if (_logger.IsEnabled(LogLevel.Information))
+            {
+                _logger.LogInformation("{Result} {Type} for guide {UserId} (event {EventId}) [{RoutingKey}]",
+                    stored, message.Type, message.UserId, message.EventId, routingKey);
+            }
             return MessageOutcome.Ack;
         }
         catch (Exception exception) when (exception is MongoException or TimeoutException)

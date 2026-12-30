@@ -92,11 +92,14 @@ public class ReputationNotificationConsumer : BackgroundService, IRabbitConsumer
             consumer,
             cancellationToken);
 
-        _logger.LogInformation(
-            "Consuming {Queue} ({Binding} on {Exchange})",
-            RabbitMqOptions.Queue,
-            RabbitMqOptions.BindingKey,
-            RabbitMqOptions.Exchange);
+        if (_logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation(
+                "Consuming {Queue} ({Binding} on {Exchange})",
+                RabbitMqOptions.Queue,
+                RabbitMqOptions.BindingKey,
+                RabbitMqOptions.Exchange);
+        }
     }
 
     /// <summary>Same names and arguments as the Spring publishers (idempotent declarations).</summary>
