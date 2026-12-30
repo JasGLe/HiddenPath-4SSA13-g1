@@ -22,11 +22,16 @@ public class NotificationsController : ControllerBase
 {
     private readonly INotificationStore _store;
     private readonly NotificationWriter _writer;
+    private readonly NotificationPreferenceService _preferences;
 
-    public NotificationsController(INotificationStore store, NotificationWriter writer)
+    public NotificationsController(
+        INotificationStore store,
+        NotificationWriter writer,
+        NotificationPreferenceService preferences)
     {
         _store = store;
         _writer = writer;
+        _preferences = preferences;
     }
 
     /// <summary>Admin: every notification (optional userId). Others: only their own. Kept as a plain list (existing contract).</summary>
@@ -47,13 +52,13 @@ public class NotificationsController : ControllerBase
         var page = await _store.QueryAsync(
             new NotificationQuery(userId?.ToLowerInvariant(), paging.IsRead, paging.Type, paging.Page, paging.Size),
             cancellationToken);
-        var language = ReaderLanguage(paging.Lang);
+        var language = await ReaderLanguageAsync(paging.Lang, cancellationToken);
         return Ok(page.Items.Select(n => NotificationCatalog.Localize(n, language)).ToList());
     }
 
     /// <summary>
     /// Notifications of the connected user (pagination + filters isRead / type). Read in French or
-    /// English: ?lang=, else the Accept-Language header, else French.
+    /// English: ?lang=, else the saved preference, else the Accept-Language header, else French.
     /// </summary>
     [HttpGet("mine")]
     [ProducesResponseType<PagedResult<Notification>>(StatusCodes.Status200OK)]
@@ -65,7 +70,7 @@ public class NotificationsController : ControllerBase
         if (me is null) return Unauthorized();
         var page = await _store.QueryAsync(
             new NotificationQuery(me, paging.IsRead, paging.Type, paging.Page, paging.Size), cancellationToken);
-        var language = ReaderLanguage(paging.Lang);
+        var language = await ReaderLanguageAsync(paging.Lang, cancellationToken);
         return Ok(page with { Items = page.Items.Select(n => NotificationCatalog.Localize(n, language)).ToList() });
     }
 
@@ -98,7 +103,7 @@ public class NotificationsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var (notification, error) = await LoadOwnedAsync(id, cancellationToken);
-        return error ?? Ok(NotificationCatalog.Localize(notification!, ReaderLanguage(lang)));
+        return error ?? Ok(NotificationCatalog.Localize(notification!, await ReaderLanguageAsync(lang, cancellationToken)));
     }
 
     [HttpPatch("{id}/read")]
@@ -164,10 +169,17 @@ public class NotificationsController : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Language of the answer, also announced in the Content-Language header.</summary>
-    private string ReaderLanguage(string? requested)
+    /// <summary>
+    /// Language of the answer (?lang=, else the saved preference, else Accept-Language, else French),
+    /// also announced in the Content-Language header.
+    /// </summary>
+    private async Task<string> ReaderLanguageAsync(string? requested, CancellationToken cancellationToken)
     {
-        var language = NotificationLanguages.Resolve(requested, null, Request.Headers.AcceptLanguage.ToString());
+        var me = User.UserId();
+        var preferred = requested is null && me is not null
+            ? (await _preferences.GetAsync(me, cancellationToken)).Language
+            : null;
+        var language = NotificationLanguages.Resolve(requested, preferred, Request.Headers.AcceptLanguage.ToString());
         Response.Headers.ContentLanguage = language;
         return language;
     }

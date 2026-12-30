@@ -91,6 +91,20 @@ public class InMemoryNotificationStore : INotificationStore
         Task.FromResult<IReadOnlyList<Notification>>(Items.Where(x => types.Contains(x.Type)).ToList());
 }
 
+public class InMemoryPreferenceStore : IPreferenceStore
+{
+    public Dictionary<string, NotificationPreferences> Items { get; } = new();
+
+    public Task<NotificationPreferences?> GetAsync(string userId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Items.GetValueOrDefault(userId));
+
+    public Task SaveAsync(NotificationPreferences preferences, CancellationToken cancellationToken = default)
+    {
+        Items[preferences.UserId] = preferences;
+        return Task.CompletedTask;
+    }
+}
+
 public class FakeExperienceClient : IExperienceClient
 {
     public long Published { get; set; }

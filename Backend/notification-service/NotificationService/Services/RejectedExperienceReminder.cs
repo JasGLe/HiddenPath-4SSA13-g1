@@ -94,7 +94,7 @@ public class RejectedReminderService
                 Title = "Experiences rejetees a corriger",
                 Message = RejectedReminderPlanner.Message(reminder)
             }, cancellationToken);
-            if (result == StoreResult.Stored) created++;
+            if (result is StoreResult.Stored or StoreResult.Muted) created++;
         }
         return created;
     }

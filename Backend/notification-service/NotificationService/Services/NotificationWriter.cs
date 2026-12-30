@@ -8,27 +8,41 @@ namespace NotificationService.Services;
 public enum StoreResult
 {
     Stored,
-    Duplicate
+    Duplicate,
+    /// <summary>Stored already read, without live push: the user muted this type.</summary>
+    Muted
 }
 
 /// <summary>
 /// Single entry point to create notifications (HTTP, RabbitMQ, digest), with the inbox rules:
 /// - a delivery whose eventId is already stored is ignored (at-least-once safe);
 /// - a new TRUST_LEVEL_CHANGED marks the user's older unread TRUST_LEVEL_CHANGED as read;
-/// - an ACCOUNT_STATUS_CHANGED to BANNED marks all the user's other unread notifications as read.
+/// - an ACCOUNT_STATUS_CHANGED to BANNED marks all the user's other unread notifications as read;
+/// - an automatic notification of a type muted by the user is stored already read and is not pushed live;
+/// - every other stored notification is announced to the user's live connections.
 /// </summary>
 public class NotificationWriter
 {
     private readonly INotificationStore _store;
     private readonly TimeProvider _time;
     private readonly INotificationBroadcaster? _broadcaster;
+    private readonly NotificationPreferenceService? _preferences;
 
-    public NotificationWriter(INotificationStore store, TimeProvider time, INotificationBroadcaster? broadcaster = null)
+    public NotificationWriter(
+        INotificationStore store,
+        TimeProvider time,
+        INotificationBroadcaster? broadcaster = null,
+        NotificationPreferenceService? preferences = null)
     {
         _store = store;
         _time = time;
         _broadcaster = broadcaster;
+        _preferences = preferences;
     }
+
+    /// <summary>true when the user chose to receive this automatic notification silently.</summary>
+    private async Task<bool> IsMutedAsync(IncomingNotificationMessage message, CancellationToken cancellationToken) =>
+        _preferences is not null && await _preferences.IsMutedAsync(message.UserId, message.Type, cancellationToken);
 
     /// <summary>Announces the stored notification to the user's live connections (every replica).</summary>
     private Task AnnounceAsync(Notification notification, CancellationToken cancellationToken) =>
@@ -86,13 +100,14 @@ public class NotificationWriter
             return StoreResult.Duplicate;
         }
 
+        var muted = await IsMutedAsync(message, cancellationToken);
         var notification = new Notification
         {
             UserId = message.UserId,
             Type = message.Type,
             Title = message.Title,
             Message = message.Message,
-            IsRead = false,
+            IsRead = muted,
             CreatedAt = message.OccurredAt?.ToUniversalTime() ?? _time.GetUtcNow().UtcDateTime,
             EventId = message.EventId,
             ReferenceId = message.ReferenceId,
@@ -112,6 +127,7 @@ public class NotificationWriter
         }
 
         await ApplyInboxRulesAsync(message, notification, cancellationToken);
+        if (muted) return StoreResult.Muted;
         await AnnounceAsync(notification, cancellationToken);
         return StoreResult.Stored;
     }

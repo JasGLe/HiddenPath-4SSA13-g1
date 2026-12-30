@@ -71,6 +71,11 @@ builder.Services.AddSingleton<IMongoCollection<Notification>>(sp =>
 // Business services
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<INotificationStore, MongoNotificationStore>();
+builder.Services.AddSingleton<IMongoCollection<NotificationPreferences>>(sp =>
+    sp.GetRequiredService<IMongoDatabase>().GetCollection<NotificationPreferences>(
+        builder.Configuration["MongoDb:PreferencesCollectionName"] ?? "notification_preferences"));
+builder.Services.AddSingleton<IPreferenceStore, MongoPreferenceStore>();
+builder.Services.AddSingleton<NotificationPreferenceService>();
 builder.Services.AddSingleton<NotificationWriter>();
 builder.Services.AddHostedService<MongoIndexInitializer>();
 builder.Services.AddScoped<ReputationDigestService>();

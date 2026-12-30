@@ -36,6 +36,7 @@ public class NotificationStreamController : ControllerBase
 
     private readonly NotificationStream _stream;
     private readonly INotificationStore _store;
+    private readonly NotificationPreferenceService _preferences;
     private readonly IHostApplicationLifetime _lifetime;
     private readonly RealtimeOptions _options;
     private readonly string? _instanceId;
@@ -43,12 +44,14 @@ public class NotificationStreamController : ControllerBase
     public NotificationStreamController(
         NotificationStream stream,
         INotificationStore store,
+        NotificationPreferenceService preferences,
         IHostApplicationLifetime lifetime,
         IOptions<RealtimeOptions> options,
         IConfiguration configuration)
     {
         _stream = stream;
         _store = store;
+        _preferences = preferences;
         _lifetime = lifetime;
         _options = options.Value;
         _instanceId = configuration["Eureka:Instance:InstanceId"];
@@ -57,7 +60,7 @@ public class NotificationStreamController : ControllerBase
     /// <summary>
     /// Live notifications of the connected user. First event "connected" (unread count, replica that
     /// holds the connection), then one event "notification" per new notification, in French or
-    /// English (?lang= or Accept-Language). A comment line keeps the connection alive when idle.
+    /// English (?lang=, saved preference or Accept-Language). A comment line keeps the connection alive when idle.
     /// </summary>
     [HttpGet]
     [Produces(EventStream)]
@@ -74,7 +77,8 @@ public class NotificationStreamController : ControllerBase
             Response.StatusCode = StatusCodes.Status401Unauthorized;
             return;
         }
-        var language = NotificationLanguages.Resolve(lang, null, Request.Headers.AcceptLanguage.ToString());
+        var preferred = lang is null ? (await _preferences.GetAsync(me, cancellationToken)).Language : null;
+        var language = NotificationLanguages.Resolve(lang, preferred, Request.Headers.AcceptLanguage.ToString());
         Response.ContentType = EventStream;
         Response.Headers.CacheControl = "no-cache";
         Response.Headers.ContentLanguage = language;

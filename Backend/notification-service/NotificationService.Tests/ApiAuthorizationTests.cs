@@ -41,6 +41,7 @@ public class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> option
 public class ApiFactory : WebApplicationFactory<Program>
 {
     public InMemoryNotificationStore Store { get; } = new();
+    public InMemoryPreferenceStore Preferences { get; } = new();
     public FakeUserReputationClient Reputation { get; } = new() { Reputation = new ReputationDto { AverageRating = 4, TotalReviews = 2 } };
     public FakeExperienceClient Experiences { get; } = new() { Published = 2 };
 
@@ -54,6 +55,8 @@ public class ApiFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<INotificationStore>();
             services.AddSingleton<INotificationStore>(Store);
+            services.RemoveAll<IPreferenceStore>();
+            services.AddSingleton<IPreferenceStore>(Preferences);
             services.RemoveAll<IUserReputationClient>();
             services.AddSingleton<IUserReputationClient>(Reputation);
             services.RemoveAll<IExperienceClient>();
