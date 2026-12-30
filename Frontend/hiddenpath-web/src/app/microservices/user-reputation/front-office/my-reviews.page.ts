@@ -37,6 +37,7 @@ import { EmptyIllustration } from '../ui/empty-illustration';
                 <div class="top"><app-star-rating [value]="r.rating" /><span class="ur-muted">{{ r.createdAt | date: 'd MMMM y' }}</span>
                   @if (r.hidden) { <app-status-chip value="HIDDEN" label="Hidden by a moderator" tone="warning" /> }</div>
                 <p [class.none]="!r.comment">{{ r.comment || 'No comment left.' }}</p>
+                @if (r.guideReply) { <p class="reply"><b>Reply from the guide:</b> {{ r.guideReply }}</p> }
               </div>
               @if (!r.hidden) { <button mat-icon-button class="del" (click)="remove(r)" aria-label="Delete review"><mat-icon>delete_outline</mat-icon></button> }
             </article>
@@ -55,6 +56,7 @@ import { EmptyIllustration } from '../ui/empty-illustration';
     .body { flex: 1; min-width: 0; }
     .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     p { margin: 6px 0 0; color: #344054; line-height: 1.55; } p.none { color: #98a2b3; font-style: italic; }
+    p.reply { padding: 10px 14px; border-radius: 12px; background: #f8f9fb; }
     .del { color: #98a2b3; } .del:hover { color: #e02d55; }
   `,
 })

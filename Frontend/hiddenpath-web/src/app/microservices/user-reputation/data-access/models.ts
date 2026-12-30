@@ -78,6 +78,9 @@ export interface Review {
   createdAt: string;
   /** A report on it was confirmed: only its author and admins still get it (includeHidden). */
   hidden: boolean;
+  /** Public answer of the guide. */
+  guideReply: string | null;
+  guideRepliedAt: string | null;
 }
 
 export interface ReviewCreateRequest {

@@ -19,6 +19,16 @@ export class ReviewsApi {
     return this.http.get<Page<Review>>(this.base, { params: cleanParams(filter) });
   }
 
+  /** Reviewed guide only: writes or replaces the public reply. */
+  reply(id: string, text: string): Observable<Review> {
+    return this.http.put<Review>(`${this.base}/${id}/reply`, { text });
+  }
+
+  /** The guide or an admin. */
+  deleteReply(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/${id}/reply`);
+  }
+
   /** Author or admin. */
   delete(id: string): Observable<void> {
     return this.http.delete<void>(`${this.base}/${id}`);

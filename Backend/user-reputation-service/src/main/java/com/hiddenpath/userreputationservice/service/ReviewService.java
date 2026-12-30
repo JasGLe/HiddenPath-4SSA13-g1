@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
+import java.time.Instant;
 import java.util.TreeMap;
 import java.util.Optional;
 import java.util.UUID;
@@ -123,9 +124,38 @@ public class ReviewService {
                 .map(User::getId).filter(userId::equals).isPresent();
     }
 
-    public void delete(UUID id, Jwt jwt, boolean admin) {
-        Review review = reviewRepository.findById(id)
+    /** One public reply per review, by the reviewed guide; replying again replaces the text. */
+    public ReviewResponse reply(UUID id, Jwt jwt, String text) {
+        Review review = find(id);
+        if (!isCaller(jwt, review.getGuideId())) {
+            throw new AccessDeniedException("Only the reviewed guide can reply to this review");
+        }
+        if (review.isHidden()) {
+            throw new ConflictException("This review was hidden by a moderator");
+        }
+        review.setGuideReply(text.strip());
+        review.setGuideRepliedAt(Instant.now());
+        return ReviewResponse.from(reviewRepository.save(review));
+    }
+
+    /** By the guide who wrote it, or by an admin. */
+    public void deleteReply(UUID id, Jwt jwt, boolean admin) {
+        Review review = find(id);
+        if (!admin && !isCaller(jwt, review.getGuideId())) {
+            throw new AccessDeniedException("You can only delete your own replies");
+        }
+        review.setGuideReply(null);
+        review.setGuideRepliedAt(null);
+        reviewRepository.save(review);
+    }
+
+    private Review find(UUID id) {
+        return reviewRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Review not found: " + id));
+    }
+
+    public void delete(UUID id, Jwt jwt, boolean admin) {
+        Review review = find(id);
         if (!admin) {
             User me = userService.requireCurrentUser(jwt);
             if (!review.getAuthor().getId().equals(me.getId())) {

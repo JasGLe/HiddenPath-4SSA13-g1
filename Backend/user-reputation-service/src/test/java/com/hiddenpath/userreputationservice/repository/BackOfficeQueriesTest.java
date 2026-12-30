@@ -11,6 +11,7 @@ import com.hiddenpath.userreputationservice.entity.User;
 import com.hiddenpath.userreputationservice.entity.enums.ReportStatus;
 import com.hiddenpath.userreputationservice.entity.enums.ReportTargetType;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
+import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.service.ModerationService;
 import com.hiddenpath.userreputationservice.service.ReportService;
 import com.hiddenpath.userreputationservice.service.ReviewService;
@@ -23,6 +24,7 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -31,6 +33,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 /** Filters used by the Angular back office: admin user list, reviews by author, reports by target. */
@@ -176,6 +179,31 @@ class BackOfficeQueriesTest {
     private void confirmReport(User reporter, User target) {
         Report report = reportRepository.save(report(reporter, target.getId(), ReportStatus.PENDING));
         reportService.update(report.getId(), new ReportUpdateRequest(ReportStatus.RESOLVED, null));
+    }
+
+    @Test
+    void onlyTheReviewedGuideReplies_andGuideOrAdminDeletesTheReply() {
+        UUID id = reviewRepository.save(Review.builder().author(amira).experienceId(UUID.randomUUID())
+                .guideId(youssef.getId()).rating(4).build()).getId();
+
+        for (User other : new User[]{amira, lucas}) {
+            assertThatThrownBy(() -> reviewService.reply(id, jwtOf(other), "hi")).isInstanceOf(AccessDeniedException.class);
+        }
+        reviewService.reply(id, jwtOf(youssef), "Thanks");
+        assertThat(reviewService.reply(id, jwtOf(youssef), "  Thank you! ").guideReply()).isEqualTo("Thank you!");
+        assertThat(reviewService.search(null, youssef.getId(), null, false, null, false, PageRequest.of(0, 20)).content())
+                .singleElement().satisfies(r -> {
+                    assertThat(r.guideReply()).isEqualTo("Thank you!");
+                    assertThat(r.guideRepliedAt()).isNotNull();
+                });
+
+        assertThatThrownBy(() -> reviewService.deleteReply(id, jwtOf(amira), false)).isInstanceOf(AccessDeniedException.class);
+        reviewService.deleteReply(id, jwtOf(lucas), true);
+        assertThat(reviewRepository.findById(id).orElseThrow().getGuideReply()).isNull();
+
+        Review hidden = reviewRepository.findById(id).orElseThrow();
+        hidden.setHiddenAt(java.time.Instant.now());
+        assertThatThrownBy(() -> reviewService.reply(id, jwtOf(youssef), "x")).isInstanceOf(ConflictException.class);
     }
 
     private long visibleReviewsOf(UUID guide, boolean includeHidden, Jwt jwt, boolean admin) {

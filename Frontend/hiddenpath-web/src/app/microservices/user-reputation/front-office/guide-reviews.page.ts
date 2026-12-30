@@ -8,7 +8,7 @@ import { GuideReviewsTable } from '../ui/guide-reviews-table';
   imports: [PageHeader, GuideReviewsTable],
   template: `
     <div class="ur-page">
-      <app-page-header title="Reviews about me" subtitle="Report a review that breaks the rules; an admin will check it" />
+      <app-page-header title="Reviews about me" subtitle="Reply publicly, or report a review that breaks the rules; an admin will check it" />
       <section class="ur-card ur-pad"><app-guide-reviews-table [guideId]="store.id()!" /></section>
     </div>
   `,

@@ -2,6 +2,7 @@ package com.hiddenpath.userreputationservice.controller;
 
 import com.hiddenpath.userreputationservice.dto.PageResponse;
 import com.hiddenpath.userreputationservice.dto.ReviewCreateRequest;
+import com.hiddenpath.userreputationservice.dto.ReviewReplyRequest;
 import com.hiddenpath.userreputationservice.dto.ReviewResponse;
 import com.hiddenpath.userreputationservice.service.ReviewService;
 import jakarta.validation.Valid;
@@ -43,6 +44,20 @@ public class ReviewController {
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         return reviewService.search(experienceId, guideId, authorId, includeHidden, jwt,
                 isAdmin(authentication), pageable);
+    }
+
+    /** Reviewed guide only: writes or replaces the public reply. */
+    @PutMapping("/{id}/reply")
+    public ReviewResponse reply(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt,
+                                @Valid @RequestBody ReviewReplyRequest req) {
+        return reviewService.reply(id, jwt, req.text());
+    }
+
+    @DeleteMapping("/{id}/reply")
+    public ResponseEntity<Void> deleteReply(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt,
+                                            Authentication authentication) {
+        reviewService.deleteReply(id, jwt, isAdmin(authentication));
+        return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/{id}")

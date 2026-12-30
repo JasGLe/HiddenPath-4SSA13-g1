@@ -43,6 +43,12 @@ public class Review {
     /** Set when an admin confirms a report on this review: it is no longer shown or counted. Null = visible. */
     private Instant hiddenAt;
 
+    /** Public answer of the reviewed guide, null without one. */
+    @Column(length = 1000)
+    private String guideReply;
+
+    private Instant guideRepliedAt;
+
     public boolean isHidden() {
         return hiddenAt != null;
     }
