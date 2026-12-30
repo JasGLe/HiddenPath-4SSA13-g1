@@ -16,7 +16,8 @@ export const ADMIN_ROUTES: Routes = [
     children: [
       { path: '', title: 'Experiences moderation', loadComponent: () => import('./experiences.page').then((m) => m.AdminExperiencesPage) },
       { path: 'categories', title: 'Categories', loadComponent: () => import('./categories.page').then((m) => m.AdminCategoriesPage) },
-      { path: 'operations', title: 'Operations', loadComponent: () => import('./operations.page').then((m) => m.OperationsPage) },
+      { path: 'dashboard', title: 'Dashboard', loadComponent: () => import('./dashboard.page').then((m) => m.AdminDashboardPage) },
+      { path: 'operations', title: 'Technical tools', loadComponent: () => import('./operations.page').then((m) => m.OperationsPage) },
     ],
   },
 ];

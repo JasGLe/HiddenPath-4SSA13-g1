@@ -13,6 +13,7 @@ import { ExEmpty } from '../ui/ex-empty';
 import { ViolationList } from '../ui/violation-list';
 import { NotificationLanguage, NotificationPreferences } from '../data-access/insights.models';
 import { AppNotification } from '../data-access/models';
+import { NOTIFICATION_TYPE_LABEL } from '../data-access/notification-labels';
 import { NotificationStream, StreamEvent } from '../data-access/notification-stream';
 import { NotificationsApi } from '../data-access/notifications.api';
 
@@ -20,19 +21,6 @@ const EXPERIENCE_TYPES = new Set([
   'EXPERIENCE_SUBMITTED', 'EXPERIENCE_PUBLISHED', 'EXPERIENCE_REJECTED', 'EXPERIENCE_UNPUBLISHED',
   'EXPERIENCE_ARCHIVED', 'EXPERIENCE_DELETED',
 ]);
-
-const TYPE_LABEL: Record<string, string> = {
-  EXPERIENCE_SUBMITTED: 'Experience submitted for review',
-  EXPERIENCE_PUBLISHED: 'Experience published',
-  EXPERIENCE_UNPUBLISHED: 'Experience withdrawn',
-  EXPERIENCE_DELETED: 'Experience deleted',
-  EXPERIENCE_REJECTED_REMINDER: 'Reminder of rejected experiences',
-  EXPERIENCE_REJECTED: 'Experience rejected',
-  EXPERIENCE_ARCHIVED: 'Experience archived',
-  REVIEW_RECEIVED: 'Review received',
-  TRUST_LEVEL_CHANGED: 'Trust level changed',
-  ACCOUNT_STATUS_CHANGED: 'Account status changed',
-};
 
 /** Delay before the live stream is opened again after it closed or failed. */
 export const RECONNECT_DELAY_MS = 5000;
@@ -325,7 +313,7 @@ export class NotificationsPage implements OnInit {
   }
 
   protected typeLabel(type: string): string {
-    return TYPE_LABEL[type] ?? type;
+    return NOTIFICATION_TYPE_LABEL[type] ?? type;
   }
 
   protected lockedLabels(p: NotificationPreferences): string {
