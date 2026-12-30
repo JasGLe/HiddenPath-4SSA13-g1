@@ -62,6 +62,6 @@ describe('MyExperiencesPage', () => {
   it('never calls the API for a non-draft experience', () => {
     const fixture = create([exp('p', 'PENDING_REVIEW')]);
     fixture.componentInstance.submit(exp('p', 'PENDING_REVIEW'));
-    http.expectNone(EXP + '/p/submit');
+    expect(http.match(EXP + '/p/submit')).toEqual([]);
   });
 });
