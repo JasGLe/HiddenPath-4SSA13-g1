@@ -4,6 +4,7 @@ import { authGuard } from '@core/auth/auth.guard';
 import { CategoriesApi } from '../data-access/categories.api';
 import { ExperiencesApi } from '../data-access/experiences.api';
 import { ExperienceImagesApi } from '../data-access/images.api';
+import { ExperienceInsightsApi } from '../data-access/insights.api';
 import { NotificationsApi } from '../data-access/notifications.api';
 import { experienceErrorsInterceptor } from '../security/experience-errors.interceptor';
 import { experienceRoleGuard } from '../security/experience-role.guard';
@@ -19,7 +20,7 @@ export const FRONT_ROUTES: Routes = [
     path: '',
     providers: [
       provideHttpClient(withRequestsMadeViaParent(), withInterceptors([experienceErrorsInterceptor])),
-      ExperiencesApi, CategoriesApi, ExperienceImagesApi, NotificationsApi,
+      ExperiencesApi, CategoriesApi, ExperienceImagesApi, NotificationsApi, ExperienceInsightsApi,
     ],
     children: [
       { path: '', title: 'Experiences', loadComponent: () => import('./experiences-list.page').then((m) => m.ExperiencesListPage) },
@@ -39,6 +40,10 @@ export const FRONT_ROUTES: Routes = [
       {
         path: ':id/edit', title: 'Edit experience', canActivate: [authGuard, experienceRoleGuard], data: GUIDE_OR_ADMIN,
         loadComponent: () => import('./experience-form.page').then((m) => m.ExperienceFormPage),
+      },
+      {
+        path: ':id/insights', title: 'Experience insights', canActivate: [authGuard, experienceRoleGuard], data: GUIDE_OR_ADMIN,
+        loadComponent: () => import('./experience-insights.page').then((m) => m.ExperienceInsightsPage),
       },
     ],
   },

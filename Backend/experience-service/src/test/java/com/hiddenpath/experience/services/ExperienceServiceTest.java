@@ -35,6 +35,7 @@ class ExperienceServiceTest {
     private ExperienceRepository experiences;
     private CategoryRepository categories;
     private ExperienceEventPublisher publisher;
+    private ExperienceTimelineService timeline;
     private ExperienceService service;
 
     @BeforeEach
@@ -42,7 +43,8 @@ class ExperienceServiceTest {
         experiences = mock(ExperienceRepository.class);
         categories = mock(CategoryRepository.class);
         publisher = mock(ExperienceEventPublisher.class);
-        service = new ExperienceService(experiences, categories, publisher);
+        timeline = mock(ExperienceTimelineService.class);
+        service = new ExperienceService(experiences, categories, publisher, timeline);
         when(experiences.save(any(Experience.class))).thenAnswer(i -> i.getArgument(0));
     }
 

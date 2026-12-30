@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using NotificationService.Models;
 using NotificationService.Services;
 
 namespace NotificationService.Messaging;
@@ -68,12 +69,27 @@ public record MapResult(MapStatus Status, IncomingNotificationMessage? Message, 
 
 /// <summary>
 /// Converts an experience.*.v1 event into a notification for the guide (userId = payload.guideId).
-/// Pure function: unit-tested for every event type.
+/// The French text comes from NotificationCatalog and the template values are kept, so the same
+/// notification can be read in English. A rejection also carries the moderation findings
+/// (payload.violations) as structured details. Pure function: unit-tested for every event type.
 /// </summary>
 public static class ExperienceEventMapper
 {
     public const string GuideSuspendedCause = "GUIDE_SUSPENDED";
+    public const int MaxDetails = 20;
+    private const string BlockingSeverity = "BLOCKING";
+    private const string UnpublishedEvent = "experience.unpublished";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private static readonly Dictionary<string, string> NotificationTypeByEvent = new()
+    {
+        ["experience.submitted"] = NotificationTypes.ExperienceSubmitted,
+        ["experience.published"] = NotificationTypes.ExperiencePublished,
+        ["experience.rejected"] = NotificationTypes.ExperienceRejected,
+        [UnpublishedEvent] = NotificationTypes.ExperienceUnpublished,
+        ["experience.archived"] = NotificationTypes.ExperienceArchived,
+        ["experience.deleted"] = NotificationTypes.ExperienceDeleted
+    };
 
     public static MapResult Parse(ReadOnlySpan<byte> body)
     {
@@ -99,32 +115,16 @@ public static class ExperienceEventMapper
         if (string.IsNullOrWhiteSpace(guideId) || !Guid.TryParse(guideId, out _))
             return MapResult.Fail("Missing or invalid payload.guideId");
 
-        var experienceId = e.PayloadString("experienceId") ?? e.AggregateId;
-        var title = e.PayloadString("title");
-        var label = string.IsNullOrWhiteSpace(title) ? "Votre experience" : $"Votre experience « {title} »";
-        var reason = e.PayloadString("reason");
-
-        (string type, string heading, string text)? n = e.Type switch
-        {
-            "experience.submitted" => (NotificationTypes.ExperienceSubmitted, "Experience soumise",
-                $"{label} a ete soumise a la moderation automatique."),
-            "experience.published" => (NotificationTypes.ExperiencePublished, "Experience publiee",
-                $"{label} est publiee et visible par les voyageurs."),
-            "experience.rejected" => (NotificationTypes.ExperienceRejected, "Experience rejetee",
-                $"{label} a ete rejetee. Raison : {(string.IsNullOrWhiteSpace(reason) ? "non precisee" : reason)}. "
-                + "Corrigez-la puis soumettez-la a nouveau."),
-            "experience.unpublished" when e.PayloadString("cause") == GuideSuspendedCause => null,
-            "experience.unpublished" => (NotificationTypes.ExperienceUnpublished, "Experience retiree",
-                $"{label} n'est plus publiee (archivee)."),
-            "experience.archived" => (NotificationTypes.ExperienceArchived, "Experience archivee",
-                $"{label} a ete archivee. Raison : {(string.IsNullOrWhiteSpace(reason) ? "non precisee" : reason)}."),
-            "experience.deleted" => (NotificationTypes.ExperienceDeleted, "Experience supprimee",
-                $"{label} a ete supprimee."),
-            _ => null
-        };
-
-        if (n is null)
+        // experience.unpublished caused by a suspension is followed by experience.archived: one notice is enough
+        var suspensionCascade = e.Type == UnpublishedEvent && e.PayloadString("cause") == GuideSuspendedCause;
+        if (suspensionCascade || !NotificationTypeByEvent.TryGetValue(e.Type, out var type))
             return MapResult.Ignore($"No notification for {e.Type}");
+
+        var details = type == NotificationTypes.ExperienceRejected ? Violations(e) : [];
+        var values = TemplateValues(e, details);
+        var text = NotificationCatalog.Render(type, NotificationLanguages.French, values);
+        if (text is null)
+            return MapResult.Ignore($"No text template for {type}");
 
         return new MapResult(MapStatus.Mapped, new IncomingNotificationMessage
         {
@@ -132,10 +132,70 @@ public static class ExperienceEventMapper
             OccurredAt = e.OccurredAtUtc(),
             Source = e.Source ?? "experience-service",
             UserId = guideId.ToLowerInvariant(),
-            Type = n.Value.type,
-            Title = n.Value.heading,
-            Message = n.Value.text,
-            ReferenceId = experienceId
+            Type = type,
+            Title = text.Title,
+            Message = text.Message,
+            ReferenceId = e.PayloadString("experienceId") ?? e.AggregateId,
+            Params = values,
+            Details = details.Count == 0 ? null : details
         }, null);
     }
+
+    /// <summary>Values of the text template: title and reason when present, counters when findings exist.</summary>
+    private static Dictionary<string, string> TemplateValues(ExperienceEventEnvelope e, List<NotificationDetail> details)
+    {
+        var values = new Dictionary<string, string>();
+        AddIfPresent(values, NotificationCatalog.TitleParam, e.PayloadString("title"));
+        AddIfPresent(values, NotificationCatalog.ReasonParam, e.PayloadString("reason"));
+        if (details.Count == 0) return values;
+
+        var blocking = details.Count(d => d.Severity == BlockingSeverity);
+        values[NotificationCatalog.BlockingParam] = e.PayloadString("blockingCount") ?? blocking.ToString(CultureInfo.InvariantCulture);
+        values[NotificationCatalog.WarningsParam] = e.PayloadString("warningCount")
+                                                    ?? (details.Count - blocking).ToString(CultureInfo.InvariantCulture);
+        var first = details.FirstOrDefault(d => d.Severity == BlockingSeverity) ?? details[0];
+        values[NotificationCatalog.FirstParam] = AsSentence(first.Message);
+        return values;
+    }
+
+    private static void AddIfPresent(Dictionary<string, string> values, string name, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value)) values[name] = value;
+    }
+
+    private static string AsSentence(string text)
+    {
+        var trimmed = text.Trim();
+        return trimmed.EndsWith('.') || trimmed.EndsWith('!') || trimmed.EndsWith('?') ? trimmed : trimmed + ".";
+    }
+
+    /// <summary>payload.violations (rule, severity, field, message, suggestion); malformed items are skipped.</summary>
+    private static List<NotificationDetail> Violations(ExperienceEventEnvelope e)
+    {
+        if (e.Payload is not { ValueKind: JsonValueKind.Object } payload
+            || !payload.TryGetProperty("violations", out var violations)
+            || violations.ValueKind != JsonValueKind.Array)
+            return [];
+
+        return violations.EnumerateArray()
+            .Where(v => v.ValueKind == JsonValueKind.Object)
+            .Select(ToDetail)
+            .Where(d => d.Rule.Length > 0 && d.Message.Length > 0)
+            .Take(MaxDetails)
+            .ToList();
+    }
+
+    private static NotificationDetail ToDetail(JsonElement violation) => new()
+    {
+        Rule = Text(violation, "rule") ?? string.Empty,
+        Severity = (Text(violation, "severity") ?? string.Empty).ToUpperInvariant(),
+        Field = Text(violation, "field"),
+        Message = Text(violation, "message") ?? string.Empty,
+        Suggestion = Text(violation, "suggestion")
+    };
+
+    private static string? Text(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 }

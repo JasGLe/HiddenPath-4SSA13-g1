@@ -45,9 +45,10 @@ class ExperienceIntegrationServiceTest {
         publisher = mock(ExperienceEventPublisher.class);
         // short timeout, 2 attempts, small window so that the circuit opens quickly
         caller = new ResilientCaller(500, 2, 1, 50, 4, 30, null);
-        ExperienceService experienceService = new ExperienceService(experiences, mock(CategoryRepository.class), publisher);
+        ExperienceService experienceService = new ExperienceService(experiences, mock(CategoryRepository.class), publisher,
+                mock(com.hiddenpath.experience.services.ExperienceTimelineService.class));
         service = new ExperienceIntegrationService(experiences, guideClient, reputationClient, publisher,
-                caller, experienceService);
+                caller, experienceService, mock(com.hiddenpath.experience.services.ExperienceTimelineService.class));
         when(experiences.save(any(Experience.class))).thenAnswer(i -> i.getArgument(0));
     }
 

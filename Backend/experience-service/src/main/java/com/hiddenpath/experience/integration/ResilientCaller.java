@@ -13,7 +13,9 @@ import io.github.resilience4j.retry.RetryRegistry;
 import io.github.resilience4j.timelimiter.TimeLimiter;
 import io.github.resilience4j.timelimiter.TimeLimiterConfig;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContext;
@@ -24,12 +26,14 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -49,6 +53,7 @@ public class ResilientCaller {
     private final CircuitBreakerRegistry circuitBreakers;
     private final RetryRegistry retries;
     private final TimeLimiter timeLimiter;
+    private Consumer<String> faultInjector = service -> { };
     private final ExecutorService executor = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "feign-resilient");
         t.setDaemon(true);
@@ -98,6 +103,7 @@ public class ResilientCaller {
                     RequestContextHolder.setRequestAttributes(attrs);
                     SecurityContextHolder.setContext(security);
                     try {
+                        faultInjector.accept(service);
                         return action.get();
                     } finally {
                         RequestContextHolder.resetRequestAttributes();
@@ -119,6 +125,50 @@ public class ResilientCaller {
 
     public CircuitBreaker.State state(String service) {
         return circuitBreakers.circuitBreaker(service).getState();
+    }
+
+    /** Demo tool (chaos mode): called before every remote call, may add latency or fail. */
+    @Autowired(required = false)
+    public void setFaultInjector(ChaosService chaos) {
+        this.faultInjector = chaos::apply;
+    }
+
+    /**
+     * Same as call(), started on another thread with the context of the request (JWT, correlation id):
+     * several microservices are called in parallel and each failure stays isolated in its future.
+     */
+    public <T> CompletableFuture<T> callAsync(String service, Supplier<T> action) {
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        SecurityContext security = SecurityContextHolder.getContext();
+        Map<String, String> logContext = MDC.getCopyOfContextMap();
+        return CompletableFuture.supplyAsync(() -> {
+            RequestContextHolder.setRequestAttributes(attrs);
+            SecurityContextHolder.setContext(security);
+            if (logContext != null) {
+                MDC.setContextMap(logContext);
+            }
+            try {
+                return call(service, action);
+            } finally {
+                RequestContextHolder.resetRequestAttributes();
+                SecurityContextHolder.clearContext();
+                MDC.clear();
+            }
+        }, executor);
+    }
+
+    /** State of a circuit breaker, shown by GET /api/experiences/resilience/state. */
+    public BreakerSnapshot snapshot(String service) {
+        CircuitBreaker cb = circuitBreakers.circuitBreaker(service);
+        CircuitBreaker.Metrics metrics = cb.getMetrics();
+        return new BreakerSnapshot(service, cb.getState().name(), metrics.getFailureRate(),
+                metrics.getNumberOfBufferedCalls(), metrics.getNumberOfFailedCalls(),
+                metrics.getNumberOfNotPermittedCalls());
+    }
+
+    /** @param failureRate percentage, -1 while the sliding window has too few calls */
+    public record BreakerSnapshot(String service, String state, float failureRate, int bufferedCalls,
+                                  int failedCalls, long notPermittedCalls) {
     }
 
     static boolean isTransient(Throwable t) {

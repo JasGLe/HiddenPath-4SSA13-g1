@@ -35,6 +35,6 @@ export class ExperienceSession {
   }
 
   login(): void {
-    this.keycloak.login({ redirectUri: window.location.href });
+    void this.keycloak.login({ redirectUri: window.location.href });
   }
 }

@@ -199,7 +199,7 @@ export class ExperiencesListPage implements OnInit {
   search(page = 0): void {
     if (this.form.invalid) return;
     const v = this.form.getRawValue();
-    this.router.navigate([], {
+    void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: {
         q: v.q || null, city: v.city || null, categoryId: v.categoryId || null,

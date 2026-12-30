@@ -1,0 +1,12 @@
+# Demo only: turns on the chaos mode of experience-service (POST/DELETE /api/experiences/chaos).
+# The root docker-compose.yml is left untouched; this file is merged with it:
+#
+#   docker compose -f docker-compose.yml -f Backend/experience-service/docker-compose.chaos.yml up -d experience-service
+#
+# Back to the normal mode (chaos refused with 409):
+#
+#   docker compose up -d experience-service
+services:
+  experience-service:
+    environment:
+      CHAOS_ENABLED: "true"

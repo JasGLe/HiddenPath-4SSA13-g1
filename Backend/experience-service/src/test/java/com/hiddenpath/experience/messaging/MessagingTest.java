@@ -9,6 +9,10 @@ import com.hiddenpath.experience.messaging.ReliableEventProcessor.Outcome;
 import com.hiddenpath.experience.repositories.ExperienceRepository;
 import com.hiddenpath.experience.repositories.ProcessedEventRepository;
 import com.hiddenpath.experience.services.ExperienceArchivalService;
+import com.hiddenpath.experience.validation.ExperienceValidationEngine;
+import com.hiddenpath.experience.validation.ValidationReport;
+import com.hiddenpath.experience.validation.ValidationReportCodec;
+import com.hiddenpath.experience.validation.rules.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -37,6 +41,8 @@ class MessagingTest {
     private ReliableEventProcessor processor;
     private ExperienceRepository experiences;
     private ExperienceEventPublisher publisher;
+    private final com.hiddenpath.experience.services.ExperienceTimelineService timeline =
+            mock(com.hiddenpath.experience.services.ExperienceTimelineService.class);
     private final Set<String> seen = new HashSet<>();
 
     @BeforeEach
@@ -49,8 +55,17 @@ class MessagingTest {
             return i.getArgument(0);
         });
         TransactionTemplate tx = mock(TransactionTemplate.class);
-        when(tx.execute(any())).thenAnswer(i -> ((TransactionCallback<Object>) i.getArgument(0))
-                .doInTransaction(new SimpleTransactionStatus()));
+        when(tx.execute(any())).thenAnswer(i -> {
+            Set<String> before = new HashSet<>(seen);
+            try {
+                return ((TransactionCallback<Object>) i.getArgument(0)).doInTransaction(new SimpleTransactionStatus());
+            } catch (RuntimeException ex) {
+                // rollback: the claim of the event is released with the failed handler
+                seen.clear();
+                seen.addAll(before);
+                throw ex;
+            }
+        });
         rabbit = mock(RabbitTemplate.class);
         processor = new ReliableEventProcessor(json, processed, tx, rabbit, 3, 0);
         experiences = mock(ExperienceRepository.class);
@@ -65,7 +80,11 @@ class MessagingTest {
     }
 
     private ExperienceValidationListener validationListener() {
-        return new ExperienceValidationListener(experiences, publisher, processor);
+        ExperienceValidationEngine engine = new ExperienceValidationEngine(List.of(
+                new TitleRule(), new DescriptionRule(), new PriceRule(), new CapacityRule(),
+                new LocationRule(), new CoverImageRule(), new DuplicateTitleRule()), experiences);
+        return new ExperienceValidationListener(experiences, publisher, processor, engine,
+                new ValidationReportCodec(json), timeline);
     }
 
     @Test
@@ -77,7 +96,8 @@ class MessagingTest {
         validationListener().onSubmitted(message(eventId, Map.of("experienceId", e.getId().toString())));
 
         assertThat(e.getStatus()).isEqualTo(ExperienceStatus.PUBLISHED);
-        verify(publisher).publishStatusChanged(eq(e), eq("Validation automatique reussie"), eq(eventId));
+        verify(publisher).publishStatusChanged(eq(e), eq("Validation automatique reussie"), eq(eventId), any(ValidationReport.class));
+        assertThat(e.getValidationReport()).contains("\"accepted\":true");
     }
 
     @Test
@@ -89,9 +109,10 @@ class MessagingTest {
 
         assertThat(e.getStatus()).isEqualTo(ExperienceStatus.REJECTED);
         ArgumentCaptor<String> reason = ArgumentCaptor.forClass(String.class);
-        verify(publisher).publishStatusChanged(eq(e), reason.capture(), any());
+        verify(publisher).publishStatusChanged(eq(e), reason.capture(), any(), any(ValidationReport.class));
         assertThat(reason.getValue()).contains("au moins une image requise");
         assertThat(e.getRejectionReason()).contains("au moins une image requise");
+        assertThat(e.getValidationReport()).contains("COVER_IMAGE").contains("suggestion");
     }
 
     @Test
@@ -103,7 +124,7 @@ class MessagingTest {
         assertThat(processor.process(m, RabbitConfig.Q_VALIDATION, validationListener()::handle)).isEqualTo(Outcome.PROCESSED);
         e.setStatus(ExperienceStatus.PENDING_REVIEW); // even if the state allowed it again
         assertThat(processor.process(m, RabbitConfig.Q_VALIDATION, validationListener()::handle)).isEqualTo(Outcome.DUPLICATE);
-        verify(publisher, times(1)).publishStatusChanged(any(), any(), any());
+        verify(publisher, times(1)).publishStatusChanged(any(), any(), any(), any());
     }
 
     @Test
@@ -144,7 +165,7 @@ class MessagingTest {
         ExperienceArchivalService archival = mock(ExperienceArchivalService.class);
         Experience e = experience(GUIDE_A, ExperienceStatus.ARCHIVED);
         when(archival.archivePublishedByGuide(GUIDE_A)).thenReturn(List.of(e));
-        GuideSuspendedListener listener = new GuideSuspendedListener(archival, publisher, processor);
+        GuideSuspendedListener listener = new GuideSuspendedListener(archival, publisher, processor, timeline);
 
         listener.onGuideSuspended(message(UUID.randomUUID(), Map.of("guideId", GUIDE_A.toString(), "reason", "fraude")));
 
@@ -157,29 +178,45 @@ class MessagingTest {
     void publisherAddsCorrelationIdAndActorButNoToken() throws Exception {
         login(GUIDE_A, "guide");
         try {
-            ExperienceEventPublisher real = new ExperienceEventPublisher(rabbit, json);
+            com.hiddenpath.experience.outbox.OutboxRepository outbox = mock(com.hiddenpath.experience.outbox.OutboxRepository.class);
+            ExperienceEventPublisher real = new ExperienceEventPublisher(outbox, json);
             Experience e = experience(GUIDE_A, ExperienceStatus.ARCHIVED);
             real.publishArchived(e, "Guide suspendu", null);
-            ArgumentCaptor<Message> sent = ArgumentCaptor.forClass(Message.class);
-            verify(rabbit).send(eq(RabbitConfig.EXCHANGE), eq(RabbitConfig.RK_ARCHIVED), sent.capture());
-            EventEnvelope env = json.readValue(sent.getValue().getBody(), EventEnvelope.class);
+            ArgumentCaptor<com.hiddenpath.experience.outbox.OutboxEvent> sent =
+                ArgumentCaptor.forClass(com.hiddenpath.experience.outbox.OutboxEvent.class);
+        verify(outbox).save(sent.capture());
+        assertThat(sent.getValue().getRoutingKey()).isEqualTo(RabbitConfig.RK_ARCHIVED);
+        EventEnvelope env = json.readValue(sent.getValue().getPayload(), EventEnvelope.class);
             assertThat(env.correlationId()).isNotNull();
             assertThat(env.payload()).containsEntry("actorId", GUIDE_A.toString())
                     .containsEntry("reason", "Guide suspendu")
                     .containsEntry("guideId", GUIDE_A.toString());
-            assertThat(new String(sent.getValue().getBody())).doesNotContain("token");
+            assertThat(sent.getValue().getPayload()).doesNotContain("token");
         } finally {
             logout();
         }
     }
 
     @Test
-    void validationRulesMatchCreateRequest() {
-        Experience e = experience(GUIDE_A, ExperienceStatus.PENDING_REVIEW);
-        e.setTitle("abc");
-        e.setDescription("trop court");
-        assertThat(ExperienceValidationListener.validate(e))
-                .anyMatch(p -> p.contains("titre"))
-                .anyMatch(p -> p.contains("description"));
+    void rejectedEventCarriesTheExplainedViolations() throws Exception {
+        com.hiddenpath.experience.outbox.OutboxRepository outbox = mock(com.hiddenpath.experience.outbox.OutboxRepository.class);
+            ExperienceEventPublisher real = new ExperienceEventPublisher(outbox, json);
+        Experience e = experience(GUIDE_A, ExperienceStatus.REJECTED);
+        ValidationReport report = ValidationReport.of(List.of(
+                new com.hiddenpath.experience.validation.RuleViolation("COVER_IMAGE",
+                        com.hiddenpath.experience.validation.Severity.BLOCKING, "images",
+                        "au moins une image requise", "Ajoutez une photo")), 7);
+
+        real.publishStatusChanged(e, report.blockingSummary(), UUID.randomUUID(), report);
+
+        ArgumentCaptor<com.hiddenpath.experience.outbox.OutboxEvent> sent =
+                ArgumentCaptor.forClass(com.hiddenpath.experience.outbox.OutboxEvent.class);
+        verify(outbox).save(sent.capture());
+        assertThat(sent.getValue().getRoutingKey()).isEqualTo(RabbitConfig.RK_REJECTED);
+        EventEnvelope env = json.readValue(sent.getValue().getPayload(), EventEnvelope.class);
+        assertThat(env.payload()).containsEntry("reason", "au moins une image requise")
+                .containsEntry("blockingCount", 1)
+                .containsKey("violations");
+        assertThat(sent.getValue().getPayload()).contains("\"suggestion\":\"Ajoutez une photo\"");
     }
 }
