@@ -6,13 +6,16 @@ import com.hiddenpath.guideservice.entity.AvailabilitySlot;
 import com.hiddenpath.guideservice.entity.Guide;
 import com.hiddenpath.guideservice.entity.UnavailabilityPeriod;
 import com.hiddenpath.guideservice.enums.SlotStatus;
+import com.hiddenpath.guideservice.messaging.event.GuideAvailabilityUpdatedEvent;
 import com.hiddenpath.guideservice.repository.AvailabilitySlotRepository;
 import com.hiddenpath.guideservice.repository.GuideRepository;
 import com.hiddenpath.guideservice.repository.UnavailabilityPeriodRepository;
 import jakarta.persistence.EntityNotFoundException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -20,22 +23,23 @@ import java.util.List;
 @Transactional
 public class AvailabilityManagementService {
 
+    private final ApplicationEventPublisher eventPublisher;
     private final GuideRepository guideRepository;
     private final AvailabilitySlotRepository availabilitySlotRepository;
     private final UnavailabilityPeriodRepository unavailabilityPeriodRepository;
 
-    // Constructor injection
     public AvailabilityManagementService(
             GuideRepository guideRepository,
             AvailabilitySlotRepository availabilitySlotRepository,
-            UnavailabilityPeriodRepository unavailabilityPeriodRepository) {
+            UnavailabilityPeriodRepository unavailabilityPeriodRepository,
+            ApplicationEventPublisher eventPublisher) {
 
         this.guideRepository = guideRepository;
         this.availabilitySlotRepository = availabilitySlotRepository;
         this.unavailabilityPeriodRepository = unavailabilityPeriodRepository;
+        this.eventPublisher = eventPublisher;
     }
 
-    // 1. Add an availability slot to a guide
     public AvailabilitySlot addAvailabilitySlot(
             Long guideId,
             AvailabilitySlot slot) {
@@ -44,7 +48,6 @@ public class AvailabilityManagementService {
                 || slot.getStartDateTime() == null
                 || slot.getEndDateTime() == null
                 || slot.getStatus() == null) {
-
             throw new IllegalArgumentException(
                     "Slot start, end and status are required"
             );
@@ -69,10 +72,22 @@ public class AvailabilityManagementService {
 
         slot.setCalendar(calendar);
 
-        return availabilitySlotRepository.save(slot);
+        AvailabilitySlot savedSlot = availabilitySlotRepository.save(slot);
+
+        eventPublisher.publishEvent(
+                new GuideAvailabilityUpdatedEvent(
+                        guideId,
+                        savedSlot.getId(),
+                        savedSlot.getStartDateTime(),
+                        savedSlot.getEndDateTime(),
+                        savedSlot.getStatus(),
+                        Instant.now()
+                )
+        );
+
+        return savedSlot;
     }
 
-    // 2. Check whether a guide is available during a requested period
     @Transactional(readOnly = true)
     public boolean checkAvailability(
             Long guideId,
@@ -94,7 +109,6 @@ public class AvailabilityManagementService {
             return false;
         }
 
-        // Find an AVAILABLE slot covering the requested period
         boolean hasAvailableSlot = calendar.getSlots().stream()
                 .anyMatch(slot ->
                         slot.getStatus() == SlotStatus.AVAILABLE
@@ -106,7 +120,6 @@ public class AvailabilityManagementService {
             return false;
         }
 
-        // Check whether the requested period overlaps an unavailability period
         List<UnavailabilityPeriod> unavailablePeriods =
                 unavailabilityPeriodRepository.findByGuideId(guideId);
 
@@ -119,7 +132,6 @@ public class AvailabilityManagementService {
         return !hasConflict;
     }
 
-    // Validate date and time boundaries
     private void validatePeriod(
             LocalDateTime start,
             LocalDateTime end) {
