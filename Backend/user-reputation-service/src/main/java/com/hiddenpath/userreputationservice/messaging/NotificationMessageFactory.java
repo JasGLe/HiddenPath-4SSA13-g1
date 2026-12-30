@@ -5,6 +5,7 @@ import com.hiddenpath.userreputationservice.entity.enums.ReportTargetType;
 import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
 import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.GuideBadgeEarnedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReportDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
@@ -181,6 +182,22 @@ public class NotificationMessageFactory {
         data.put("confirmed", e.confirmed());
         return build(e.reporterId(), NotificationMessage.REPORT_DECIDED,
                 e.confirmed() ? "Your report was confirmed" : "Your report was not confirmed", text, data);
+    }
+
+    /** The guide earned a badge for the first time. */
+    public NotificationMessage badgeEarned(GuideBadgeEarnedEvent e) {
+        String name = switch (e.badge()) {
+            case TOP_RATED -> "Top rated";
+            case TEN_EXPERIENCES_COMPLETED -> "10 experiences completed";
+        };
+        String reason = switch (e.badge()) {
+            case TOP_RATED -> "Travelers rate you among the best guides.";
+            case TEN_EXPERIENCES_COMPLETED -> "Travelers completed 10 bookings with you.";
+        };
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("badge", e.badge().name());
+        return build(e.guideId(), NotificationMessage.BADGE_EARNED, "You earned the \"" + name + "\" badge",
+                "Congratulations! " + reason + " The badge is now on your public profile.", data);
     }
 
     private NotificationMessage build(UUID recipient, String type, String title, String text,

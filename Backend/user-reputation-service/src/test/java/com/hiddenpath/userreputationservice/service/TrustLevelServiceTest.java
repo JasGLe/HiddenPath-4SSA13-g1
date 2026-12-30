@@ -37,6 +37,7 @@ class TrustLevelServiceTest {
     @Mock ReviewRepository reviewRepository;
     @Mock ExperienceReadModel experienceReadModel;
     @Mock ReputationHistoryService history;
+    @Mock GuideBadgeService guideBadges;
     @Mock ApplicationEventPublisher events;
 
     @InjectMocks TrustLevelService trustLevelService;
@@ -97,6 +98,7 @@ class TrustLevelServiceTest {
         assertThat(e.averageRating()).isEqualTo(3.8);
         assertThat(e.publishedExperiences()).isEqualTo(2);
         verify(history).record(guideId, 12, 3.8, TrustLevel.SILVER);
+        verify(guideBadges).awardNewBadges(guide);
     }
 
     @Test

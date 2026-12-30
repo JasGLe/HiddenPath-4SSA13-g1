@@ -1,9 +1,11 @@
 package com.hiddenpath.userreputationservice.messaging;
 
+import com.hiddenpath.userreputationservice.entity.enums.GuideBadge;
 import com.hiddenpath.userreputationservice.entity.enums.ReportTargetType;
 import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
 import com.hiddenpath.userreputationservice.entity.enums.TrustLevel;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
+import com.hiddenpath.userreputationservice.messaging.event.GuideBadgeEarnedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReportDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewRepliedEvent;
@@ -170,5 +172,16 @@ class NotificationMessageFactoryTest {
         assertThat(no.title()).isEqualTo("Your report was not confirmed");
         assertThat(no.message()).isEqualTo("An administrator checked your report about a user and did not confirm it.");
         assertThat(no.data()).containsEntry("confirmed", false).containsEntry("targetType", "USER");
+    }
+
+    @Test
+    void badgeEarned_namesTheBadge() {
+        NotificationMessage m = factory.badgeEarned(new GuideBadgeEarnedEvent(userId, GuideBadge.TOP_RATED));
+
+        assertThat(m.type()).isEqualTo("BADGE_EARNED");
+        assertThat(m.title()).isEqualTo("You earned the \"Top rated\" badge");
+        assertThat(m.data()).containsEntry("badge", "TOP_RATED");
+        assertThat(factory.badgeEarned(new GuideBadgeEarnedEvent(userId, GuideBadge.TEN_EXPERIENCES_COMPLETED)).title())
+                .isEqualTo("You earned the \"10 experiences completed\" badge");
     }
 }

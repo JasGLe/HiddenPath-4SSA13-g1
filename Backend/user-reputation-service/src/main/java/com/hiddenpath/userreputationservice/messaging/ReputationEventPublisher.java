@@ -1,6 +1,7 @@
 package com.hiddenpath.userreputationservice.messaging;
 
 import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.GuideBadgeEarnedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReportDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
@@ -88,6 +89,12 @@ public class ReputationEventPublisher {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onReportDecided(ReportDecidedEvent e) {
         send(NOTIFICATION_EXCHANGE, REPORT_DECIDED_KEY, notifications.reportDecided(e));
+    }
+
+    /** First time a guide earns a badge: notification to the guide. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onBadgeEarned(GuideBadgeEarnedEvent e) {
+        send(NOTIFICATION_EXCHANGE, BADGE_EARNED_KEY, notifications.badgeEarned(e));
     }
 
     private void send(String exchange, String routingKey, Object payload) {

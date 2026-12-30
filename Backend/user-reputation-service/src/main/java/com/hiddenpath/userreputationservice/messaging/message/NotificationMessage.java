@@ -27,4 +27,5 @@ public record NotificationMessage(
     public static final String REVIEW_HIDDEN = "REVIEW_HIDDEN";
     public static final String REVIEW_RESTORED = "REVIEW_RESTORED";
     public static final String REPORT_DECIDED = "REPORT_DECIDED";
+    public static final String BADGE_EARNED = "BADGE_EARNED";
 }

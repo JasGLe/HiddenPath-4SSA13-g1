@@ -28,6 +28,7 @@ public final class MessagingNames {
     public static final String REVIEW_REPLIED_KEY = "notification.reputation.review-replied";
     public static final String REVIEW_VISIBILITY_KEY = "notification.reputation.review-visibility";
     public static final String REPORT_DECIDED_KEY = "notification.reputation.report-decided";
+    public static final String BADGE_EARNED_KEY = "notification.reputation.badge-earned";
 
     // Async mail service: user-reputation publishes MailRequest, MailListener sends it by SMTP
     public static final String MAIL_EXCHANGE = "hiddenpath.mail";

@@ -33,6 +33,7 @@ public class TrustLevelService {
     private final ReviewRepository reviewRepository;
     private final ExperienceReadModel experienceReadModel;
     private final ReputationHistoryService history;
+    private final GuideBadgeService guideBadges;
     private final ApplicationEventPublisher events;
 
     @Transactional
@@ -59,6 +60,7 @@ public class TrustLevelService {
         guide.setTrustLevel(level);
         UserResponse response = UserResponse.from(userRepository.save(guide));
         history.record(guideId, total, average, level);
+        guideBadges.awardNewBadges(guide);
         if (level != previous) {
             // F6: guide notified after commit
             events.publishEvent(new TrustLevelChangedEvent(guideId, previous, level, total,
