@@ -26,7 +26,8 @@ public class RealtimeStreamTests : IClassFixture<ApiFactory>
     private const string Guide = "11111111-1111-1111-1111-111111111111";
     private const string OtherGuide = "22222222-2222-2222-2222-222222222222";
     private const string Admin = "33333333-3333-3333-3333-333333333333";
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+    /// <summary>Safety net only: every wait ends as soon as the event arrives. Generous so a busy build machine does not fail the test.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
     private readonly ApiFactory _factory;
 
     public RealtimeStreamTests(ApiFactory factory)
