@@ -47,10 +47,14 @@ public class NotificationsController : ControllerBase
         var page = await _store.QueryAsync(
             new NotificationQuery(userId?.ToLowerInvariant(), paging.IsRead, paging.Type, paging.Page, paging.Size),
             cancellationToken);
-        return Ok(page.Items);
+        var language = ReaderLanguage(paging.Lang);
+        return Ok(page.Items.Select(n => NotificationCatalog.Localize(n, language)).ToList());
     }
 
-    /// <summary>Notifications of the connected user (pagination + filters isRead / type).</summary>
+    /// <summary>
+    /// Notifications of the connected user (pagination + filters isRead / type). Read in French or
+    /// English: ?lang=, else the Accept-Language header, else French.
+    /// </summary>
     [HttpGet("mine")]
     [ProducesResponseType<PagedResult<Notification>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<Notification>>> Mine(
@@ -59,8 +63,10 @@ public class NotificationsController : ControllerBase
     {
         var me = User.UserId();
         if (me is null) return Unauthorized();
-        return Ok(await _store.QueryAsync(
-            new NotificationQuery(me, paging.IsRead, paging.Type, paging.Page, paging.Size), cancellationToken));
+        var page = await _store.QueryAsync(
+            new NotificationQuery(me, paging.IsRead, paging.Type, paging.Page, paging.Size), cancellationToken);
+        var language = ReaderLanguage(paging.Lang);
+        return Ok(page with { Items = page.Items.Select(n => NotificationCatalog.Localize(n, language)).ToList() });
     }
 
     [HttpGet("unread-count")]
@@ -86,10 +92,13 @@ public class NotificationsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<Notification>> GetById(string id, CancellationToken cancellationToken)
+    public async Task<ActionResult<Notification>> GetById(
+        string id,
+        [FromQuery, RegularExpression(NotificationLanguages.Pattern, ErrorMessage = PageRequest.LangError)] string? lang,
+        CancellationToken cancellationToken)
     {
         var (notification, error) = await LoadOwnedAsync(id, cancellationToken);
-        return error ?? Ok(notification);
+        return error ?? Ok(NotificationCatalog.Localize(notification!, ReaderLanguage(lang)));
     }
 
     [HttpPatch("{id}/read")]
@@ -155,6 +164,14 @@ public class NotificationsController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Language of the answer, also announced in the Content-Language header.</summary>
+    private string ReaderLanguage(string? requested)
+    {
+        var language = NotificationLanguages.Resolve(requested, null, Request.Headers.AcceptLanguage.ToString());
+        Response.Headers.ContentLanguage = language;
+        return language;
+    }
+
     private async Task<(Notification? Notification, ActionResult? Error)> LoadOwnedAsync(
         string id, CancellationToken cancellationToken)
     {
@@ -186,6 +203,12 @@ public class PageRequest
     [StringLength(64)]
     [RegularExpression("^[A-Z_]+$", ErrorMessage = "type must be an upper-case notification type (e.g. EXPERIENCE_PUBLISHED).")]
     public string? Type { get; set; }
+
+    public const string LangError = "lang must be fr or en.";
+
+    /// <summary>Language of the titles and messages: fr or en.</summary>
+    [RegularExpression(NotificationLanguages.Pattern, ErrorMessage = LangError)]
+    public string? Lang { get; set; }
 }
 
 public record UnreadCountResponse(long Count);

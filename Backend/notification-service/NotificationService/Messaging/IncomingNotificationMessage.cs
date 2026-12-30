@@ -1,4 +1,5 @@
 using System.Text.Json;
+using NotificationService.Models;
 
 namespace NotificationService.Messaging;
 
@@ -18,6 +19,10 @@ public class IncomingNotificationMessage
     public JsonElement? Data { get; set; }
     /// <summary>Business object concerned (experienceId...), stored for the reminder job.</summary>
     public string? ReferenceId { get; set; }
+    /// <summary>Values of the text template, kept to render the text in another language.</summary>
+    public Dictionary<string, string>? Params { get; set; }
+    /// <summary>Structured findings (moderation rules not respected).</summary>
+    public List<NotificationDetail>? Details { get; set; }
 
     /// <summary>Reads a string property of <see cref="Data"/>, or null.</summary>
     public string? DataString(string name)
