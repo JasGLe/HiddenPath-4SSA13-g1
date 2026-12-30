@@ -46,6 +46,7 @@ class ExperienceServiceTest {
         timeline = mock(ExperienceTimelineService.class);
         service = new ExperienceService(experiences, categories, publisher, timeline);
         when(experiences.save(any(Experience.class))).thenAnswer(i -> i.getArgument(0));
+        when(experiences.findForUpdate(any())).thenAnswer(i -> experiences.findById(i.getArgument(0)));
     }
 
     @AfterEach

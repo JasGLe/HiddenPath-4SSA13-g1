@@ -71,6 +71,7 @@ class MessagingTest {
         experiences = mock(ExperienceRepository.class);
         publisher = mock(ExperienceEventPublisher.class);
         when(experiences.save(any(Experience.class))).thenAnswer(i -> i.getArgument(0));
+        when(experiences.findForUpdate(any())).thenAnswer(i -> experiences.findById(i.getArgument(0)));
     }
 
     private Message message(UUID eventId, Map<String, Object> payload) throws Exception {
