@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { cleanParams, Page, serviceUrl } from '@core/http/gateway';
 import { SKIP_ERROR_TOAST } from '@core/http/error.interceptor';
 import {
-  PageQuery, Reputation, ReviewableExperience, TravelerProfile, User, UserCreateRequest, UserStatus, UserUpdateRequest,
+  GuideBadges, PageQuery, Reputation, ReviewableExperience, TravelerProfile, User, UserCreateRequest, UserStatus, UserUpdateRequest,
 } from './models';
 
 /** /api/users/** of user-reputation-service, through the api-gateway. */
@@ -42,6 +42,12 @@ export class UsersApi {
 
   reputation(guideId: string): Observable<Reputation> {
     return this.http.get<Reputation>(`${this.base}/${guideId}/reputation`);
+  }
+
+  /** An extra on the pages that show it: no error toast. */
+  guideBadges(guideId: string): Observable<GuideBadges> {
+    return this.http.get<GuideBadges>(`${this.base}/${guideId}/badges`,
+      { headers: new HttpHeaders({ [SKIP_ERROR_TOAST]: '1' }) });
   }
 
   /** Calls booking-service + experience-service; errors are left to the caller (no toast). */

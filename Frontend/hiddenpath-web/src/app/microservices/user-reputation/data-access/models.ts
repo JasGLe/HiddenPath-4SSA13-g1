@@ -3,6 +3,7 @@
 export type UserStatus = 'ACTIVE' | 'SUSPENDED' | 'BANNED';
 export type TrustLevel = 'NEWCOMER' | 'BRONZE' | 'SILVER' | 'GOLD' | 'PLATINUM';
 export type TravelerBadge = 'NEW_TRAVELER' | 'EXPLORER' | 'GLOBETROTTER' | 'TRUSTED_TRAVELER';
+export type GuideBadge = 'TOP_RATED' | 'TEN_EXPERIENCES_COMPLETED';
 export type ReportStatus = 'PENDING' | 'IN_REVIEW' | 'RESOLVED' | 'REJECTED';
 export type ReportTargetType = 'USER' | 'REVIEW';
 
@@ -37,6 +38,13 @@ export interface Reputation {
   averageRating: number;
   totalReviews: number;
   distribution: Record<string, number>;
+}
+
+export interface GuideBadges {
+  guideId: string;
+  completedBookings: number;
+  /** Badges the guide has right now. */
+  badges: GuideBadge[];
 }
 
 export interface TravelerProfile {

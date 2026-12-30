@@ -1,4 +1,4 @@
-import { nextTrustLevel, travelerBadgeRequirements, trustLevelRequirements } from './levels';
+import { guideBadgeRequirements, nextTrustLevel, travelerBadgeRequirements, trustLevelRequirements } from './levels';
 
 describe('reputation levels', () => {
   it('gives the next trust level and what is missing', () => {
@@ -10,6 +10,16 @@ describe('reputation levels', () => {
       expect.objectContaining({ label: 'Average rating', current: 4.3, target: 4.0, met: true, percent: 100 }),
     ]);
     expect(trustLevelRequirements('PLATINUM', 80, 4.9)).toEqual([]);
+  });
+
+  it('lists only the requirements a guide badge has', () => {
+    expect(guideBadgeRequirements('TOP_RATED', 5, 4.8, 3)).toEqual([
+      expect.objectContaining({ label: 'Reviews', current: 5, target: 10, percent: 50, met: false }),
+      expect.objectContaining({ label: 'Average rating', target: 4.5, met: true }),
+    ]);
+    expect(guideBadgeRequirements('TEN_EXPERIENCES_COMPLETED', 0, 0, 12)).toEqual([
+      expect.objectContaining({ label: 'Completed bookings', current: 12, target: 10, met: true, percent: 100 }),
+    ]);
   });
 
   it('lists traveler badge requirements, rates included only when the next badge needs them', () => {

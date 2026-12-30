@@ -1,5 +1,5 @@
 import { ChipTone } from '@shared/ui/status-chip';
-import { ReportStatus, TravelerBadge, TrustLevel, UserStatus } from './models';
+import { GuideBadge, ReportStatus, TravelerBadge, TrustLevel, UserStatus } from './models';
 
 /** Same thresholds as TrustLevel.java (min reviews, min average, min published experiences). */
 export const TRUST_LEVELS: { level: TrustLevel; minReviews: number; minAverage: number; minExperiences: number }[] = [
@@ -16,6 +16,12 @@ export const TRAVELER_BADGES: { badge: TravelerBadge; minCompleted: number; minR
   { badge: 'EXPLORER', minCompleted: 1, minReliability: 0, minCities: 1, minReviewRate: 0 },
   { badge: 'GLOBETROTTER', minCompleted: 3, minReliability: 0.8, minCities: 3, minReviewRate: 0 },
   { badge: 'TRUSTED_TRAVELER', minCompleted: 5, minReliability: 0.9, minCities: 3, minReviewRate: 0.5 },
+];
+
+/** Same thresholds as GuideBadge.java. */
+export const GUIDE_BADGES: { badge: GuideBadge; label: string; icon: string; minReviews: number; minAverage: number; minCompleted: number }[] = [
+  { badge: 'TOP_RATED', label: 'Top rated', icon: 'star', minReviews: 10, minAverage: 4.5, minCompleted: 0 },
+  { badge: 'TEN_EXPERIENCES_COMPLETED', label: '10 experiences completed', icon: 'hiking', minReviews: 0, minAverage: 0, minCompleted: 10 },
 ];
 
 export interface Requirement {
@@ -49,6 +55,15 @@ export function trustLevelRequirements(level: TrustLevel, totalReviews: number, 
     req('Reviews', totalReviews, next.minReviews, 'count'),
     req('Average rating', Math.round(average * 10) / 10, next.minAverage, 'rating'),
   ];
+}
+
+export function guideBadgeRequirements(badge: GuideBadge, totalReviews: number, average: number, completed: number): Requirement[] {
+  const b = GUIDE_BADGES.find((x) => x.badge === badge)!;
+  const list: Requirement[] = [];
+  if (b.minReviews > 0) list.push(req('Reviews', totalReviews, b.minReviews, 'count'));
+  if (b.minAverage > 0) list.push(req('Average rating', average, b.minAverage, 'rating'));
+  if (b.minCompleted > 0) list.push(req('Completed bookings', completed, b.minCompleted, 'count'));
+  return list;
 }
 
 export function nextTravelerBadge(badge: TravelerBadge) {

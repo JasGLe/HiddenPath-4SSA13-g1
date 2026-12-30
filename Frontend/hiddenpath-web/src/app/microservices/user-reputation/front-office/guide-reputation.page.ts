@@ -6,8 +6,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { PageHeader } from '@shared/ui/page-header';
 import { UsersApi } from '../data-access/users.api';
 import { CurrentUserStore } from '../data-access/current-user.store';
-import { Reputation } from '../data-access/models';
-import { label, nextTrustLevel, TRUST_LEVELS, trustLevelRequirements } from '../data-access/levels';
+import { GuideBadges, Reputation } from '../data-access/models';
+import { GUIDE_BADGES, guideBadgeRequirements, label, nextTrustLevel, TRUST_LEVELS, trustLevelRequirements } from '../data-access/levels';
 import { TRUST_LEVEL_COLORS, TrustLevelBadge } from '../ui/level-badges';
 import { RatingDistribution } from '../ui/rating-distribution';
 import { RequirementList } from '../ui/requirement-list';
@@ -56,6 +56,22 @@ const LEVEL_ICONS = { NEWCOMER: 'eco', BRONZE: 'military_tech', SILVER: 'workspa
             <p class="ur-muted ladder-text">{{ ladderText }}</p>
           </section>
         </div>
+
+        @if (badgeCards(); as cards) {
+          <section class="ur-card ur-pad">
+            <div class="ur-card-head"><h2 class="ur-title">Badges</h2></div>
+            <div class="badges">
+              @for (b of cards; track b.badge) {
+                <div class="bdg" [class.on]="b.earned">
+                  <div class="bdg-top"><mat-icon>{{ b.icon }}</mat-icon><b>{{ b.label }}</b>
+                    <span class="ur-muted">{{ b.earned ? 'Earned' : 'Not yet' }}</span></div>
+                  <app-requirement-list [items]="b.requirements" />
+                </div>
+              }
+            </div>
+            <p class="ur-muted ladder-text">Travelers see your earned badges on your profile.</p>
+          </section>
+        }
       } @else {
         <div class="ur-skel" style="height: 220px"></div>
         <div class="ur-grid-12"><div class="ur-skel ur-span-5" style="height: 220px"></div><div class="ur-skel ur-span-7" style="height: 220px"></div></div>
@@ -73,6 +89,11 @@ const LEVEL_ICONS = { NEWCOMER: 'eco', BRONZE: 'military_tech', SILVER: 'workspa
     .lvl { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; color: #101828; }
     .ladder { grid-column: 1 / -1; margin-top: 8px; position: relative; z-index: 1; }
     .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+    .badges { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .bdg { padding: 16px; border-radius: 14px; border: 1px solid #eef0f4; background: #f8f9fb; }
+    .bdg.on { background: #f0fbf4; border-color: #b6e8c8; }
+    .bdg-top { display: flex; align-items: center; gap: 8px; color: #101828; } .bdg-top span { margin-left: auto; font-size: 13px; }
+    .bdg-top mat-icon { color: #98a2b3; } .bdg.on .bdg-top mat-icon { color: #12a150; }
     .ladder-text { margin: 16px 0 0; line-height: 1.5; }
   `,
 })
@@ -80,6 +101,14 @@ export class GuideReputationPage implements OnInit {
   private readonly api = inject(UsersApi);
   protected readonly store = inject(CurrentUserStore);
   protected readonly rep = signal<Reputation | null>(null);
+  private readonly guideBadges = signal<GuideBadges | null>(null);
+  protected readonly badgeCards = computed(() => {
+    const r = this.rep(), g = this.guideBadges();
+    return r && g ? GUIDE_BADGES.map((b) => ({
+      ...b, earned: g.badges.includes(b.badge),
+      requirements: guideBadgeRequirements(b.badge, r.totalReviews, r.averageRating, g.completedBookings),
+    })) : null;
+  });
   private readonly level = computed(() => this.store.user()?.trustLevel ?? 'NEWCOMER');
   protected readonly levelLabel = computed(() => label(this.level()));
   protected readonly color = computed(() => TRUST_LEVEL_COLORS[this.level()]);
@@ -101,5 +130,6 @@ export class GuideReputationPage implements OnInit {
 
   ngOnInit(): void {
     this.api.reputation(this.store.id()!).subscribe((r) => this.rep.set(r));
+    this.api.guideBadges(this.store.id()!).subscribe({ next: (b) => this.guideBadges.set(b), error: () => undefined });
   }
 }

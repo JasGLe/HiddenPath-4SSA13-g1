@@ -23,7 +23,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -73,9 +72,9 @@ public class DomainEventOutbox {
      * our own id is in userId. Travelers get no event.
      */
     private void addGuideSuspended(User user, UserStatus newStatus) {
-        UUID guideId = keycloakUuid(user);
-        if (guideId == null || !isGuide(user.getId(), guideId)) {
-            return;
+        UUID guideId = user.keycloakUuid();
+        if (guideId == null || !isGuide(user)) {
+            return; // no usable Keycloak id: no experience can belong to that account
         }
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("guideId", guideId);
@@ -85,22 +84,13 @@ public class DomainEventOutbox {
         add(GUIDE_SUSPENDED, user.getId(), payload);
     }
 
-    /** null without a usable Keycloak id (seeded test user): no experience can belong to that account. */
-    private static UUID keycloakUuid(User user) {
-        try {
-            return user.getKeycloakId() == null ? null : UUID.fromString(user.getKeycloakId());
-        } catch (IllegalArgumentException ex) {
-            return null; // must never make the suspension itself fail
-        }
-    }
-
     /**
      * The guide role lives in Keycloak, so we use what we know locally: an approved application, or
      * an experience of this user (covers guides who got the role directly in Keycloak).
      */
-    private boolean isGuide(UUID userId, UUID keycloakId) {
-        return guideApplications.existsByApplicantIdAndStatus(userId, GuideApplicationStatus.APPROVED)
-                || experiences.existsByGuideIdIn(List.of(userId, keycloakId));
+    private boolean isGuide(User user) {
+        return guideApplications.existsByApplicantIdAndStatus(user.getId(), GuideApplicationStatus.APPROVED)
+                || experiences.existsByGuideIdIn(user.knownIds());
     }
 
     @EventListener
