@@ -3,6 +3,7 @@ package com.hiddenpath.userreputationservice.messaging;
 import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
 import com.hiddenpath.userreputationservice.entity.enums.TrustLevel;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
@@ -61,6 +62,21 @@ class ReputationEventPublisherTest {
 
         verify(rabbitTemplate).convertAndSend(eq(NOTIFICATION_EXCHANGE), eq(ACCOUNT_STATUS_CHANGED_KEY),
                 argThat((Object o) -> o instanceof NotificationMessage m && m.type().equals("ACCOUNT_STATUS_CHANGED")));
+    }
+
+    @Test
+    void reviewHiddenOrRestored_notifiesTheAuthor_butNotADeletion() {
+        UUID authorId = UUID.randomUUID();
+        for (ReviewChangedEvent.Change change : ReviewChangedEvent.Change.values()) {
+            publisher.onReviewChanged(new ReviewChangedEvent(change, UUID.randomUUID(), UUID.randomUUID(), guideId, authorId));
+        }
+
+        for (String type : new String[]{"REVIEW_HIDDEN", "REVIEW_RESTORED"}) {
+            verify(rabbitTemplate).convertAndSend(eq(NOTIFICATION_EXCHANGE), eq(REVIEW_VISIBILITY_KEY),
+                    argThat((Object o) -> o instanceof NotificationMessage m && m.type().equals(type)
+                            && m.userId().equals(authorId.toString())));
+        }
+        verifyNoMoreInteractions(rabbitTemplate);
     }
 
     @Test

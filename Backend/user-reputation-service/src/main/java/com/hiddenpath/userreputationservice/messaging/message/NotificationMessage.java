@@ -24,4 +24,6 @@ public record NotificationMessage(
     public static final String GUIDE_APPLICATION_DECIDED = "GUIDE_APPLICATION_DECIDED";
     public static final String APPEAL_DECIDED = "APPEAL_DECIDED";
     public static final String REVIEW_REPLIED = "REVIEW_REPLIED";
+    public static final String REVIEW_HIDDEN = "REVIEW_HIDDEN";
+    public static final String REVIEW_RESTORED = "REVIEW_RESTORED";
 }

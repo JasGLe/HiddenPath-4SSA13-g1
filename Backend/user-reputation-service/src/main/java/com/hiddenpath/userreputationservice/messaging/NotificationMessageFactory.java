@@ -4,6 +4,7 @@ import com.hiddenpath.userreputationservice.entity.User;
 import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
 import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewRepliedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.SuspensionAppealDecidedEvent;
@@ -146,6 +147,21 @@ public class NotificationMessageFactory {
         data.put("experienceId", e.experienceId());
         return build(e.authorId(), NotificationMessage.REVIEW_REPLIED, "The guide replied to your review",
                 "\"" + preview(e.reply()) + "\"", data);
+    }
+
+    /** The traveler's review was hidden after a confirmed report, or shown again. The reporter is never named. */
+    public NotificationMessage reviewVisibilityChanged(ReviewChangedEvent e) {
+        boolean hidden = e.change() == ReviewChangedEvent.Change.HIDDEN;
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("reviewId", e.reviewId());
+        data.put("experienceId", e.experienceId());
+        return build(e.authorId(),
+                hidden ? NotificationMessage.REVIEW_HIDDEN : NotificationMessage.REVIEW_RESTORED,
+                hidden ? "Your review was hidden" : "Your review is visible again",
+                hidden ? "An administrator confirmed a report on one of your reviews. It is no longer public and no "
+                        + "longer counts in the guide's rating."
+                        : "The report on one of your reviews was withdrawn. It is public again and counts in the "
+                        + "guide's rating.", data);
     }
 
     private NotificationMessage build(UUID recipient, String type, String title, String text,
