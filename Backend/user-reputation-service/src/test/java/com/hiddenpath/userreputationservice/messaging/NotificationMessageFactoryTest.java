@@ -1,8 +1,10 @@
 package com.hiddenpath.userreputationservice.messaging;
 
+import com.hiddenpath.userreputationservice.entity.enums.ReportTargetType;
 import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
 import com.hiddenpath.userreputationservice.entity.enums.TrustLevel;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
+import com.hiddenpath.userreputationservice.messaging.event.ReportDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewRepliedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.SuspensionAppealDecidedEvent;
@@ -152,5 +154,21 @@ class NotificationMessageFactoryTest {
         assertThat(m.title()).isEqualTo("The guide replied to your review");
         assertThat(m.message()).startsWith("\"Thank you! xx").endsWith("x…\"").hasSize(100 + 3);
         assertThat(m.data()).containsKeys("reviewId", "experienceId");
+    }
+
+    @Test
+    void reportDecided_saysWhatHappened() {
+        NotificationMessage yes = factory.reportDecided(
+                new ReportDecidedEvent(UUID.randomUUID(), userId, ReportTargetType.REVIEW, true));
+        assertThat(yes.type()).isEqualTo("REPORT_DECIDED");
+        assertThat(yes.title()).isEqualTo("Your report was confirmed");
+        assertThat(yes.message()).isEqualTo("An administrator confirmed your report about a review. "
+                + "The review is no longer public. Thank you for keeping HiddenPath safe.");
+
+        NotificationMessage no = factory.reportDecided(
+                new ReportDecidedEvent(UUID.randomUUID(), userId, ReportTargetType.USER, false));
+        assertThat(no.title()).isEqualTo("Your report was not confirmed");
+        assertThat(no.message()).isEqualTo("An administrator checked your report about a user and did not confirm it.");
+        assertThat(no.data()).containsEntry("confirmed", false).containsEntry("targetType", "USER");
     }
 }

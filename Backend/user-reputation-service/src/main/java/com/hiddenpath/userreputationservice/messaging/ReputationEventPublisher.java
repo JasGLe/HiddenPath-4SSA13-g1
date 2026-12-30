@@ -1,6 +1,7 @@
 package com.hiddenpath.userreputationservice.messaging;
 
 import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.ReportDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewRepliedEvent;
@@ -81,6 +82,12 @@ public class ReputationEventPublisher {
         if (e.change() != ReviewChangedEvent.Change.DELETED) {
             send(NOTIFICATION_EXCHANGE, REVIEW_VISIBILITY_KEY, notifications.reviewVisibilityChanged(e));
         }
+    }
+
+    /** A report was confirmed or rejected: notification to the person who sent it. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onReportDecided(ReportDecidedEvent e) {
+        send(NOTIFICATION_EXCHANGE, REPORT_DECIDED_KEY, notifications.reportDecided(e));
     }
 
     private void send(String exchange, String routingKey, Object payload) {

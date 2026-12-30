@@ -67,7 +67,7 @@ class BackOfficeQueriesTest {
         userService = new UserService(userRepository, events, null);
         reviewService = new ReviewService(reviewRepository, userRepository, userService, null, null, events);
         reportService = new ReportService(reportRepository, reviewRepository, userRepository, userService,
-                new ModerationService(reportRepository, userRepository, reviewRepository, events, 3, 90));
+                new ModerationService(reportRepository, userRepository, reviewRepository, events, 3, 90), events);
 
         amira = userRepository.save(user("amira@example.com", "Amira", "Ben Salah", UserStatus.ACTIVE));
         youssef = userRepository.save(user("youssef@example.com", "Youssef", "Trabelsi", UserStatus.ACTIVE));

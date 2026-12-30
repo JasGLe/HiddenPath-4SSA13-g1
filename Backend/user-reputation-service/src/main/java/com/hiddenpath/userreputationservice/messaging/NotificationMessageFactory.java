@@ -1,9 +1,11 @@
 package com.hiddenpath.userreputationservice.messaging;
 
 import com.hiddenpath.userreputationservice.entity.User;
+import com.hiddenpath.userreputationservice.entity.enums.ReportTargetType;
 import com.hiddenpath.userreputationservice.entity.enums.StatusChangeTrigger;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
 import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.ReportDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewRepliedEvent;
@@ -162,6 +164,23 @@ public class NotificationMessageFactory {
                         + "longer counts in the guide's rating."
                         : "The report on one of your reviews was withdrawn. It is public again and counts in the "
                         + "guide's rating.", data);
+    }
+
+    /** The user's report was confirmed or rejected. The admin note is internal: it is not sent. */
+    public NotificationMessage reportDecided(ReportDecidedEvent e) {
+        boolean review = e.targetType() == ReportTargetType.REVIEW;
+        String target = review ? "a review" : "a user";
+        String text = e.confirmed()
+                ? "An administrator confirmed your report about " + target + "."
+                        + (review ? " The review is no longer public." : "") + " Thank you for keeping HiddenPath safe."
+                : "An administrator checked your report about " + target + " and did not confirm it.";
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("reportId", e.reportId());
+        data.put("targetType", e.targetType().name());
+        data.put("confirmed", e.confirmed());
+        return build(e.reporterId(), NotificationMessage.REPORT_DECIDED,
+                e.confirmed() ? "Your report was confirmed" : "Your report was not confirmed", text, data);
     }
 
     private NotificationMessage build(UUID recipient, String type, String title, String text,
