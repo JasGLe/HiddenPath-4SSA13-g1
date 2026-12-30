@@ -23,6 +23,8 @@ interface Health {
   state: string;
   /** What it means for the people who use the site. */
   text: string;
+  /** Shown in the list but not reported as a problem. */
+  quiet?: boolean;
 }
 
 interface Bar {
@@ -39,14 +41,14 @@ const TONE: Record<ExperienceStatus, string> = {
 };
 
 /** What stops working, in everyday words, when a service called by experience-service is down. */
-const SERVICES: Record<string, { name: string; icon: string; ok: string; down: string }> = {
+const SERVICES: Record<string, { name: string; icon: string; ok: string; down: string; downTone: Tone }> = {
   'user-reputation-service': {
     name: 'Guide ratings', icon: 'star', ok: 'Ratings can be read.',
-    down: 'Guides cannot submit an experience until ratings are back.',
+    down: 'Guides cannot submit an experience until ratings are back.', downTone: 'rose',
   },
   'guide-service': {
     name: 'Guide profiles', icon: 'badge', ok: 'Profiles and availability can be read.',
-    down: 'The availability of guides cannot be checked for now.',
+    down: 'The availability of guides cannot be checked for now.', downTone: 'amber',
   },
 };
 
@@ -225,7 +227,7 @@ export class AdminDashboardPage implements OnInit {
   readonly health = computed<Health[]>(() => [...this.serviceHealth(), this.sendingHealth(), this.receptionHealth()]);
 
   readonly problems = computed(() => {
-    const list = this.health().filter((h) => h.tone !== 'green').map((h) => `${h.name}: ${h.text}`);
+    const list = this.health().filter((h) => h.tone !== 'green' && !h.quiet).map((h) => `${h.name}: ${h.text}`);
     if (Object.values(this.counts()).some((v) => v === null)) { list.push('Experiences: some figures could not be loaded.'); }
     if ((this.resilience()?.activeFaults.length ?? 0) > 0) { list.push('A test breakdown was switched on by the IT team. It stops by itself.'); }
     return list;
@@ -277,16 +279,16 @@ export class AdminDashboardPage implements OnInit {
   private count(status: ExperienceStatus): number | null { return this.counts()[status] ?? null; }
 
   private serviceHealth(): Health[] {
-    const breakers = this.resilience()?.circuitBreakers;
+    const r = this.resilience();
     return Object.entries(SERVICES).map(([id, s]): Health => {
       const base = { name: s.name, icon: s.icon };
-      switch (breakers?.find((b) => b.service === id)?.state) {
-        case undefined: return { ...base, ...UNKNOWN };
-        case 'OPEN':
-        case 'FORCED_OPEN': return { ...base, tone: 'rose', state: 'Not responding', text: s.down };
-        case 'HALF_OPEN': return { ...base, tone: 'amber', state: 'Recovering', text: 'It is being checked again after a problem.' };
-        default: return { ...base, tone: 'green', state: 'Working', text: s.ok };
-      }
+      const b = r?.circuitBreakers.find((x) => x.service === id);
+      if (!b) { return { ...base, ...UNKNOWN }; }
+      if (r?.availableInstances?.[id] === 0) { return { ...base, tone: s.downTone, state: 'Stopped', text: s.down }; }
+      if (b.state === 'OPEN' || b.state === 'FORCED_OPEN') { return { ...base, tone: s.downTone, state: 'Not responding', text: s.down }; }
+      if (b.state === 'HALF_OPEN') { return { ...base, tone: 'slate', state: 'Recovering', text: 'It is back. The next request will confirm it.', quiet: true }; }
+      if (b.failedCalls > 0 && b.failedCalls * 2 >= b.bufferedCalls) { return { ...base, tone: 'amber', state: 'Unstable', text: 'Several recent requests failed.' }; }
+      return { ...base, tone: 'green', state: 'Working', text: s.ok };
     });
   }
 
