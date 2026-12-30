@@ -1,12 +1,18 @@
 package com.hiddenpath.userreputationservice.events.outbox;
 
+import com.hiddenpath.userreputationservice.entity.User;
+import com.hiddenpath.userreputationservice.entity.enums.GuideApplicationStatus;
+import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
 import com.hiddenpath.userreputationservice.events.DomainEvents;
 import com.hiddenpath.userreputationservice.events.EventEnvelope;
+import com.hiddenpath.userreputationservice.events.projection.ExperienceSnapshotRepository;
 import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserCreatedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
+import com.hiddenpath.userreputationservice.repository.GuideApplicationRepository;
+import com.hiddenpath.userreputationservice.repository.UserRepository;
 import com.hiddenpath.userreputationservice.security.BearerTokens;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -33,6 +40,9 @@ public class DomainEventOutbox {
 
     private final OutboxEventRepository outbox;
     private final JsonMapper jsonMapper;
+    private final UserRepository users;
+    private final GuideApplicationRepository guideApplications;
+    private final ExperienceSnapshotRepository experiences;
 
     @EventListener
     public void onUserCreated(UserCreatedEvent e) {
@@ -50,6 +60,46 @@ public class DomainEventOutbox {
         payload.put("trigger", e.trigger());
         payload.put("confirmedReports", e.confirmedReports());
         add(USER_STATUS_CHANGED, e.userId(), payload);
+
+        if (e.newStatus() != UserStatus.ACTIVE) {
+            users.findById(e.userId()).ifPresent(user -> addGuideSuspended(user, e.newStatus()));
+        }
+    }
+
+    /**
+     * A suspended or banned guide: experience-service takes the guide's published experiences offline.
+     * Here guideId is the Keycloak id, because that is what experience-service stores on an experience;
+     * our own id is in userId. Travelers get no event.
+     */
+    private void addGuideSuspended(User user, UserStatus newStatus) {
+        UUID guideId = keycloakUuid(user);
+        if (guideId == null || !isGuide(user.getId(), guideId)) {
+            return;
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("guideId", guideId);
+        payload.put("userId", user.getId());
+        // shown to the guide inside a French notification ("... a ete archivee. Raison : ...")
+        payload.put("reason", newStatus == UserStatus.BANNED ? "Guide banni" : "Guide suspendu");
+        add(GUIDE_SUSPENDED, user.getId(), payload);
+    }
+
+    /** null without a usable Keycloak id (seeded test user): no experience can belong to that account. */
+    private static UUID keycloakUuid(User user) {
+        try {
+            return user.getKeycloakId() == null ? null : UUID.fromString(user.getKeycloakId());
+        } catch (IllegalArgumentException ex) {
+            return null; // must never make the suspension itself fail
+        }
+    }
+
+    /**
+     * The guide role lives in Keycloak, so we use what we know locally: an approved application, or
+     * an experience of this user (covers guides who got the role directly in Keycloak).
+     */
+    private boolean isGuide(UUID userId, UUID keycloakId) {
+        return guideApplications.existsByApplicantIdAndStatus(userId, GuideApplicationStatus.APPROVED)
+                || experiences.existsByGuideIdIn(List.of(userId, keycloakId));
     }
 
     @EventListener

@@ -16,6 +16,7 @@ public final class DomainEvents {
     // ---- published by user-reputation (through the outbox) ----
     public static final String USER_CREATED = "user.created";
     public static final String USER_STATUS_CHANGED = "user.status-changed";
+    public static final String GUIDE_SUSPENDED = "guide.suspended";
     public static final String GUIDE_TRUST_LEVEL_CHANGED = "guide.trust-level-changed";
     public static final String GUIDE_APPLICATION_DECIDED = "guide.application-decided";
     public static final String REVIEW_CREATED = "review.created";
