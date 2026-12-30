@@ -17,8 +17,6 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -190,7 +188,7 @@ public class ExperienceService {
         Experience saved = experienceRepository.save(experience);
         ExperienceResponse response = toResponse(saved);
         if (current == ExperienceStatus.PUBLISHED) {
-            afterCommit(() -> publisher.publishUpdated(saved));
+            publisher.publishUpdated(saved);
         }
         return response;
     }
@@ -207,10 +205,10 @@ public class ExperienceService {
             case PUBLISHED -> {
                 experience.setStatus(ExperienceStatus.ARCHIVED);
                 Experience saved = experienceRepository.save(experience);
-                afterCommit(() -> publisher.publishUnpublished(saved));
+                publisher.publishUnpublished(saved);
             }
             default -> {
-                afterCommit(() -> publisher.publishDeleted(experience));
+                publisher.publishDeleted(experience);
                 experienceRepository.delete(experience);
             }
         }
@@ -225,7 +223,7 @@ public class ExperienceService {
         experience.setRejectionReason(null);
         Experience saved = experienceRepository.save(experience);
         ExperienceResponse response = toResponse(saved);
-        afterCommit(() -> publisher.publishPublished(saved));
+        publisher.publishPublished(saved);
         return response;
     }
 
@@ -238,7 +236,7 @@ public class ExperienceService {
         experience.setRejectionReason(reason);
         Experience saved = experienceRepository.save(experience);
         ExperienceResponse response = toResponse(saved);
-        afterCommit(() -> publisher.publishRejected(saved, reason));
+        publisher.publishRejected(saved, reason);
         return response;
     }
 
@@ -250,18 +248,6 @@ public class ExperienceService {
         }
     }
 
-    private void afterCommit(Runnable action) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    action.run();
-                }
-            });
-        } else {
-            action.run();
-        }
-    }
 
     private Experience findExperience(UUID id) {
         return experienceRepository.findById(id)

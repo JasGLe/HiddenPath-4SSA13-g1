@@ -1,25 +1,22 @@
 package com.hiddenpath.experience.messaging;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hiddenpath.experience.entities.Experience;
 import com.hiddenpath.experience.enums.ExperienceStatus;
+import com.hiddenpath.experience.outbox.OutboxEvent;
+import com.hiddenpath.experience.outbox.OutboxRepository;
 import com.hiddenpath.experience.security.CurrentUser;
 import com.hiddenpath.experience.validation.ValidationReport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.springframework.amqp.AmqpException;
-import org.springframework.amqp.core.Message;
-import org.springframework.amqp.core.MessageDeliveryMode;
-import org.springframework.amqp.core.MessageProperties;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +32,10 @@ import java.util.UUID;
  * consumer/admin of the broker; a bearer token found there could be replayed against every API
  * until it expires, and it would be expired anyway when a delayed message is processed.
  * Consumers trust the broker (internal network), not a token.
+ * <p>
+ * Transactional outbox: events are NOT sent here. They are written to the outbox_events table in the
+ * transaction of the caller and sent by {@link com.hiddenpath.experience.outbox.OutboxRelay}: no event is
+ * lost when RabbitMQ is down, and no event exists for a change that was rolled back.
  */
 @Component
 public class ExperienceEventPublisher {
@@ -43,11 +44,11 @@ public class ExperienceEventPublisher {
     public static final String CAUSE_GUIDE_SUSPENDED = "GUIDE_SUSPENDED";
     private static final Logger log = LoggerFactory.getLogger(ExperienceEventPublisher.class);
 
-    private final RabbitTemplate rabbitTemplate;
+    private final OutboxRepository outbox;
     private final ObjectMapper objectMapper;
 
-    public ExperienceEventPublisher(RabbitTemplate rabbitTemplate, ObjectMapper objectMapper) {
-        this.rabbitTemplate = rabbitTemplate;
+    public ExperienceEventPublisher(OutboxRepository outbox, ObjectMapper objectMapper) {
+        this.outbox = outbox;
         this.objectMapper = objectMapper;
     }
 
@@ -167,24 +168,27 @@ public class ExperienceEventPublisher {
         EventEnvelope envelope = new EventEnvelope(
                 UUID.randomUUID(), type, RabbitConfig.V1, Instant.now(),
                 RabbitConfig.SOURCE, aggregateId, resolveCorrelationId(correlationId), payload);
+        OutboxEvent row = new OutboxEvent();
+        row.setId(envelope.eventId());
+        row.setRoutingKey(routingKey);
+        row.setType(type);
+        row.setAggregateId(aggregateId);
+        row.setCorrelationId(envelope.correlationId());
+        row.setPayload(serialize(envelope));
+        row.setCreatedAt(envelope.occurredAt());
+        row.setNextAttemptAt(envelope.occurredAt());
+        // same transaction as the business change: committed together or not at all
+        outbox.save(row);
+        log.info("Outbox <- {} for {} (event {}, correlation {})", routingKey, aggregateId,
+                envelope.eventId(), envelope.correlationId());
+    }
+
+    private String serialize(EventEnvelope envelope) {
         try {
-            byte[] body = objectMapper.writeValueAsBytes(envelope);
-            MessageProperties props = new MessageProperties();
-            props.setMessageId(envelope.eventId().toString());
-            props.setCorrelationId(envelope.correlationId().toString());
-            props.setType(routingKey);
-            props.setAppId(RabbitConfig.SOURCE);
-            props.setContentType(MessageProperties.CONTENT_TYPE_JSON);
-            props.setContentEncoding(StandardCharsets.UTF_8.name());
-            props.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
-            props.setTimestamp(Date.from(envelope.occurredAt()));
-            rabbitTemplate.send(RabbitConfig.EXCHANGE, routingKey, new Message(body, props));
-            log.info("Published {} for {} (event {}, correlation {})", routingKey, aggregateId,
-                    envelope.eventId(), envelope.correlationId());
-        } catch (AmqpException ex) {
-            log.warn("RabbitMQ publish failed ({}): {}", routingKey, ex.getMessage());
-        } catch (Exception ex) {
-            log.error("Failed to serialize event {}: {}", routingKey, ex.getMessage());
+            return objectMapper.writeValueAsString(envelope);
+        } catch (JsonProcessingException ex) {
+            // fails the business transaction: better no change than a change without its event
+            throw new IllegalStateException("Evenement " + envelope.type() + " non serialisable", ex);
         }
     }
 }

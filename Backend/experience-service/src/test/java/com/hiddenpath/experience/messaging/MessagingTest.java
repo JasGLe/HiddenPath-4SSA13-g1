@@ -167,17 +167,20 @@ class MessagingTest {
     void publisherAddsCorrelationIdAndActorButNoToken() throws Exception {
         login(GUIDE_A, "guide");
         try {
-            ExperienceEventPublisher real = new ExperienceEventPublisher(rabbit, json);
+            com.hiddenpath.experience.outbox.OutboxRepository outbox = mock(com.hiddenpath.experience.outbox.OutboxRepository.class);
+            ExperienceEventPublisher real = new ExperienceEventPublisher(outbox, json);
             Experience e = experience(GUIDE_A, ExperienceStatus.ARCHIVED);
             real.publishArchived(e, "Guide suspendu", null);
-            ArgumentCaptor<Message> sent = ArgumentCaptor.forClass(Message.class);
-            verify(rabbit).send(eq(RabbitConfig.EXCHANGE), eq(RabbitConfig.RK_ARCHIVED), sent.capture());
-            EventEnvelope env = json.readValue(sent.getValue().getBody(), EventEnvelope.class);
+            ArgumentCaptor<com.hiddenpath.experience.outbox.OutboxEvent> sent =
+                ArgumentCaptor.forClass(com.hiddenpath.experience.outbox.OutboxEvent.class);
+        verify(outbox).save(sent.capture());
+        assertThat(sent.getValue().getRoutingKey()).isEqualTo(RabbitConfig.RK_ARCHIVED);
+        EventEnvelope env = json.readValue(sent.getValue().getPayload(), EventEnvelope.class);
             assertThat(env.correlationId()).isNotNull();
             assertThat(env.payload()).containsEntry("actorId", GUIDE_A.toString())
                     .containsEntry("reason", "Guide suspendu")
                     .containsEntry("guideId", GUIDE_A.toString());
-            assertThat(new String(sent.getValue().getBody())).doesNotContain("token");
+            assertThat(sent.getValue().getPayload()).doesNotContain("token");
         } finally {
             logout();
         }
@@ -185,7 +188,8 @@ class MessagingTest {
 
     @Test
     void rejectedEventCarriesTheExplainedViolations() throws Exception {
-        ExperienceEventPublisher real = new ExperienceEventPublisher(rabbit, json);
+        com.hiddenpath.experience.outbox.OutboxRepository outbox = mock(com.hiddenpath.experience.outbox.OutboxRepository.class);
+            ExperienceEventPublisher real = new ExperienceEventPublisher(outbox, json);
         Experience e = experience(GUIDE_A, ExperienceStatus.REJECTED);
         ValidationReport report = ValidationReport.of(List.of(
                 new com.hiddenpath.experience.validation.RuleViolation("COVER_IMAGE",
@@ -194,12 +198,14 @@ class MessagingTest {
 
         real.publishStatusChanged(e, report.blockingSummary(), UUID.randomUUID(), report);
 
-        ArgumentCaptor<Message> sent = ArgumentCaptor.forClass(Message.class);
-        verify(rabbit).send(eq(RabbitConfig.EXCHANGE), eq(RabbitConfig.RK_REJECTED), sent.capture());
-        EventEnvelope env = json.readValue(sent.getValue().getBody(), EventEnvelope.class);
+        ArgumentCaptor<com.hiddenpath.experience.outbox.OutboxEvent> sent =
+                ArgumentCaptor.forClass(com.hiddenpath.experience.outbox.OutboxEvent.class);
+        verify(outbox).save(sent.capture());
+        assertThat(sent.getValue().getRoutingKey()).isEqualTo(RabbitConfig.RK_REJECTED);
+        EventEnvelope env = json.readValue(sent.getValue().getPayload(), EventEnvelope.class);
         assertThat(env.payload()).containsEntry("reason", "au moins une image requise")
                 .containsEntry("blockingCount", 1)
                 .containsKey("violations");
-        assertThat(new String(sent.getValue().getBody())).contains("\"suggestion\":\"Ajoutez une photo\"");
+        assertThat(sent.getValue().getPayload()).contains("\"suggestion\":\"Ajoutez une photo\"");
     }
 }
