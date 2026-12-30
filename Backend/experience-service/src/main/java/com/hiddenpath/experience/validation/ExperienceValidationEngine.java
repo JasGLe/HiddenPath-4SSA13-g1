@@ -20,7 +20,7 @@ import java.util.UUID;
 public class ExperienceValidationEngine {
 
     /** Below this number of comparable experiences the median is not meaningful. */
-    static final int MIN_SAMPLES_FOR_MEDIAN = 3;
+    public static final int MIN_SAMPLES_FOR_MEDIAN = 3;
     /** Used instead of the id of a not yet saved experience (JPQL "e.id <> :id" needs a value). */
     private static final UUID UNSAVED_ID = new UUID(0L, 0L);
 
@@ -49,7 +49,7 @@ public class ExperienceValidationEngine {
         return rules.stream().map(ValidationRule::code).toList();
     }
 
-    ValidationContext context(Experience e) {
+    public ValidationContext context(Experience e) {
         UUID selfId = e.getId() == null ? UNSAVED_ID : e.getId();
         BigDecimal median = null;
         if (e.getCategory() != null && e.getCategory().getId() != null) {
@@ -64,7 +64,8 @@ public class ExperienceValidationEngine {
         return new ValidationContext(median, sameTitle);
     }
 
-    static BigDecimal median(List<BigDecimal> values) {
+    /** Median of at least MIN_SAMPLES_FOR_MEDIAN values, null with fewer (not meaningful). */
+    public static BigDecimal median(List<BigDecimal> values) {
         List<BigDecimal> sorted = values.stream().filter(java.util.Objects::nonNull).sorted().toList();
         if (sorted.size() < MIN_SAMPLES_FOR_MEDIAN) {
             return null;

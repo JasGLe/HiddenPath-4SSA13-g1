@@ -32,6 +32,12 @@ public interface ExperienceRepository extends JpaRepository<Experience, UUID>,
                                           @Param("status") ExperienceStatus status,
                                           @Param("excludeId") UUID excludeId);
 
+    /** Other PUBLISHED experiences of a category, used as comparables for the price suggestion. */
+    @Query("select e from Experience e where e.category.id = :categoryId and e.id <> :excludeId"
+            + " and e.status = com.hiddenpath.experience.enums.ExperienceStatus.PUBLISHED"
+            + " and e.durationMinutes > 0 and e.price > 0")
+    List<Experience> findPublishedPeers(@Param("categoryId") UUID categoryId, @Param("excludeId") UUID excludeId);
+
     /** Other experiences of the same guide with the same title (case insensitive), archived ones excluded. */
     @Query("select count(e) from Experience e where e.guideId = :guideId and lower(trim(e.title)) = lower(:title)"
             + " and e.status <> com.hiddenpath.experience.enums.ExperienceStatus.ARCHIVED"
