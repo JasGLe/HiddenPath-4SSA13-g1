@@ -150,3 +150,17 @@ export interface GuideApplicationCreateRequest {
   languages: string;
   motivation: string;
 }
+
+export type AppealStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED';
+
+export interface Appeal {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  message: string;
+  status: AppealStatus;
+  adminNote: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+}

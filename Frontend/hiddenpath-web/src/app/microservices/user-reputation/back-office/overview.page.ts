@@ -11,6 +11,7 @@ import { UsersApi } from '../data-access/users.api';
 import { ReportsApi } from '../data-access/reports.api';
 import { ReviewsApi } from '../data-access/reviews.api';
 import { GuideApplicationsApi } from '../data-access/guide-applications.api';
+import { AppealsApi } from '../data-access/appeals.api';
 import { Report, Review } from '../data-access/models';
 import { label, reportStatusTone, TRUST_LEVELS } from '../data-access/levels';
 import { StatCard, Tone } from '../ui/stat-card';
@@ -33,7 +34,7 @@ interface FeedItem { icon: string; text: string; sub: string; date: string; tone
           <h1>{{ greeting() }}, {{ firstName() }}</h1>
           <p>
             @if (!loaded()) { Loading the moderation overview… }
-            @else if (attention() === 0) { Everything is calm. No report or guide application is waiting. }
+            @else if (attention() === 0) { Everything is calm. No report, guide application or appeal is waiting. }
             @else { <b>{{ attention() }}</b> item{{ attention() === 1 ? '' : 's' }} need your attention today. }
           </p>
         </div>
@@ -50,7 +51,7 @@ interface FeedItem { icon: string; text: string; sub: string; date: string; tone
                            [link]="k.link" [queryParams]="k.queryParams ?? null" />
           }
         } @else {
-          @for (_ of [1, 2, 3, 4, 5, 6]; track $index) { <div class="ur-skel" style="height: 142px"></div> }
+          @for (_ of [1, 2, 3, 4, 5, 6, 7]; track $index) { <div class="ur-skel" style="height: 142px"></div> }
         }
       </div>
 
@@ -147,6 +148,7 @@ export class OverviewPage implements OnInit {
   private readonly reportsApi = inject(ReportsApi);
   private readonly reviewsApi = inject(ReviewsApi);
   private readonly applicationsApi = inject(GuideApplicationsApi);
+  private readonly appealsApi = inject(AppealsApi);
   private readonly dialog = inject(MatDialog);
   private readonly auth = inject(AuthService);
   protected readonly reportTone = reportStatusTone;
@@ -196,6 +198,7 @@ export class OverviewPage implements OnInit {
       activeUsers: this.users.list({ status: 'ACTIVE', size: 1 }).pipe(total),
       pending: this.reportsApi.list({ status: 'PENDING', size: 1 }).pipe(total),
       applications: this.applicationsApi.list({ status: 'PENDING', size: 1 }).pipe(total),
+      appeals: this.appealsApi.list({ status: 'PENDING', size: 1 }).pipe(total),
       suspended: this.users.list({ status: 'SUSPENDED', size: 1 }).pipe(total),
       banned: this.users.list({ status: 'BANNED', size: 1 }).pipe(total),
     }).subscribe((k) => {
@@ -205,10 +208,11 @@ export class OverviewPage implements OnInit {
         { icon: 'verified_user', label: 'Active users', value: k.activeUsers, tone: 'green', link: '../users', queryParams: { status: 'ACTIVE' }, hint: `${activePct}% of all users` },
         { icon: 'flag', label: 'Pending reports', value: k.pending, tone: 'amber', link: '../reports', queryParams: { status: 'PENDING' }, hint: k.pending ? 'Needs review' : undefined },
         { icon: 'badge', label: 'Guide applications', value: k.applications, tone: 'violet', link: '../guide-applications', hint: k.applications ? 'Waiting for you' : undefined },
+        { icon: 'gavel', label: 'Suspension appeals', value: k.appeals, tone: 'amber', link: '../appeals', hint: k.appeals ? 'Waiting for you' : undefined },
         { icon: 'person_off', label: 'Suspended', value: k.suspended, tone: 'orange', link: '../users', queryParams: { status: 'SUSPENDED' } },
         { icon: 'block', label: 'Banned', value: k.banned, tone: 'rose', link: '../users', queryParams: { status: 'BANNED' } },
       ]);
-      this.attention.set(k.pending + k.applications);
+      this.attention.set(k.pending + k.applications + k.appeals);
       this.loaded.set(true);
     });
 
