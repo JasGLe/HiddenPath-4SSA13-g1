@@ -39,4 +39,11 @@ public class Review {
     @CreationTimestamp
     @Column(updatable = false)
     private Instant createdAt;
+
+    /** Set when an admin confirms a report on this review: it is no longer shown or counted. Null = visible. */
+    private Instant hiddenAt;
+
+    public boolean isHidden() {
+        return hiddenAt != null;
+    }
 }

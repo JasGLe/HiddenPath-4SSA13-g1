@@ -57,5 +57,6 @@ class ReportServiceTest {
         reportService.update(report.getId(), new ReportUpdateRequest(ReportStatus.REJECTED, null));
 
         verify(moderationService, never()).onReportConfirmed(any());
+        verify(moderationService).onConfirmationWithdrawn(report);
     }
 }

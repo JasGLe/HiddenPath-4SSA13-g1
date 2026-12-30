@@ -67,6 +67,8 @@ AMQP properties: `content_type=application/json`, `delivery_mode=2` (persistent)
 | `guide.application-decided.v1` | admin approves/rejects a guide application | `applicationId`, `userId`, `approved` |
 | `review.created.v1` | review saved | `reviewId`, `experienceId`, `guideId`, `authorId`, `rating` |
 | `review.deleted.v1` | review deleted by its author or an admin | `reviewId`, `experienceId`, `guideId`, `authorId` |
+| `review.hidden.v1` | an admin confirmed a report on the review: no longer shown or counted | same as `review.deleted.v1` |
+| `review.restored.v1` | that confirmation was withdrawn: the review is shown and counted again | same as `review.deleted.v1` |
 
 `userId`/`guideId` = user-reputation `User.id` (same id as `booking.userId`), except in `guide.suspended.v1`:
 its `guideId` is the Keycloak id, which is what experience-service stores as `Experience.guideId`.

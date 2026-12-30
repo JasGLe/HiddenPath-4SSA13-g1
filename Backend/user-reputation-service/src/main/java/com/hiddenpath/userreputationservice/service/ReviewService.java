@@ -94,9 +94,17 @@ public class ReviewService {
         return experience;
     }
 
+    /**
+     * Hidden reviews are left out unless includeHidden is asked by an admin, or by the author for
+     * their own list (authorId = the caller); for anyone else the flag is ignored.
+     */
     @Transactional(readOnly = true)
-    public PageResponse<ReviewResponse> search(UUID experienceId, UUID guideId, UUID authorId, Pageable pageable) {
+    public PageResponse<ReviewResponse> search(UUID experienceId, UUID guideId, UUID authorId, boolean includeHidden,
+                                               Jwt jwt, boolean admin, Pageable pageable) {
         Specification<Review> spec = (root, query, cb) -> cb.conjunction();
+        if (!includeHidden || !(admin || isCaller(jwt, authorId))) {
+            spec = spec.and((root, query, cb) -> cb.isNull(root.get("hiddenAt")));
+        }
         if (experienceId != null) {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("experienceId"), experienceId));
         }
@@ -110,6 +118,11 @@ public class ReviewService {
         return PageResponse.from(reviewRepository.findAll(spec, pageable).map(ReviewResponse::from));
     }
 
+    private boolean isCaller(Jwt jwt, UUID userId) {
+        return userId != null && userRepository.findByKeycloakId(jwt.getSubject())
+                .map(User::getId).filter(userId::equals).isPresent();
+    }
+
     public void delete(UUID id, Jwt jwt, boolean admin) {
         Review review = reviewRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Review not found: " + id));
@@ -117,6 +130,9 @@ public class ReviewService {
             User me = userService.requireCurrentUser(jwt);
             if (!review.getAuthor().getId().equals(me.getId())) {
                 throw new AccessDeniedException("You can only delete your own reviews");
+            }
+            if (review.isHidden()) { // otherwise the author could delete it and post it again
+                throw new ConflictException("This review was hidden by a moderator and cannot be deleted");
             }
         }
         reviewRepository.delete(review);

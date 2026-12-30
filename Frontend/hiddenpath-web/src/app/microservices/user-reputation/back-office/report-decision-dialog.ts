@@ -44,6 +44,8 @@ import { reportStatusTone } from '../data-access/levels';
       </mat-form-field>
       @if (r.targetType === 'USER') {
         <p class="muted">Confirming the 3rd report against the same user within 90 days suspends the account automatically.</p>
+      } @else {
+        <p class="muted">Confirming hides this review and recomputes the guide's trust level. Rejecting the report later shows it again.</p>
       }
     </mat-dialog-content>
     <mat-dialog-actions align="end">

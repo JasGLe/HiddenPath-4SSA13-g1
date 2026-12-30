@@ -68,6 +68,8 @@ export interface Review {
   rating: number;
   comment: string | null;
   createdAt: string;
+  /** A report on it was confirmed: only its author and admins still get it (includeHidden). */
+  hidden: boolean;
 }
 
 export interface ReviewCreateRequest {

@@ -145,6 +145,8 @@ public class DomainEventOutbox {
         payload.put("authorId", e.authorId());
         add(switch (e.change()) {
             case DELETED -> REVIEW_DELETED;
+            case HIDDEN -> REVIEW_HIDDEN;
+            case RESTORED -> REVIEW_RESTORED;
         }, e.reviewId(), payload);
     }
 

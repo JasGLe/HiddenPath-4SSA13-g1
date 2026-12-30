@@ -77,6 +77,7 @@ import { ReportDecisionDialog } from './report-decision-dialog';
               <ul class="reviews">
                 @for (r of reviews(); track r.id) {
                   <li><div class="rv-top"><app-star-rating [value]="r.rating" /><span class="ur-muted">{{ r.createdAt | date: 'd MMM y' }}</span></div>
+                    @if (r.hidden) { <app-status-chip value="HIDDEN" label="Hidden" /> }
                     <p>{{ r.comment || 'No comment' }}</p></li>
                 }
               </ul>
@@ -135,7 +136,7 @@ export class UserDetailPage {
     this.users.getById(id).subscribe((u) => this.user.set(u));
     this.users.reputation(id).subscribe((r) => this.rep.set(r));
     this.reportsApi.list({ targetType: 'USER', targetId: id, size: 50 }).subscribe((p) => this.reports.set(p.content));
-    this.reviewsApi.search({ authorId: id, size: 50 }).subscribe((p) => this.reviews.set(p.content));
+    this.reviewsApi.search({ authorId: id, includeHidden: true, size: 50 }).subscribe((p) => this.reviews.set(p.content));
   }
 
   async setStatus(status: UserStatus): Promise<void> {

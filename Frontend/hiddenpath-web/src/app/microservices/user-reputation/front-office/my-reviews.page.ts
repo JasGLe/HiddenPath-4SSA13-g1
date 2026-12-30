@@ -6,6 +6,7 @@ import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatButtonModule } from '@angular/material/button';
 import { PageHeader } from '@shared/ui/page-header';
 import { ConfirmService } from '@shared/ui/confirm-dialog';
+import { StatusChip } from '@shared/ui/status-chip';
 import { ToastService } from '@shared/ui/toast.service';
 import { ReviewsApi } from '../data-access/reviews.api';
 import { CurrentUserStore } from '../data-access/current-user.store';
@@ -16,7 +17,7 @@ import { EmptyIllustration } from '../ui/empty-illustration';
 /** GET /api/reviews?authorId={me} · DELETE /api/reviews/{id} */
 @Component({
   selector: 'app-my-reviews',
-  imports: [DatePipe, RouterLink, MatIconModule, MatPaginatorModule, MatButtonModule, PageHeader, StarRating, EmptyIllustration],
+  imports: [DatePipe, RouterLink, MatIconModule, MatPaginatorModule, MatButtonModule, PageHeader, StatusChip, StarRating, EmptyIllustration],
   template: `
     <div class="ur-page">
       <app-page-header title="My reviews" [subtitle]="total() ? total() + ' review' + (total() === 1 ? '' : 's') + ' written' : 'Reviews you wrote after your experiences'">
@@ -33,10 +34,11 @@ import { EmptyIllustration } from '../ui/empty-illustration';
             <article class="ur-card ur-lift review">
               <div class="score"><b>{{ r.rating }}</b><span>/5</span></div>
               <div class="body">
-                <div class="top"><app-star-rating [value]="r.rating" /><span class="ur-muted">{{ r.createdAt | date: 'd MMMM y' }}</span></div>
+                <div class="top"><app-star-rating [value]="r.rating" /><span class="ur-muted">{{ r.createdAt | date: 'd MMMM y' }}</span>
+                  @if (r.hidden) { <app-status-chip value="HIDDEN" label="Hidden by a moderator" tone="warning" /> }</div>
                 <p [class.none]="!r.comment">{{ r.comment || 'No comment left.' }}</p>
               </div>
-              <button mat-icon-button class="del" (click)="remove(r)" aria-label="Delete review"><mat-icon>delete_outline</mat-icon></button>
+              @if (!r.hidden) { <button mat-icon-button class="del" (click)="remove(r)" aria-label="Delete review"><mat-icon>delete_outline</mat-icon></button> }
             </article>
           }
         </div>
@@ -70,7 +72,7 @@ export class MyReviewsPage implements OnInit {
   ngOnInit(): void { this.load(); }
 
   load(): void {
-    this.api.search({ authorId: this.store.id(), page: this.page(), size: this.size }).subscribe({
+    this.api.search({ authorId: this.store.id(), includeHidden: true, page: this.page(), size: this.size }).subscribe({
       next: (p) => { this.rows.set(p.content); this.total.set(p.totalElements); this.loading.set(false); },
       error: () => this.loading.set(false),
     });

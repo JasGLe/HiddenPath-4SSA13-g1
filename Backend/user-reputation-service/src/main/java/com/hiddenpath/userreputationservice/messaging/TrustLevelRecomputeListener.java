@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * F5 consumer: recomputes the guide's trust level in the background when a review is
- * created or deleted (review.*.v1 on hiddenpath.events). A recompute is idempotent by nature, so a duplicate
+ * created, deleted, hidden or restored (review.*.v1 on hiddenpath.events). A recompute is idempotent by nature, so a duplicate
  * message is harmless. Business rejections (unknown/inactive guide) are
  * acknowledged and ignored. Technical failures (experience-service down…) are rethrown: Spring
  * retries them (spring.rabbitmq.listener.simple.retry.*) then the message goes to the DLQ.

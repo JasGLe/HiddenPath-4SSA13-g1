@@ -37,7 +37,8 @@ public class EventsRabbitConfig {
     public Declarables userReputationEventQueues() {
         List<Declarable> declarables = new ArrayList<>();
         // Trust level recompute after each review change (replaces reputation.events / user-reputation.trust-recompute)
-        addQueue(declarables, REVIEW_EVENTS_QUEUE, REVIEW_CREATED, REVIEW_DELETED);
+        addQueue(declarables, REVIEW_EVENTS_QUEUE,
+                REVIEW_CREATED, REVIEW_DELETED, REVIEW_HIDDEN, REVIEW_RESTORED);
         // booking-service facts -> local booking snapshots
         addQueue(declarables, BOOKING_EVENTS_QUEUE, BOOKING_CONFIRMED, BOOKING_COMPLETED, BOOKING_CANCELLED);
         // experience-service facts -> local experience snapshots (+ trust recompute)

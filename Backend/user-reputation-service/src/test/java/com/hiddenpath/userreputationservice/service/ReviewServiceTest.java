@@ -189,6 +189,17 @@ class ReviewServiceTest {
         verifyNoInteractions(events);
     }
 
+    @Test
+    void delete_ownHiddenReview_isRefused() {
+        Review review = review(author);
+        review.setHiddenAt(java.time.Instant.now());
+
+        assertThatThrownBy(() -> reviewService.delete(review.getId(), null, false))
+                .isInstanceOf(ConflictException.class);
+        verify(reviewRepository, never()).delete(any(Review.class));
+        verifyNoInteractions(events);
+    }
+
     private User guide() {
         return User.builder().id(guideId).email("g@h.p").firstName("G").lastName("H").build();
     }

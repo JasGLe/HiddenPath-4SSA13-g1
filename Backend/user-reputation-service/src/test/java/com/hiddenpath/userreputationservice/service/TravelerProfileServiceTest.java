@@ -62,7 +62,7 @@ class TravelerProfileServiceTest {
         bookings.add(booking(userId, UUID.randomUUID(), "PENDING", today));
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(bookingReadModel.bookingsOf(userId)).thenReturn(bookings);
-        when(reviewRepository.countByAuthorId(userId)).thenReturn(4L);
+        when(reviewRepository.countByAuthorIdAndHiddenAtIsNull(userId)).thenReturn(4L);
 
         TravelerProfileResponse p = service.profile(userId);
 

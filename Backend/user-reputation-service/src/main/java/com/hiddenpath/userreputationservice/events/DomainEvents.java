@@ -21,6 +21,8 @@ public final class DomainEvents {
     public static final String GUIDE_APPLICATION_DECIDED = "guide.application-decided";
     public static final String REVIEW_CREATED = "review.created";
     public static final String REVIEW_DELETED = "review.deleted";
+    public static final String REVIEW_HIDDEN = "review.hidden";
+    public static final String REVIEW_RESTORED = "review.restored";
 
     // ---- consumed by user-reputation (published by booking-service / experience-service) ----
     public static final String BOOKING_CONFIRMED = "booking.confirmed";

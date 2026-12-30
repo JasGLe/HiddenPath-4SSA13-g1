@@ -10,6 +10,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { PageHeader } from '@shared/ui/page-header';
 import { ConfirmService } from '@shared/ui/confirm-dialog';
+import { StatusChip } from '@shared/ui/status-chip';
 import { ToastService } from '@shared/ui/toast.service';
 import { ReviewsApi } from '../data-access/reviews.api';
 import { Review } from '../data-access/models';
@@ -23,10 +24,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 @Component({
   selector: 'app-reviews-admin',
   imports: [DatePipe, RouterLink, FormsModule, MatTableModule, MatPaginatorModule, MatButtonModule, MatFormFieldModule,
-    MatInputModule, MatIconModule, PageHeader, StarRating, Avatar, EmptyIllustration],
+    MatInputModule, MatIconModule, PageHeader, StatusChip, StarRating, Avatar, EmptyIllustration],
   template: `
     <div class="ur-page">
-      <app-page-header title="Reviews" [subtitle]="total() + ' review' + (total() === 1 ? '' : 's') + ' published'" />
+      <app-page-header title="Reviews" [subtitle]="total() + ' review' + (total() === 1 ? '' : 's')" />
       <form class="ur-card filters" (ngSubmit)="apply()">
         <mat-icon class="fi">filter_list</mat-icon>
         <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Guide id</mat-label><input matInput name="guide" [(ngModel)]="guideId" placeholder="UUID"></mat-form-field>
@@ -45,7 +46,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
                 <td mat-cell *matCellDef="let r"><a class="who" [routerLink]="['/admin/reputation/users', r.authorId]">
                   <app-avatar [name]="r.authorName" [size]="32" />{{ r.authorName }}</a></td></ng-container>
               <ng-container matColumnDef="rating"><th mat-header-cell *matHeaderCellDef>Rating</th><td mat-cell *matCellDef="let r"><app-star-rating [value]="r.rating" /></td></ng-container>
-              <ng-container matColumnDef="comment"><th mat-header-cell *matHeaderCellDef>Comment</th><td mat-cell *matCellDef="let r" class="comment">{{ r.comment || '–' }}</td></ng-container>
+              <ng-container matColumnDef="comment"><th mat-header-cell *matHeaderCellDef>Comment</th><td mat-cell *matCellDef="let r" class="comment">@if (r.hidden) {<app-status-chip value="HIDDEN" label="Hidden" tone="neutral" /> }{{ r.comment || '–' }}</td></ng-container>
               <ng-container matColumnDef="guide"><th mat-header-cell *matHeaderCellDef>Guide</th>
                 <td mat-cell *matCellDef="let r"><a mat-button [routerLink]="['/admin/reputation/users', r.guideId]">View guide</a></td></ng-container>
               <ng-container matColumnDef="date"><th mat-header-cell *matHeaderCellDef>Date</th><td mat-cell *matCellDef="let r" class="ur-muted">{{ r.createdAt | date: 'd MMM y' }}</td></ng-container>
@@ -94,7 +95,7 @@ export class ReviewsPage implements OnInit {
   clear(): void { this.guideId = ''; this.experienceId = ''; this.invalid.set(false); this.page.set(0); this.load(); }
 
   load(): void {
-    this.api.search({ guideId: this.guideId.trim() || null, experienceId: this.experienceId.trim() || null, page: this.page(), size: this.size })
+    this.api.search({ guideId: this.guideId.trim() || null, experienceId: this.experienceId.trim() || null, includeHidden: true, page: this.page(), size: this.size })
       .subscribe((p) => { this.rows.set(p.content); this.total.set(p.totalElements); });
   }
 

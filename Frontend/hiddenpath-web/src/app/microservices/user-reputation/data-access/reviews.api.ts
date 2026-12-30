@@ -13,7 +13,8 @@ export class ReviewsApi {
     return this.http.post<Review>(this.base, body);
   }
 
-  search(filter: { experienceId?: string | null; guideId?: string | null; authorId?: string | null } & PageQuery):
+  /** includeHidden only works for an admin, or for the author on their own list. */
+  search(filter: { experienceId?: string | null; guideId?: string | null; authorId?: string | null; includeHidden?: boolean } & PageQuery):
       Observable<Page<Review>> {
     return this.http.get<Page<Review>>(this.base, { params: cleanParams(filter) });
   }

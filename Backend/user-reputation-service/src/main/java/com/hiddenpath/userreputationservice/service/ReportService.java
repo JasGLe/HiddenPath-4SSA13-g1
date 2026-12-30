@@ -96,6 +96,8 @@ public class ReportService {
         report.setResolvedAt(closed ? Instant.now() : null);
         if (previous != ReportStatus.RESOLVED && req.status() == ReportStatus.RESOLVED) {
             moderationService.onReportConfirmed(report); // F7
+        } else if (previous == ReportStatus.RESOLVED && req.status() != ReportStatus.RESOLVED) {
+            moderationService.onConfirmationWithdrawn(report);
         }
         return ReportResponse.from(report);
     }

@@ -37,17 +37,24 @@ public class ReviewController {
             @RequestParam(required = false) UUID experienceId,
             @RequestParam(required = false) UUID guideId,
             @RequestParam(required = false) UUID authorId,
+            @RequestParam(defaultValue = "false") boolean includeHidden,
+            @AuthenticationPrincipal Jwt jwt,
+            Authentication authentication,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return reviewService.search(experienceId, guideId, authorId, pageable);
+        return reviewService.search(experienceId, guideId, authorId, includeHidden, jwt,
+                isAdmin(authentication), pageable);
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable UUID id,
                                        @AuthenticationPrincipal Jwt jwt,
                                        Authentication authentication) {
-        boolean admin = authentication.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_admin"));
-        reviewService.delete(id, jwt, admin);
+        reviewService.delete(id, jwt, isAdmin(authentication));
         return ResponseEntity.noContent().build();
+    }
+
+    private static boolean isAdmin(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_admin"));
     }
 }

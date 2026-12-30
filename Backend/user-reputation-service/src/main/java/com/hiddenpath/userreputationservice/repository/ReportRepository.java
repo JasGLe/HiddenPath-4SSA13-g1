@@ -18,6 +18,9 @@ public interface ReportRepository extends JpaRepository<Report, UUID>, JpaSpecif
     boolean existsByReporterIdAndTargetTypeAndTargetIdAndStatus(
             UUID reporterId, ReportTargetType targetType, UUID targetId, ReportStatus status);
 
+    boolean existsByTargetTypeAndTargetIdAndStatus(
+            ReportTargetType targetType, UUID targetId, ReportStatus status);
+
     long countByTargetTypeAndTargetIdAndStatusAndResolvedAtAfter(
             ReportTargetType targetType, UUID targetId, ReportStatus status, Instant since);
 }
