@@ -1,5 +1,3 @@
-using System.Reflection;
-using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.OpenApi;
@@ -7,8 +5,11 @@ using MongoDB.Driver;
 using NotificationService.Clients;
 using NotificationService.Exceptions;
 using NotificationService.Health;
+using NotificationService.Hosting;
 using NotificationService.Messaging;
+using NotificationService.Controllers;
 using NotificationService.Models;
+using NotificationService.Realtime;
 using NotificationService.Security;
 using NotificationService.Services;
 using OpenTelemetry.Metrics;
@@ -69,6 +70,12 @@ builder.Services.AddSingleton<IMongoCollection<Notification>>(sp =>
 // Business services
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<INotificationStore, MongoNotificationStore>();
+builder.Services.AddSingleton<IMongoCollection<NotificationPreferences>>(sp =>
+    sp.GetRequiredService<IMongoDatabase>().GetCollection<NotificationPreferences>(
+        builder.Configuration["MongoDb:PreferencesCollectionName"] ?? "notification_preferences"));
+builder.Services.AddSingleton<IPreferenceStore, MongoPreferenceStore>();
+builder.Services.AddSingleton<NotificationPreferenceService>();
+builder.Services.AddSingleton<NotificationMetrics>();
 builder.Services.AddSingleton<NotificationWriter>();
 builder.Services.AddHostedService<MongoIndexInitializer>();
 builder.Services.AddScoped<ReputationDigestService>();
@@ -85,14 +92,27 @@ builder.Services.AddSingleton<ExperienceEventsConsumer>();
 builder.Services.AddSingleton<IRabbitConsumerStatus>(sp => sp.GetRequiredService<ExperienceEventsConsumer>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ExperienceEventsConsumer>());
 
+// ---------- Real time: Server-Sent Events, fanned out to every replica through RabbitMQ ----------
+builder.Services.AddOptions<RealtimeOptions>().Bind(builder.Configuration.GetSection(RealtimeOptions.SectionName))
+    .ValidateDataAnnotations().ValidateOnStart();
+builder.Services.AddSingleton<NotificationStream>();
+builder.Services.AddSingleton<RealtimeBroadcaster>();
+builder.Services.AddSingleton<INotificationBroadcaster>(sp => sp.GetRequiredService<RealtimeBroadcaster>());
+builder.Services.AddSingleton<IRabbitConsumerStatus>(sp => sp.GetRequiredService<RealtimeBroadcaster>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<RealtimeBroadcaster>());
+
 // ---------- Async #3: scheduled reminder of rejected experiences ----------
 builder.Services.Configure<ReminderOptions>(builder.Configuration.GetSection(ReminderOptions.SectionName));
 builder.Services.AddScoped<RejectedReminderService>();
 builder.Services.AddHostedService<RejectedReminderScheduler>();
 
 // ---------- Sync: HTTP clients resolved through Eureka, JWT forwarded, Polly resilience ----------
+// The base URLs come from the configuration (appsettings.json), never from a literal in the code.
+Uri RequiredUri(string key) => new(builder.Configuration[key]
+    ?? throw new InvalidOperationException($"Missing configuration value: {key}"));
+
 var userReputationClient = builder.Services.AddHttpClient<IUserReputationClient, UserReputationClient>(client =>
-    client.BaseAddress = new Uri(builder.Configuration["UserReputation:BaseUrl"] ?? "http://user-reputation-service/"));
+    client.BaseAddress = RequiredUri("UserReputation:BaseUrl"));
 userReputationClient.AddStandardResilienceHandler(options =>
 {
     options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(5);
@@ -102,7 +122,7 @@ userReputationClient.AddStandardResilienceHandler(options =>
 userReputationClient.AddServiceDiscovery();
 
 var experienceClient = builder.Services.AddHttpClient<IExperienceClient, ExperienceClient>(client =>
-    client.BaseAddress = new Uri(builder.Configuration["Experience:BaseUrl"] ?? "http://experience-service/"));
+    client.BaseAddress = RequiredUri("Experience:BaseUrl"));
 experienceClient.AddStandardResilienceHandler(options =>
 {
     options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(5);
@@ -126,6 +146,7 @@ builder.Services.AddOpenTelemetry()
         .AddAspNetCoreInstrumentation()
         .AddHttpClientInstrumentation()
         .AddRuntimeInstrumentation()
+        .AddMeter(NotificationMetrics.MeterName)
         .AddPrometheusExporter());
 
 // Eureka discovery client (registration + lookup of user-reputation-service / experience-service)
@@ -179,58 +200,4 @@ app.MapPrometheusScrapingEndpoint("/metrics").RequireAuthorization(Roles.AdminPo
 
 app.MapGet("/", () => Results.Ok(new { service = serviceName, status = "running" })).AllowAnonymous();
 
-app.Run();
-
-/// <summary>Exposed for WebApplicationFactory (integration tests).</summary>
-public partial class Program;
-
-static class AppInfo
-{
-    public static readonly string Version =
-        typeof(AppInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-            ?.Split('+')[0] ?? "1.0.0";
-
-    public static readonly string Build =
-        Environment.GetEnvironmentVariable("BUILD_ID")
-        ?? typeof(AppInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-            ?.Split('+').ElementAtOrDefault(1)
-        ?? "local";
-}
-
-static class HealthJson
-{
-    public static Task WriteAsync(HttpContext context, HealthReport report)
-    {
-        context.Response.ContentType = "application/json";
-        return context.Response.WriteAsync(JsonSerializer.Serialize(new
-        {
-            status = report.Status.ToString().ToUpperInvariant() == "HEALTHY" ? "UP"
-                : report.Status == HealthStatus.Degraded ? "DEGRADED" : "DOWN",
-            components = report.Entries.ToDictionary(e => e.Key, e => new
-            {
-                status = e.Value.Status.ToString(),
-                description = e.Value.Description,
-                data = e.Value.Data
-            })
-        }));
-    }
-}
-
-/// <summary>
-/// Instance id "notification-service:{host}:{port}" unless Eureka:Instance:InstanceId is set, so two
-/// instances on the same machine (different ports) or two containers register separately.
-/// </summary>
-static class EurekaInstance
-{
-    public static void Configure(ConfigurationManager config)
-    {
-        if (!string.IsNullOrWhiteSpace(config["Eureka:Instance:InstanceId"])) return;
-        var name = config["Spring:Application:Name"] ?? "notification-service";
-        var urls = config["ASPNETCORE_URLS"] ?? config["urls"] ?? config["HTTP_PORTS"] ?? "8080";
-        var port = urls.Split(';', ',')[0].Split(':').Last().Trim('/', ' ');
-        if (string.IsNullOrWhiteSpace(port) || !port.All(char.IsDigit)) port = "8080";
-        var host = config["Eureka:Instance:HostName"] ?? Environment.GetEnvironmentVariable("HOSTNAME")
-                   ?? Environment.MachineName;
-        config["Eureka:Instance:InstanceId"] = $"{name}:{host}:{port}";
-    }
-}
+await app.RunAsync();

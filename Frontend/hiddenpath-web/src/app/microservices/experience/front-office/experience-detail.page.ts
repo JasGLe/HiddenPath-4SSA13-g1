@@ -52,6 +52,7 @@ import { ExperienceStatusChip } from '../ui/experience-status';
                   <mat-icon aria-hidden="true">send</mat-icon> {{ submitting() ? 'Submitting...' : 'Submit for review' }}
                 </button>
               }
+              <a mat-stroked-button [routerLink]="['/app/experiences', e.id, 'insights']"><mat-icon aria-hidden="true">insights</mat-icon> Insights</a>
               @if (canEdit()) {
                 <a mat-stroked-button [routerLink]="['/app/experiences', e.id, 'edit']"><mat-icon aria-hidden="true">edit</mat-icon> Edit</a>
                 <button mat-stroked-button type="button" class="ex-danger" (click)="remove()"><mat-icon aria-hidden="true">delete</mat-icon> Delete</button>
@@ -257,7 +258,7 @@ export class ExperienceDetailPage implements OnInit {
     if (!ok) return;
     this.api.delete(e.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.toast.success('Experience deleted');
-      this.router.navigateByUrl('/app/experiences/mine');
+      void this.router.navigateByUrl('/app/experiences/mine');
     });
   }
 }

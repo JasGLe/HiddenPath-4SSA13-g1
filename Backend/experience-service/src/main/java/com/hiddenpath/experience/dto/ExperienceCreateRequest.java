@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
- * Same rules as ExperienceValidationListener.validate(): a request accepted here can pass the
+ * Same blocking rules as the validation engine (validation.rules): a request accepted here can pass the
  * automatic moderation (except the "at least one image" rule, checked at submit time).
  */
 public record ExperienceCreateRequest(

@@ -22,5 +22,6 @@ public class UpdateNotificationRequest
     [StringLength(2000, MinimumLength = 1)]
     public string Message { get; set; } = string.Empty;
 
-    public bool IsRead { get; set; }
+    /// <summary>Omitted = unread (false), as before this field became nullable.</summary>
+    public bool? IsRead { get; set; }
 }

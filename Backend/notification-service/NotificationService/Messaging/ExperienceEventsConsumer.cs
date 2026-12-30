@@ -43,7 +43,9 @@ public class ExperienceEventsConsumer : BackgroundService, IRabbitConsumerStatus
         _logger = logger;
     }
 
-    public string Name => "experience-events";
+    public const string ConsumerName = "experience-events";
+
+    public string Name => ConsumerName;
 
     public bool IsConnected => _connection is { IsOpen: true } && _channel is { IsOpen: true };
 
@@ -90,7 +92,10 @@ public class ExperienceEventsConsumer : BackgroundService, IRabbitConsumerStatus
         var consumer = new AsyncEventingBasicConsumer(_channel);
         consumer.ReceivedAsync += OnMessageAsync;
         await _channel.BasicConsumeAsync(Queue, autoAck: false, consumer, cancellationToken);
-        _logger.LogInformation("Consuming {Queue} ({Binding} on {Exchange})", Queue, BindingKey, Exchange);
+        if (_logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation("Consuming {Queue} ({Binding} on {Exchange})", Queue, BindingKey, Exchange);
+        }
     }
 
     /// <summary>

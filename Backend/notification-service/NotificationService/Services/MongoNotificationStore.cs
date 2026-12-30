@@ -151,6 +151,18 @@ public class MongoNotificationStore : INotificationStore
             cancellationToken: cancellationToken);
     }
 
+    public async Task<IReadOnlyList<TypeCount>> CountByTypeAsync(CancellationToken cancellationToken = default)
+    {
+        // one $group stage in MongoDB instead of loading the documents
+        var groups = await _notifications.Aggregate()
+            .Group(x => x.Type, g => new { Type = g.Key, Total = g.Count(), Unread = g.Sum(x => x.IsRead ? 0 : 1) })
+            .ToListAsync(cancellationToken);
+        return groups
+            .Select(g => new TypeCount(g.Type, g.Total, g.Unread))
+            .OrderByDescending(c => c.Total).ThenBy(c => c.Type)
+            .ToList();
+    }
+
     public async Task<IReadOnlyList<Notification>> ListByTypesAsync(
         IReadOnlyCollection<string> types,
         CancellationToken cancellationToken = default)

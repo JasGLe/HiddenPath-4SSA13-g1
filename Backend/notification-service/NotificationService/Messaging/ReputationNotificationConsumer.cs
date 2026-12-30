@@ -29,7 +29,9 @@ public class ReputationNotificationConsumer : BackgroundService, IRabbitConsumer
     }
 
     /// <summary>Used by the health check.</summary>
-    public string Name => "reputation-notifications";
+    public const string ConsumerName = "reputation-notifications";
+
+    public string Name => ConsumerName;
     
     public bool IsConnected => _connection is { IsOpen: true } && _channel is { IsOpen: true };
 
@@ -90,11 +92,14 @@ public class ReputationNotificationConsumer : BackgroundService, IRabbitConsumer
             consumer,
             cancellationToken);
 
-        _logger.LogInformation(
-            "Consuming {Queue} ({Binding} on {Exchange})",
-            RabbitMqOptions.Queue,
-            RabbitMqOptions.BindingKey,
-            RabbitMqOptions.Exchange);
+        if (_logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation(
+                "Consuming {Queue} ({Binding} on {Exchange})",
+                RabbitMqOptions.Queue,
+                RabbitMqOptions.BindingKey,
+                RabbitMqOptions.Exchange);
+        }
     }
 
     /// <summary>Same names and arguments as the Spring publishers (idempotent declarations).</summary>

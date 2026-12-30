@@ -86,9 +86,28 @@ public class InMemoryNotificationStore : INotificationStore
     public Task<long> CountUnreadAsync(string userId, CancellationToken cancellationToken = default) =>
         Task.FromResult((long)Items.Count(x => x.UserId == userId && !x.IsRead));
 
+    public Task<IReadOnlyList<TypeCount>> CountByTypeAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<TypeCount>>(Items.GroupBy(x => x.Type)
+            .Select(g => new TypeCount(g.Key, g.Count(), g.Count(x => !x.IsRead)))
+            .OrderByDescending(c => c.Total).ThenBy(c => c.Type).ToList());
+
     public Task<IReadOnlyList<Notification>> ListByTypesAsync(IReadOnlyCollection<string> types,
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Notification>>(Items.Where(x => types.Contains(x.Type)).ToList());
+}
+
+public class InMemoryPreferenceStore : IPreferenceStore
+{
+    public Dictionary<string, NotificationPreferences> Items { get; } = new();
+
+    public Task<NotificationPreferences?> GetAsync(string userId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Items.GetValueOrDefault(userId));
+
+    public Task SaveAsync(NotificationPreferences preferences, CancellationToken cancellationToken = default)
+    {
+        Items[preferences.UserId] = preferences;
+        return Task.CompletedTask;
+    }
 }
 
 public class FakeExperienceClient : IExperienceClient

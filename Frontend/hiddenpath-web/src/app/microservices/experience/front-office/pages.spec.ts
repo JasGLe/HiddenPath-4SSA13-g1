@@ -6,10 +6,8 @@ import { provideRouter, Router } from '@angular/router';
 import { ToastService } from '@shared/ui/toast.service';
 import { ExperienceFormPage } from './experience-form.page';
 import { ExperiencesListPage, priceRangeValidator } from './experiences-list.page';
-import { NotificationsPage } from './notifications.page';
 
 const EXP = 'http://localhost:8888/experience-service/api';
-const NOTIF = 'http://localhost:8888/notification-service/api/notifications';
 
 describe('experience pages', () => {
   let http: HttpTestingController;
@@ -114,7 +112,7 @@ describe('experience pages', () => {
     it('does not call the API when the form is invalid', () => {
       const page = create().componentInstance;
       page.submit();
-      http.expectNone(`${EXP}/experiences`);
+      expect(http.match(`${EXP}/experiences`)).toEqual([]);
     });
   });
 
@@ -144,26 +142,6 @@ describe('experience pages', () => {
       fixture.detectChanges();
       expect(fixture.componentInstance.state()).toBe('ready');
       expect(fixture.nativeElement.textContent).toContain('No experience matches');
-    });
-  });
-
-  describe('NotificationsPage', () => {
-    it('loads my notifications and the unread counter, then marks one as read', () => {
-      const fixture = TestBed.createComponent(NotificationsPage);
-      fixture.detectChanges();
-      http.expectOne((r) => r.url === `${NOTIF}/mine`).flush({
-        items: [{ id: 'n1', userId: 'u', type: 'EXPERIENCE_PUBLISHED', title: 'Experience publiee', message: 'ok', isRead: false, createdAt: '2026-12-25T10:00:00Z' }],
-        page: 0, size: 10, total: 1, totalPages: 1,
-      });
-      http.expectOne(`${NOTIF}/unread-count`).flush({ count: 1 });
-      fixture.detectChanges();
-      expect(fixture.nativeElement.textContent).toContain('1 unread');
-
-      const page = fixture.componentInstance;
-      page.markRead(page.items()[0]);
-      http.expectOne({ method: 'PATCH', url: `${NOTIF}/n1/read` }).flush({});
-      expect(page.unread()).toBe(0);
-      expect(page.items()[0].isRead).toBe(true);
     });
   });
 });

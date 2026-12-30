@@ -1,0 +1,1126 @@
+{
+  "info": {
+    "name": "HiddenPath - Experience & Notification",
+    "description": "Parcours de demonstration de experience-service et notification-service, a travers la gateway.\n\nAvant de lancer : renseigner la variable de collection \"password\" (mot de passe des comptes de developpement).\nOrdre : dossier 0 (jetons), puis 1 a 5. Les identifiants (experienceId, correlationId) sont enregistres automatiquement.\nLe dossier 3 \"Panne simulee\" exige experience-service demarre avec CHAOS_ENABLED=true (docker-compose.chaos.yml).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:8888"
+    },
+    {
+      "key": "keycloak",
+      "value": "http://localhost:8180"
+    },
+    {
+      "key": "guide_user",
+      "value": "guide1"
+    },
+    {
+      "key": "admin_user",
+      "value": "admin1"
+    },
+    {
+      "key": "password",
+      "value": ""
+    },
+    {
+      "key": "category_id",
+      "value": ""
+    },
+    {
+      "key": "guide_token",
+      "value": ""
+    },
+    {
+      "key": "admin_token",
+      "value": ""
+    },
+    {
+      "key": "experienceId",
+      "value": ""
+    },
+    {
+      "key": "correlationId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Jetons",
+      "item": [
+        {
+          "name": "Jeton guide",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "url": "{{keycloak}}/realms/hiddenpath/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "hiddenpath-frontend"
+                },
+                {
+                  "key": "username",
+                  "value": "{{guide_user}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}"
+                }
+              ]
+            },
+            "description": "Jeton Keycloak (client public hiddenpath-frontend). Le mot de passe vient de la variable de collection \"password\"."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.collectionVariables.set('guide_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Jeton admin",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "url": "{{keycloak}}/realms/hiddenpath/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "hiddenpath-frontend"
+                },
+                {
+                  "key": "username",
+                  "value": "{{admin_user}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}"
+                }
+              ]
+            },
+            "description": "Jeton Keycloak (client public hiddenpath-frontend). Le mot de passe vient de la variable de collection \"password\"."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.collectionVariables.set('admin_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Categories (enregistre la premiere)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/categories",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "const list = pm.response.json(); pm.test('au moins une categorie', () => pm.expect(list.length).to.be.above(0));",
+                  "pm.collectionVariables.set('category_id', list[0].id);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Experience : moderation, score, prix, historique",
+      "item": [
+        {
+          "name": "Creer un brouillon sans photo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/experience-service/api/experiences",
+            "description": "Le guideId est pris dans le jeton (sub), jamais dans le corps.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Balade dans la medina {{$timestamp}}\",\n  \"description\": \"Une balade dans la medina avec un guide local, the et patisseries inclus.\",\n  \"price\": 30,\n  \"durationMinutes\": 90,\n  \"maxParticipants\": 6,\n  \"city\": \"Monastir\",\n  \"categoryId\": \"{{category_id}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.expect(pm.response.code).to.be.oneOf([201]));",
+                  "pm.collectionVariables.set('experienceId', pm.response.json().id);",
+                  "pm.test('statut DRAFT', () => pm.expect(pm.response.json().status).to.eql('DRAFT'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verifier avant de soumettre (validate-preview)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/experiences/{{experienceId}}/validate-preview",
+            "description": "Execute toutes les regles de moderation sans rien modifier.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "const r = pm.response.json();",
+                  "pm.test('serait rejetee : aucune photo', () => { pm.expect(r.accepted).to.eql(false); pm.expect(r.blockingCount).to.be.above(0); });",
+                  "pm.test('chaque regle violee propose une correction', () => r.violations.forEach((v) => pm.expect(v.message).to.be.a('string')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Score de qualite (1 service appele)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/experiences/{{experienceId}}/quality-score",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('score entre 0 et 100', () => pm.expect(pm.response.json().score).to.be.within(0, 100));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prix conseille (1 service appele)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/experiences/{{experienceId}}/price-suggestion",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('explication presente', () => pm.expect(pm.response.json().explanation).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vue agregee (2 services appeles en parallele)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/experiences/{{experienceId}}/overview",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('indique les services indisponibles', () => pm.expect(pm.response.json().unavailableServices).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Soumettre (moderation asynchrone)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/experiences/{{experienceId}}/submit",
+            "description": "La reponse porte X-Correlation-Id, enregistre pour la trace. Attendre 2 secondes avant la requete suivante.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.collectionVariables.set('correlationId', pm.response.headers.get('X-Correlation-Id'));",
+                  "pm.test('statut PENDING_REVIEW', () => pm.expect(pm.response.json().status).to.eql('PENDING_REVIEW'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dernier rapport de moderation",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/experiences/{{experienceId}}/validation-report",
+            "description": "404 tant que la moderation asynchrone n'est pas terminee.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 or 404', () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));",
+                  "if (pm.response.code === 200) { pm.test('rapport rejete', () => pm.expect(pm.response.json().accepted).to.eql(false)); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Historique des statuts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/experiences/{{experienceId}}/timeline",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('au moins la creation et la soumission', () => pm.expect(pm.response.json().length).to.be.above(1));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Administration : outbox et trace",
+      "item": [
+        {
+          "name": "Etat de l'outbox",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/experiences/outbox/stats",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('compteurs presents', () => pm.expect(pm.response.json()).to.have.keys('pending', 'sent', 'failed', 'oldestPendingAt', 'oldestPendingAgeSeconds'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Relancer les evenements en echec",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/experiences/outbox/retry-failed",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Trace de la soumission",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/experiences/trace/{{correlationId}}",
+            "description": "Chaine complete : changement de statut, evenement stocke, envoye, consomme.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('plusieurs etapes', () => pm.expect(pm.response.json().stepCount).to.be.above(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Trace avec un identifiant invalide",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/experiences/trace/abc",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.expect(pm.response.code).to.be.oneOf([400]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Panne simulee et disjoncteur",
+      "item": [
+        {
+          "name": "Etat des disjoncteurs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/experiences/resilience/state",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Injecter une panne sur user-reputation-service",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/experience-service/api/experiences/chaos",
+            "description": "409 si experience-service n'a pas ete demarre avec CHAOS_ENABLED=true.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"service\": \"user-reputation-service\",\n  \"mode\": \"FAILURE\",\n  \"durationSeconds\": 60\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 or 409', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vue agregee pendant la panne (reponse partielle)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/experiences/{{experienceId}}/overview",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('degraded = true', () => pm.expect(pm.response.json().degraded).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retirer les pannes",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/experiences/chaos",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.expect(pm.response.code).to.be.oneOf([204]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Notifications",
+      "item": [
+        {
+          "name": "Mes notifications en francais",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/notification-service/api/notifications/mine?page=0&size=5&lang=fr",
+            "description": "La notification de rejet porte le detail des regles violees (details).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('liste paginee', () => pm.expect(pm.response.json().items).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mes notifications en anglais",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/notification-service/api/notifications/mine?page=0&size=5&lang=en",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nombre de non lues",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/notification-service/api/notifications/unread-count",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mes preferences",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/notification-service/api/notifications/preferences",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('types toujours livres', () => pm.expect(pm.response.json().alwaysDeliveredTypes).to.include('EXPERIENCE_REJECTED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mettre un type en sourdine",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/notification-service/api/notifications/preferences",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"language\": \"fr\",\n  \"mutedTypes\": [\n    \"EXPERIENCE_SUBMITTED\"\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sourdine refusee pour un rejet",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/notification-service/api/notifications/preferences",
+            "description": "Un type qui exige une action ne peut pas etre mis en sourdine.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"language\": \"fr\",\n  \"mutedTypes\": [\n    \"EXPERIENCE_REJECTED\"\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.expect(pm.response.code).to.be.oneOf([400]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remettre les preferences par defaut",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/notification-service/api/notifications/preferences",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"language\": null,\n  \"mutedTypes\": []\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Statistiques (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/notification-service/api/notifications/admin/stats",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('etat du replica', () => pm.expect(pm.response.json().replica.consumers).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Securite et nettoyage",
+      "item": [
+        {
+          "name": "Sans jeton : 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/experiences/outbox/stats",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.expect(pm.response.code).to.be.oneOf([401]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Guide sur une route admin : 403",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/experiences/outbox/stats",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect(pm.response.code).to.be.oneOf([403]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Guide sur les statistiques admin : 403",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/notification-service/api/notifications/admin/stats",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect(pm.response.code).to.be.oneOf([403]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Supprimer l'experience de demonstration",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{gateway}}/experience-service/api/experiences/{{experienceId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.expect(pm.response.code).to.be.oneOf([204]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Flux temps reel (a lancer a la main)",
+      "item": [
+        {
+          "name": "Flux temps reel (Server-Sent Events)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": "{{gateway}}/notification-service/api/notifications/stream?lang=fr",
+            "description": "A lancer a la main dans Postman : la connexion reste ouverte (evenement connected, puis notification). Ne pas inclure dans une execution automatique.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guide_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": []
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

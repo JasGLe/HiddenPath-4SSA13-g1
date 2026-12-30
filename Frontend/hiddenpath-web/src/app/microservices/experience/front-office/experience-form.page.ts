@@ -471,7 +471,7 @@ export class ExperienceFormPage implements OnInit {
     if (!file) {
       this.saving.set(false);
       this.toast.success('Experience created');
-      this.router.navigate(['/app/experiences', experienceId]);
+      void this.router.navigate(['/app/experiences', experienceId]);
       return;
     }
     this.resize(file)
@@ -482,7 +482,7 @@ export class ExperienceFormPage implements OnInit {
             this.saving.set(false);
             this.setPhoto(null);
             this.toast.success('Experience created with its photo');
-            this.router.navigate(['/app/experiences', experienceId]);
+            void this.router.navigate(['/app/experiences', experienceId]);
           },
           error: () => this.photoFailed(experienceId),
         }))
@@ -492,7 +492,7 @@ export class ExperienceFormPage implements OnInit {
   private photoFailed(experienceId: string): void {
     this.saving.set(false);
     this.toast.error('Experience created, but the photo could not be uploaded. Add it again from Edit.');
-    this.router.navigate(['/app/experiences', experienceId, 'edit']);
+    void this.router.navigate(['/app/experiences', experienceId, 'edit']);
   }
 
   submit(): void {
@@ -515,7 +515,7 @@ export class ExperienceFormPage implements OnInit {
           if (!id) { this.afterCreate(e.id); return; }
           this.saving.set(false);
           this.toast.success('Experience saved');
-          this.router.navigate(['/app/experiences', e.id]);
+          void this.router.navigate(['/app/experiences', e.id]);
         },
         error: (err: HttpErrorResponse) => {
           this.saving.set(false);

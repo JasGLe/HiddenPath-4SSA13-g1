@@ -108,7 +108,7 @@ public class GuideActivityAndReminderTests
         var plan = RejectedReminderPlanner.Plan(items, Now.UtcDateTime, TimeSpan.FromHours(24));
         Assert.Equal(2, plan.Count);
         var mine = plan.Single(p => p.UserId == Guide);
-        Assert.Equal(new[] { "e1" }, mine.ExperienceIds);
+        Assert.Equal("e1", Assert.Single(mine.ExperienceIds));
         Assert.Equal($"reminder:{Guide}:20261225", mine.EventId);
     }
 

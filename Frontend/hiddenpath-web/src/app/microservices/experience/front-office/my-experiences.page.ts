@@ -84,6 +84,7 @@ export { STATUS_LABEL };
               <div class="ex-card-actions" role="group" [attr.aria-label]="'Actions for ' + e.title">
                 <a mat-button [routerLink]="['/app/experiences', e.id]">View</a>
                 @if (canEdit(e)) { <a mat-button [routerLink]="['/app/experiences', e.id, 'edit']">Edit</a> }
+                <a mat-button [routerLink]="['/app/experiences', e.id, 'insights']">Insights</a>
                 @if (canSubmit(e)) {
                   <button mat-flat-button type="button" (click)="submit(e)" [disabled]="submitting().has(e.id)"
                           [attr.aria-busy]="submitting().has(e.id)" [attr.aria-label]="'Submit ' + e.title + ' for review'">

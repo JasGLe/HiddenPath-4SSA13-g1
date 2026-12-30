@@ -4,35 +4,48 @@ import com.hiddenpath.experience.entities.Experience;
 import com.hiddenpath.experience.enums.ExperienceStatus;
 import com.hiddenpath.experience.messaging.ReliableEventProcessor.InvalidEventException;
 import com.hiddenpath.experience.repositories.ExperienceRepository;
+import com.hiddenpath.experience.services.ExperienceTimelineService;
+import com.hiddenpath.experience.validation.ExperienceValidationEngine;
+import com.hiddenpath.experience.validation.ValidationReport;
+import com.hiddenpath.experience.validation.ValidationReportCodec;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 
 /**
- * Async feature 1 - automatic moderation: experience.submitted.v1 -> PUBLISHED or REJECTED (+ event).
+ * Async feature 1 - explainable automatic moderation: experience.submitted.v1 -> rules engine ->
+ * PUBLISHED or REJECTED. The structured report (rule, severity, message, suggestion) is stored on the
+ * experience and sent in experience.rejected.v1 so that the guide knows exactly what to fix.
  */
 @Component
 public class ExperienceValidationListener {
 
+    public static final String ACCEPTED_REASON = "Validation automatique reussie";
     private static final Logger log = LoggerFactory.getLogger(ExperienceValidationListener.class);
 
     private final ExperienceRepository experienceRepository;
     private final ExperienceEventPublisher publisher;
     private final ReliableEventProcessor processor;
+    private final ExperienceValidationEngine engine;
+    private final ValidationReportCodec codec;
+    private final ExperienceTimelineService timeline;
 
     public ExperienceValidationListener(ExperienceRepository experienceRepository,
                                         ExperienceEventPublisher publisher,
-                                        ReliableEventProcessor processor) {
+                                        ReliableEventProcessor processor,
+                                        ExperienceValidationEngine engine,
+                                        ValidationReportCodec codec,
+                                        ExperienceTimelineService timeline) {
         this.experienceRepository = experienceRepository;
         this.publisher = publisher;
         this.processor = processor;
+        this.engine = engine;
+        this.codec = codec;
+        this.timeline = timeline;
     }
 
     @RabbitListener(queues = RabbitConfig.Q_VALIDATION)
@@ -52,20 +65,25 @@ public class ExperienceValidationListener {
             log.info("Validation ignoree : experience {} au statut {}", e.getId(), e.getStatus());
             return;
         }
-        List<String> problems = validate(e);
+        ValidationReport report = engine.evaluate(e);
         String reason;
-        if (problems.isEmpty()) {
+        if (report.accepted()) {
             e.setStatus(ExperienceStatus.PUBLISHED);
             e.setRejectionReason(null);
-            reason = "Validation automatique reussie";
+            reason = ACCEPTED_REASON;
         } else {
             e.setStatus(ExperienceStatus.REJECTED);
-            reason = String.join("; ", problems);
+            reason = report.blockingSummary();
             e.setRejectionReason(reason);
         }
+        e.setValidationReport(codec.write(report));
         experienceRepository.save(e);
+        log.info("Moderation de {} : {} ({} bloquante(s), {} avertissement(s))", e.getId(), e.getStatus(),
+                report.blockingCount(), report.warningCount());
         // correlationId = submitted eventId: the whole submit -> validation -> notification chain is traceable
-        publisher.publishStatusChanged(e, reason, envelope.correlationId() != null ? envelope.correlationId() : envelope.eventId());
+        UUID correlationId = envelope.correlationId() == null ? envelope.eventId() : envelope.correlationId();
+        timeline.record(e, ExperienceStatus.PENDING_REVIEW, reason, correlationId);
+        publisher.publishStatusChanged(e, reason, correlationId, report);
     }
 
     static UUID uuid(EventEnvelope envelope, String field) {
@@ -78,18 +96,5 @@ public class ExperienceValidationListener {
         } catch (IllegalArgumentException ex) {
             throw new InvalidEventException("invalid " + field + ": " + value);
         }
-    }
-
-    /** Same rules as ExperienceCreateRequest + at least one image. */
-    public static List<String> validate(Experience e) {
-        List<String> p = new ArrayList<>();
-        if (e.getTitle() == null || e.getTitle().trim().length() < 5) p.add("titre trop court (5 caracteres minimum)");
-        if (e.getDescription() == null || e.getDescription().trim().length() < 30) p.add("description trop courte (30 caracteres minimum)");
-        if (e.getPrice() == null || e.getPrice().compareTo(BigDecimal.ZERO) <= 0) p.add("prix invalide");
-        if (e.getDurationMinutes() <= 0) p.add("duree invalide");
-        if (e.getMaxParticipants() <= 0) p.add("nombre de participants invalide");
-        if (e.getCity() == null || e.getCity().isBlank()) p.add("ville manquante");
-        if (e.getImages() == null || e.getImages().isEmpty()) p.add("au moins une image requise");
-        return p;
     }
 }
