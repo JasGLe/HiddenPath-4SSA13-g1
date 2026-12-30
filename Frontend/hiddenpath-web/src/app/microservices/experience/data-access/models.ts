@@ -104,6 +104,16 @@ export interface AppNotification {
   isRead: boolean;
   createdAt: string;
   referenceId?: string | null;
+  /** Moderation findings attached to a rejection (rule, severity, message, suggestion). */
+  details?: NotificationDetail[] | null;
+}
+
+export interface NotificationDetail {
+  rule: string;
+  severity: string;
+  field?: string | null;
+  message: string;
+  suggestion?: string | null;
 }
 
 export interface NotificationPage {
