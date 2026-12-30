@@ -3,10 +3,12 @@ package com.hiddenpath.guideservice.service;
 
 import com.hiddenpath.guideservice.entity.Guide;
 import com.hiddenpath.guideservice.entity.AvailabilityCalendar;
+import com.hiddenpath.guideservice.messaging.event.GuideProfileCreatedEvent;
 import com.hiddenpath.guideservice.repository.GuideRepository;
 import com.hiddenpath.guideservice.repository.AvailabilityCalendarRepository;
 
 import jakarta.persistence.EntityNotFoundException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,18 +17,20 @@ import java.util.List;
 @Service
 @Transactional
 public class GuideManagementService {
-
+    private final ApplicationEventPublisher eventPublisher;
     private final GuideRepository guideRepository;
     private final AvailabilityCalendarRepository calendarRepository;
 
     public GuideManagementService(
             GuideRepository guideRepository,
-            AvailabilityCalendarRepository calendarRepository) {
+            AvailabilityCalendarRepository calendarRepository,
+            ApplicationEventPublisher eventPublisher) {
+
         this.guideRepository = guideRepository;
         this.calendarRepository = calendarRepository;
+        this.eventPublisher = eventPublisher;
     }
 
-    // 1. Create a guide and its availability calendar
     public Guide createGuide(Guide guide) {
 
         if (guide == null || guide.getUserId() == null) {
@@ -41,12 +45,23 @@ public class GuideManagementService {
             );
         }
 
+        // Save guide
         Guide savedGuide = guideRepository.save(guide);
 
+        // Create availability calendar
         AvailabilityCalendar calendar = new AvailabilityCalendar();
         calendar.setGuide(savedGuide);
-
         calendarRepository.save(calendar);
+
+        // Publish event after successful database commit
+        eventPublisher.publishEvent(
+                new GuideProfileCreatedEvent(
+                        savedGuide.getId(),
+                        savedGuide.getUserId(),
+                        savedGuide.getProfil(),
+                        java.time.Instant.now()
+                )
+        );
 
         return savedGuide;
     }

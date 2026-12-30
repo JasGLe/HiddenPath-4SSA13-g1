@@ -1,11 +1,13 @@
 
 package com.hiddenpath.guideservice.service;
-
+import org.springframework.context.ApplicationEventPublisher;
+import com.hiddenpath.guideservice.messaging.event.GuideAvailabilityUpdatedEvent;
 import com.hiddenpath.guideservice.entity.AvailabilityCalendar;
 import com.hiddenpath.guideservice.entity.AvailabilitySlot;
 import com.hiddenpath.guideservice.entity.Guide;
 import com.hiddenpath.guideservice.entity.UnavailabilityPeriod;
 import com.hiddenpath.guideservice.enums.SlotStatus;
+import com.hiddenpath.guideservice.messaging.event.GuideAvailabilityUpdatedEvent;
 import com.hiddenpath.guideservice.repository.AvailabilityCalendarRepository;
 import com.hiddenpath.guideservice.repository.AvailabilitySlotRepository;
 import com.hiddenpath.guideservice.repository.GuideRepository;
@@ -20,7 +22,7 @@ import java.util.List;
 @Service
 @Transactional
 public class AvailabilityManagementService {
-
+    private final ApplicationEventPublisher eventPublisher;
     private final GuideRepository guideRepository;
     private final AvailabilityCalendarRepository calendarRepository;
     private final AvailabilitySlotRepository availabilitySlotRepository;
@@ -30,12 +32,14 @@ public class AvailabilityManagementService {
             GuideRepository guideRepository,
             AvailabilityCalendarRepository calendarRepository,
             AvailabilitySlotRepository availabilitySlotRepository,
-            UnavailabilityPeriodRepository unavailabilityPeriodRepository) {
+            UnavailabilityPeriodRepository unavailabilityPeriodRepository,
+            ApplicationEventPublisher eventPublisher) {
 
         this.guideRepository = guideRepository;
         this.calendarRepository = calendarRepository;
         this.availabilitySlotRepository = availabilitySlotRepository;
         this.unavailabilityPeriodRepository = unavailabilityPeriodRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     // 1. Add an availability slot to a guide
@@ -71,7 +75,20 @@ public class AvailabilityManagementService {
 
         slot.setCalendar(calendar);
 
-        return availabilitySlotRepository.save(slot);
+        AvailabilitySlot savedSlot = availabilitySlotRepository.save(slot);
+
+        eventPublisher.publishEvent(
+                new GuideAvailabilityUpdatedEvent(
+                        guideId,
+                        savedSlot.getId(),
+                        savedSlot.getStartDateTime(),
+                        savedSlot.getEndDateTime(),
+                        savedSlot.getStatus(),
+                        java.time.Instant.now()
+                )
+        );
+
+        return savedSlot;
     }
 
     // 2. Check whether a guide is available during a requested period
