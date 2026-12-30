@@ -12,12 +12,13 @@ import { ReviewsApi } from '../data-access/reviews.api';
 import { CurrentUserStore } from '../data-access/current-user.store';
 import { Review } from '../data-access/models';
 import { StarRating } from '../ui/star-rating';
-import { EmptyIllustration } from '../ui/empty-illustration';
+import { EmptyIllustration } from '@shared/ui/empty-illustration';
+import { Unavailable } from '@shared/ui/unavailable';
 
 /** GET /api/reviews?authorId={me} · DELETE /api/reviews/{id} */
 @Component({
   selector: 'app-my-reviews',
-  imports: [DatePipe, RouterLink, MatIconModule, MatPaginatorModule, MatButtonModule, PageHeader, StatusChip, StarRating, EmptyIllustration],
+  imports: [DatePipe, RouterLink, MatIconModule, MatPaginatorModule, MatButtonModule, PageHeader, StatusChip, StarRating, EmptyIllustration, Unavailable],
   template: `
     <div class="ur-page">
       <app-page-header title="My reviews" [subtitle]="total() ? total() + ' review' + (total() === 1 ? '' : 's') + ' written' : 'Reviews you wrote after your experiences'">
@@ -25,6 +26,8 @@ import { EmptyIllustration } from '../ui/empty-illustration';
       </app-page-header>
       @if (loading()) {
         @for (_ of [1, 2, 3]; track $index) { <div class="ur-skel" style="height: 110px"></div> }
+      } @else if (error()) {
+        <div class="ur-card"><app-unavailable title="Your reviews are unavailable" service="reputation" [error]="error()" (retry)="reload()" /></div>
       } @else if (total() === 0) {
         <div class="ur-card"><app-empty icon="edit_note" title="No reviews yet" message="After an experience, share how it went. Your review helps guides and travelers.">
           <a mat-flat-button routerLink="/app/account/traveler/to-review">Find experiences to review</a></app-empty></div>
@@ -69,17 +72,19 @@ export class MyReviewsPage implements OnInit {
   protected readonly total = signal(0);
   protected readonly page = signal(0);
   protected readonly loading = signal(true);
+  protected readonly error = signal<unknown>(null);
   protected size = 10;
 
   ngOnInit(): void { this.load(); }
 
   load(): void {
     this.api.search({ authorId: this.store.id(), includeHidden: true, page: this.page(), size: this.size }).subscribe({
-      next: (p) => { this.rows.set(p.content); this.total.set(p.totalElements); this.loading.set(false); },
-      error: () => this.loading.set(false),
+      next: (p) => { this.rows.set(p.content); this.total.set(p.totalElements); this.error.set(null); this.loading.set(false); },
+      error: (e) => { this.error.set(e); this.loading.set(false); },
     });
   }
 
+  reload(): void { this.loading.set(true); this.load(); }
   onPage(e: PageEvent): void { this.page.set(e.pageIndex); this.size = e.pageSize; this.load(); }
 
   async remove(r: Review): Promise<void> {

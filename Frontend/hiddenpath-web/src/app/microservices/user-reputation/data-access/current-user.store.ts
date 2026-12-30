@@ -13,6 +13,8 @@ export class CurrentUserStore {
   private readonly _user = signal<User | null>(null);
   private loading: Promise<ProfileState> | null = null;
 
+  /** Why the last load() failed, for the unavailable page. */
+  readonly loadError = signal<unknown>(null);
   readonly user = this._user.asReadonly();
   readonly id = computed(() => this._user()?.id ?? null);
 
@@ -30,6 +32,7 @@ export class CurrentUserStore {
             this._user.set(null);
             return 'missing' as const;
           }
+          this.loadError.set(e);
           throw e;
         });
     }

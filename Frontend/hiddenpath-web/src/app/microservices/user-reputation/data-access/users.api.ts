@@ -2,6 +2,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { cleanParams, Page, serviceUrl } from '@core/http/gateway';
+import { pageShowsOutage, RETRY_WHEN_PAUSED } from '@core/http/outage';
 import { SKIP_ERROR_TOAST } from '@core/http/error.interceptor';
 import {
   GuideBadges, PageQuery, Reputation, ReputationPoint, ReviewableExperience, TravelerProfile, User, UserCreateRequest, UserStatus, UserUpdateRequest,
@@ -27,12 +28,12 @@ export class UsersApi {
   }
 
   getById(id: string): Observable<User> {
-    return this.http.get<User>(`${this.base}/${id}`);
+    return this.http.get<User>(`${this.base}/${id}`, { context: pageShowsOutage() });
   }
 
   /** Admin only. */
   list(filter: { status?: UserStatus | null; q?: string | null } & PageQuery): Observable<Page<User>> {
-    return this.http.get<Page<User>>(this.base, { params: cleanParams(filter) });
+    return this.http.get<Page<User>>(this.base, { params: cleanParams(filter), context: pageShowsOutage() });
   }
 
   /** Admin only. */
@@ -41,7 +42,7 @@ export class UsersApi {
   }
 
   reputation(guideId: string): Observable<Reputation> {
-    return this.http.get<Reputation>(`${this.base}/${guideId}/reputation`);
+    return this.http.get<Reputation>(`${this.base}/${guideId}/reputation`, { context: pageShowsOutage() });
   }
 
   /** An extra on the pages that show it: no error toast. */
@@ -59,10 +60,12 @@ export class UsersApi {
   /** Calls booking-service + experience-service; errors are left to the caller (no toast). */
   travelerProfile(userId: string): Observable<TravelerProfile> {
     return this.http.get<TravelerProfile>(`${this.base}/${userId}/traveler-profile`,
-      { headers: new HttpHeaders({ [SKIP_ERROR_TOAST]: '1' }) });
+      { headers: new HttpHeaders({ [SKIP_ERROR_TOAST]: '1' }), context: pageShowsOutage().set(RETRY_WHEN_PAUSED, false) });
   }
 
+  /** Calls booking-service + experience-service too. */
   reviewableExperiences(): Observable<ReviewableExperience[]> {
-    return this.http.get<ReviewableExperience[]>(`${this.base}/me/reviewable-experiences`);
+    return this.http.get<ReviewableExperience[]>(`${this.base}/me/reviewable-experiences`,
+      { context: pageShowsOutage().set(RETRY_WHEN_PAUSED, false) });
   }
 }

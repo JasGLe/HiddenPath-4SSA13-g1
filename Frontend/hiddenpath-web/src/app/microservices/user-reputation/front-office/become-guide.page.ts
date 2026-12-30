@@ -7,6 +7,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { AuthService } from '@core/auth/auth.service';
 import { PageHeader } from '@shared/ui/page-header';
 import { StatusChip } from '@shared/ui/status-chip';
+import { Unavailable } from '@shared/ui/unavailable';
 import { ToastService } from '@shared/ui/toast.service';
 import { GuideApplicationsApi } from '../data-access/guide-applications.api';
 import { GuideApplication } from '../data-access/models';
@@ -17,7 +18,7 @@ import { GuideApplicationForm } from '../ui/guide-application-form';
 /** Apply to become a guide, follow the application, and switch to the guide space once approved. */
 @Component({
   selector: 'app-become-guide',
-  imports: [DatePipe, MatButtonModule, MatIconModule, PageHeader, StatusChip, GuideApplicationForm],
+  imports: [DatePipe, MatButtonModule, MatIconModule, PageHeader, StatusChip, GuideApplicationForm, Unavailable],
   template: `
     <div class="ur-page narrow">
       <app-page-header title="Become a guide" subtitle="Share the hidden places you know with travelers" />
@@ -28,6 +29,8 @@ import { GuideApplicationForm } from '../ui/guide-application-form';
           <div><h2>You are a guide 🎉</h2><p class="ur-muted">Your guide space is open. Travelers can now find you.</p></div>
           <button mat-flat-button (click)="goGuide()">Open my guide space <mat-icon iconPositionEnd>arrow_forward</mat-icon></button>
         </section>
+      } @else if (error()) {
+        <div class="ur-card"><app-unavailable title="Your guide application is unavailable" service="reputation" [error]="error()" (retry)="ngOnInit()" /></div>
       } @else {
         @if (last(); as a) {
           <section class="ur-card ur-pad">
@@ -97,11 +100,14 @@ export class BecomeGuidePage implements OnInit {
   protected readonly form = guideApplicationForm(inject(FormBuilder));
   protected readonly last = signal<GuideApplication | null>(null);
   protected readonly loading = signal(true);
+  protected readonly error = signal<unknown>(null);
   protected readonly busy = signal(false);
   protected readonly tone = applicationStatusTone;
   protected readonly pretty = label;
 
   ngOnInit(): void {
+    this.loading.set(true);
+    this.error.set(null);
     this.api.mine().subscribe({
       next: (a) => {
         this.last.set(a);
@@ -109,7 +115,7 @@ export class BecomeGuidePage implements OnInit {
         // Approved while logged in: the current token has no guide role yet, get a fresh one.
         if (a?.status === 'APPROVED' && !this.auth.hasRole('guide')) this.activate();
       },
-      error: () => this.loading.set(false),
+      error: (e) => { this.error.set(e); this.loading.set(false); },
     });
   }
 

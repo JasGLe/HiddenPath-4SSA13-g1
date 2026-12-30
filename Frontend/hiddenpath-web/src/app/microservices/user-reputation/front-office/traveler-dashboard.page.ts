@@ -12,7 +12,8 @@ import { RequirementList } from '../ui/requirement-list';
 import { TRAVELER_BADGE_COLORS, TravelerBadgeChip } from '../ui/level-badges';
 import { StatCard } from '../ui/stat-card';
 import { LadderStep, LevelLadder } from '../ui/level-ladder';
-import { EmptyIllustration } from '../ui/empty-illustration';
+import { EmptyIllustration } from '@shared/ui/empty-illustration';
+import { Unavailable } from '@shared/ui/unavailable';
 
 const BADGE_ICONS = { NEW_TRAVELER: 'luggage', EXPLORER: 'explore', GLOBETROTTER: 'public', TRUSTED_TRAVELER: 'verified' } as const;
 
@@ -20,7 +21,7 @@ const BADGE_ICONS = { NEW_TRAVELER: 'luggage', EXPLORER: 'explore', GLOBETROTTER
 @Component({
   selector: 'app-traveler-dashboard',
   imports: [PercentPipe, RouterLink, MatButtonModule, MatIconModule, PageHeader, RequirementList, TravelerBadgeChip,
-    StatCard, LevelLadder, EmptyIllustration],
+    StatCard, LevelLadder, EmptyIllustration, Unavailable],
   template: `
     <div class="ur-page">
       <app-page-header title="My traveler profile" subtitle="Built from your bookings and reviews">
@@ -30,9 +31,7 @@ const BADGE_ICONS = { NEW_TRAVELER: 'luggage', EXPLORER: 'explore', GLOBETROTTER
         <div class="ur-skel" style="height: 220px"></div>
         <div class="tiles">@for (_ of [1, 2, 3, 4]; track $index) { <div class="ur-skel" style="height: 130px"></div> }</div>
       } @else if (error()) {
-        <div class="ur-card"><app-empty icon="cloud_off" title="Traveler profile unavailable"
-          message="The booking service cannot be reached right now. Please try again in a moment.">
-          <button mat-stroked-button (click)="ngOnInit()"><mat-icon>refresh</mat-icon> Try again</button></app-empty></div>
+        <div class="ur-card"><app-unavailable title="Traveler profile unavailable" service="reputation" needs="booking" [error]="error()" (retry)="ngOnInit()" /></div>
       } @else if (p(); as p) {
         <section class="ur-hero hero">
           <div class="medal" [style.--c]="color()"><mat-icon>{{ icon() }}</mat-icon></div>
@@ -93,7 +92,7 @@ export class TravelerDashboardPage implements OnInit {
   private readonly store = inject(CurrentUserStore);
   protected readonly p = signal<TravelerProfile | null>(null);
   protected readonly loading = signal(true);
-  protected readonly error = signal(false);
+  protected readonly error = signal<unknown>(null);
   protected readonly badgeLabel = computed(() => label(this.p()?.badge ?? 'NEW_TRAVELER'));
   protected readonly color = computed(() => TRAVELER_BADGE_COLORS[this.p()?.badge ?? 'NEW_TRAVELER']);
   protected readonly icon = computed(() => BADGE_ICONS[this.p()?.badge ?? 'NEW_TRAVELER']);
@@ -107,10 +106,10 @@ export class TravelerDashboardPage implements OnInit {
 
   ngOnInit(): void {
     this.loading.set(true);
-    this.error.set(false);
+    this.error.set(null);
     this.api.travelerProfile(this.store.id()!).subscribe({
       next: (p) => { this.p.set(p); this.loading.set(false); },
-      error: () => { this.error.set(true); this.loading.set(false); },
+      error: (e) => { this.error.set(e); this.loading.set(false); },
     });
   }
 }

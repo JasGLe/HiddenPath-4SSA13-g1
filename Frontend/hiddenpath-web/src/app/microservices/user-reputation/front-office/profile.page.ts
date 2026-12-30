@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
@@ -6,6 +6,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { StatusChip } from '@shared/ui/status-chip';
+import { Unavailable } from '@shared/ui/unavailable';
 import { ToastService } from '@shared/ui/toast.service';
 import { AuthService } from '@core/auth/auth.service';
 import { UsersApi } from '../data-access/users.api';
@@ -20,7 +21,7 @@ import { Avatar } from '../ui/avatar';
 @Component({
   selector: 'app-profile',
   imports: [DatePipe, ReactiveFormsModule, MatIconModule, MatButtonModule, MatFormFieldModule, MatInputModule,
-    StatusChip, TrustLevelBadge, RequirementList, Avatar],
+    StatusChip, TrustLevelBadge, RequirementList, Avatar, Unavailable],
   template: `
     @if (store.user(); as u) {
       <div class="ur-page">
@@ -67,7 +68,9 @@ import { Avatar } from '../ui/avatar';
             <section class="ur-card ur-pad ur-span-4 progress">
               <span class="ur-kicker">Guide trust level</span>
               <div class="lvl"><mat-icon>workspace_premium</mat-icon>{{ levelLabel() }}</div>
-              @if (nextLevel()) {
+              @if (repError()) {
+                <app-unavailable title="Progress unavailable" service="reputation" [error]="repError()" (retry)="loadReputation()" />
+              } @else if (nextLevel()) {
                 <div class="ur-muted">Progress to <b>{{ nextLevel() }}</b></div>
                 <app-requirement-list [items]="requirements()" />
               } @else if (rep()) {
@@ -111,6 +114,7 @@ export class ProfilePage {
   protected readonly pretty = label;
   protected readonly levelLabel = computed(() => label(this.store.user()?.trustLevel ?? 'NEWCOMER'));
   protected readonly rep = signal<Reputation | null>(null);
+  protected readonly repError = signal<unknown>(null);
   protected readonly form = inject(FormBuilder).nonNullable.group({
     firstName: ['', Validators.required], lastName: ['', Validators.required],
     phone: [''], country: [''], avatarUrl: [''], bio: ['', Validators.maxLength(1000)],
@@ -132,12 +136,13 @@ export class ProfilePage {
 
   constructor() {
     effect(() => { if (this.store.user()) this.reset(); });
-    effect(() => {
-      const id = this.store.id();
-      if (id) {
-        this.api.reputation(id).subscribe({ next: (r) => this.rep.set(r), error: () => {} });
-      }
-    });
+    effect(() => { if (this.store.id() && this.auth.hasRole('guide')) untracked(() => this.loadReputation()); });
+  }
+
+  /** Only guides have a trust level to follow. */
+  loadReputation(): void {
+    this.repError.set(null);
+    this.api.reputation(this.store.id()!).subscribe({ next: (r) => this.rep.set(r), error: (e) => this.repError.set(e) });
   }
 
   reset(): void {

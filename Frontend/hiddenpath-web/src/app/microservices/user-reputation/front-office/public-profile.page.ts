@@ -3,6 +3,8 @@ import { PercentPipe } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { isOutage } from '@core/http/outage';
+import { Unavailable } from '@shared/ui/unavailable';
 import { UsersApi } from '../data-access/users.api';
 import { CurrentUserStore } from '../data-access/current-user.store';
 import { GuideBadge, Reputation, TravelerProfile, User } from '../data-access/models';
@@ -15,7 +17,7 @@ import { Avatar } from '../ui/avatar';
 /** /app/account/users/:id — guide reputation (if reviewed) and traveler badge (if available). */
 @Component({
   selector: 'app-public-profile',
-  imports: [PercentPipe, MatIconModule, MatButtonModule, TrustLevelBadge, GuideBadgeChip, TravelerBadgeChip, RatingDistribution, GuideReviewsTable, Avatar],
+  imports: [PercentPipe, MatIconModule, MatButtonModule, TrustLevelBadge, GuideBadgeChip, TravelerBadgeChip, RatingDistribution, GuideReviewsTable, Avatar, Unavailable],
   template: `
     @if (user(); as u) {
       <div class="ur-page">
@@ -41,6 +43,8 @@ import { Avatar } from '../ui/avatar';
               <div><b>{{ t.citiesVisited.length }}</b><span>cities</span></div>
               <div><b>{{ t.reliabilityRate === null ? '–' : (t.reliabilityRate | percent) }}</b><span>reliability</span></div>
             </div>
+          } @else if (travelerOutage()) {
+            <p class="bio off"><mat-icon>cloud_off</mat-icon> Trips and cities are unavailable: the booking service cannot be reached right now.</p>
           }
         </section>
         @if (rep(); as r) {
@@ -51,8 +55,10 @@ import { Avatar } from '../ui/avatar';
                 <app-guide-reviews-table [guideId]="u.id" /></section>
             </div>
           }
-        }
+        } @else if (repError()) { <div class="ur-card"><app-unavailable title="Ratings unavailable" service="reputation" [error]="repError()" (retry)="loadReputation()" /></div> }
       </div>
+    } @else if (error()) {
+      <div class="ur-page"><div class="ur-card"><app-unavailable title="Profile unavailable" service="reputation" [error]="error()" (retry)="load()" /></div></div>
     } @else {
       <div class="ur-page"><div class="ur-skel" style="height: 240px"></div></div>
     }
@@ -68,6 +74,8 @@ import { Avatar } from '../ui/avatar';
     .place { display: inline-flex; align-items: center; gap: 4px; }
     .place mat-icon { font-size: 16px; width: 16px; height: 16px; }
     .bio { margin: 0; padding: 0 24px 20px; color: #344054; line-height: 1.6; max-width: 760px; }
+    .off { display: flex; align-items: center; gap: 8px; color: #667085; font-size: 14px; }
+    .off mat-icon { font-size: 18px; width: 18px; height: 18px; flex-shrink: 0; }
     .ratings { align-self: start; }
     .facts { display: flex; gap: 0; border-top: 1px solid #eef0f4; }
     .facts div { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 14px; }
@@ -84,19 +92,31 @@ export class PublicProfilePage {
   protected readonly user = signal<User | null>(null);
   protected readonly rep = signal<Reputation | null>(null);
   protected readonly badges = signal<GuideBadge[]>([]);
+  protected readonly error = signal<unknown>(null);
+  protected readonly repError = signal<unknown>(null);
+  protected readonly travelerOutage = signal(false);
   protected readonly traveler = signal<TravelerProfile | null>(null);
 
   constructor() {
-    effect(() => {
-      const id = this.id();
-      untracked(() => {
-        this.user.set(null); this.rep.set(null); this.traveler.set(null); this.badges.set([]);
-        this.api.getById(id).subscribe((u) => this.user.set(u));
-        this.api.reputation(id).subscribe((r) => this.rep.set(r));
-        this.api.guideBadges(id).subscribe({ next: (b) => this.badges.set(b.badges), error: () => undefined });
-        this.api.travelerProfile(id).subscribe({ next: (t) => this.traveler.set(t.completedBookings > 0 ? t : null), error: () => undefined });
-      });
+    effect(() => { this.id(); untracked(() => this.load()); });
+  }
+
+  load(): void {
+    const id = this.id();
+    this.user.set(null); this.rep.set(null); this.traveler.set(null); this.badges.set([]);
+    this.error.set(null); this.travelerOutage.set(false);
+    this.api.getById(id).subscribe({ next: (u) => this.user.set(u), error: (e) => this.error.set(e) });
+    this.loadReputation();
+    this.api.guideBadges(id).subscribe({ next: (b) => this.badges.set(b.badges), error: () => undefined });
+    this.api.travelerProfile(id).subscribe({
+      next: (t) => this.traveler.set(t.completedBookings > 0 ? t : null),
+      error: (e) => this.travelerOutage.set(isOutage(e)), // 403: this visitor may not see the trips
     });
+  }
+
+  loadReputation(): void {
+    this.repError.set(null);
+    this.api.reputation(this.id()).subscribe({ next: (r) => this.rep.set(r), error: (e) => this.repError.set(e) });
   }
 
   report(u: User): void {
