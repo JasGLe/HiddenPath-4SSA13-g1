@@ -11,7 +11,7 @@ const NOTIF = 'http://localhost:8888/notification-service/api/notifications';
 const COUNTS: Record<string, number> = { DRAFT: 4, PENDING_REVIEW: 2, PUBLISHED: 12, REJECTED: 3, ARCHIVED: 0 };
 const JARGON = /outbox|circuit|breaker|rabbitmq|replica|correlation|CLOSED|OPEN|EXPERIENCE_|-service/;
 
-interface Setup { failed?: number; pending?: number; age?: number; reputation?: string; connected?: boolean; faults?: unknown[]; down?: string[] }
+interface Setup { failed?: number; pending?: number; age?: number; reputation?: string; reputationFailed?: number; guides?: number; connected?: boolean; faults?: unknown[]; down?: string[] }
 
 describe('AdminDashboardPage', () => {
   let http: HttpTestingController;
@@ -40,7 +40,11 @@ describe('AdminDashboardPage', () => {
     reply('outbox', `${EXP}/outbox/stats`, { pending: s.pending ?? 0, sent: 15, failed: s.failed ?? 0, oldestPendingAt: null, oldestPendingAgeSeconds: s.age ?? 0 });
     reply('resilience', `${EXP}/resilience/state`, {
       chaosEnabled: false, activeFaults: s.faults ?? [],
-      circuitBreakers: [{ service: 'guide-service', state: 'CLOSED' }, { service: 'user-reputation-service', state: s.reputation ?? 'CLOSED' }],
+      circuitBreakers: [
+        { service: 'guide-service', state: 'CLOSED', failureRate: -1, bufferedCalls: 0, failedCalls: 0, notPermittedCalls: 0 },
+        { service: 'user-reputation-service', state: s.reputation ?? 'CLOSED', failureRate: -1, bufferedCalls: 4, failedCalls: s.reputationFailed ?? 0, notPermittedCalls: 0 },
+      ],
+      availableInstances: { 'guide-service': s.guides ?? 1, 'user-reputation-service': 2 },
     });
     reply('stats', `${NOTIF}/admin/stats`, {
       total: 40, unread: 10,
@@ -81,6 +85,23 @@ describe('AdminDashboardPage', () => {
 
     expect(text(fixture, '.db-headline')).toBe('There is a problem');
     expect(text(fixture, '.db-banner')).toContain('Guides cannot submit an experience until ratings are back.');
+  });
+
+  it('says that a stopped service is stopped, even when nobody has called it yet', () => {
+    const fixture = create({ guides: 0 });
+
+    expect(texts(fixture, '.db-state')).toEqual(['Working', 'Stopped', 'Working', 'Working']);
+    expect(text(fixture, '.db-headline')).toBe('Something needs attention');
+    expect(text(fixture, '.db-banner')).toContain('The availability of guides cannot be checked for now.');
+  });
+
+  it('warns when half of the recent requests failed, not for a single failure nor once the service is back', () => {
+    expect(texts(create({ reputationFailed: 2 }), '.db-state')[0]).toBe('Unstable');
+    expect(texts(create({ reputationFailed: 1 }), '.db-state')[0]).toBe('Working');
+
+    const back = create({ reputation: 'HALF_OPEN' });
+    expect(texts(back, '.db-state')[0]).toBe('Recovering');
+    expect(text(back, '.db-headline')).toBe('Everything is working');
   });
 
   it('warns only when messages have been waiting for more than a minute', () => {

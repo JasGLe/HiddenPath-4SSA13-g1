@@ -142,6 +142,8 @@ export interface ResilienceState {
   chaosEnabled: boolean;
   circuitBreakers: BreakerSnapshot[];
   activeFaults: ChaosFault[];
+  /** Running instances of each called service (Eureka); 0 = stopped. */
+  availableInstances?: Record<string, number>;
 }
 
 /** Services a simulated failure can target (ChaosService.SERVICES). */
