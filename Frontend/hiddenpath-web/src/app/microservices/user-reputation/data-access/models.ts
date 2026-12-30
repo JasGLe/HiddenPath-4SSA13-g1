@@ -164,3 +164,11 @@ export interface Appeal {
   createdAt: string;
   decidedAt: string | null;
 }
+
+/** The guide's rating and trust level from recordedAt until the next point. */
+export interface ReputationPoint {
+  recordedAt: string;
+  averageRating: number | null;
+  totalReviews: number;
+  trustLevel: TrustLevel;
+}

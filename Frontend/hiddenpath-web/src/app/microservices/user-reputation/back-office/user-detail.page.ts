@@ -11,9 +11,10 @@ import { ToastService } from '@shared/ui/toast.service';
 import { UsersApi } from '../data-access/users.api';
 import { ReportsApi } from '../data-access/reports.api';
 import { ReviewsApi } from '../data-access/reviews.api';
-import { GuideBadge, Report, Reputation, Review, User, UserStatus } from '../data-access/models';
+import { GuideBadge, Report, Reputation, ReputationPoint, Review, User, UserStatus } from '../data-access/models';
 import { label, reportStatusTone, userStatusTone } from '../data-access/levels';
 import { Avatar } from '../ui/avatar';
+import { ReputationHistory } from '../ui/reputation-history';
 import { EmptyIllustration } from '../ui/empty-illustration';
 import { GuideBadgeChip, TrustLevelBadge } from '../ui/level-badges';
 import { StarRating } from '../ui/star-rating';
@@ -22,7 +23,7 @@ import { ReportDecisionDialog } from './report-decision-dialog';
 /** Profile, status actions, reports against the user, reviews written by the user. */
 @Component({
   selector: 'app-user-detail-admin',
-  imports: [DatePipe, DecimalPipe, RouterLink, MatIconModule, MatButtonModule, MatTableModule, StatusChip, TrustLevelBadge, GuideBadgeChip, StarRating, Avatar, EmptyIllustration],
+  imports: [DatePipe, DecimalPipe, RouterLink, MatIconModule, MatButtonModule, MatTableModule, StatusChip, TrustLevelBadge, GuideBadgeChip, StarRating, Avatar, EmptyIllustration, ReputationHistory],
   template: `
     <div class="ur-page">
       <a mat-button routerLink="/admin/reputation/users" class="back"><mat-icon>arrow_back</mat-icon> All users</a>
@@ -54,6 +55,11 @@ import { ReportDecisionDialog } from './report-decision-dialog';
           </div>
           @if (u.bio) { <p class="bio">{{ u.bio }}</p> }
         </section>
+
+        @if (history().length) {
+          <section class="ur-card ur-pad"><div class="ur-card-head"><h2 class="ur-title">Reputation history</h2></div>
+            <app-reputation-history [points]="history()" /></section>
+        }
 
         <div class="ur-grid-12">
           <section class="ur-card ur-table-card ur-span-7">
@@ -126,6 +132,7 @@ export class UserDetailPage {
   protected readonly user = signal<User | null>(null);
   protected readonly rep = signal<Reputation | null>(null);
   protected readonly badges = signal<GuideBadge[]>([]);
+  protected readonly history = signal<ReputationPoint[]>([]);
   protected readonly reports = signal<Report[]>([]);
   protected readonly reviews = signal<Review[]>([]);
 
@@ -137,6 +144,8 @@ export class UserDetailPage {
     const id = this.id();
     this.users.getById(id).subscribe((u) => this.user.set(u));
     this.users.reputation(id).subscribe((r) => this.rep.set(r));
+    this.history.set([]);
+    this.users.reputationHistory(id).subscribe({ next: (h) => this.history.set(h), error: () => undefined });
     this.badges.set([]);
     this.users.guideBadges(id).subscribe({ next: (b) => this.badges.set(b.badges), error: () => undefined });
     this.reportsApi.list({ targetType: 'USER', targetId: id, size: 50 }).subscribe((p) => this.reports.set(p.content));

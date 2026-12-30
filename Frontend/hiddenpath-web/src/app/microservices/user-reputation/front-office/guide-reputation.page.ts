@@ -6,10 +6,11 @@ import { MatIconModule } from '@angular/material/icon';
 import { PageHeader } from '@shared/ui/page-header';
 import { UsersApi } from '../data-access/users.api';
 import { CurrentUserStore } from '../data-access/current-user.store';
-import { GuideBadges, Reputation } from '../data-access/models';
+import { GuideBadges, Reputation, ReputationPoint } from '../data-access/models';
 import { GUIDE_BADGES, guideBadgeRequirements, label, nextTrustLevel, TRUST_LEVELS, trustLevelRequirements } from '../data-access/levels';
 import { TRUST_LEVEL_COLORS, TrustLevelBadge } from '../ui/level-badges';
 import { RatingDistribution } from '../ui/rating-distribution';
+import { ReputationHistory } from '../ui/reputation-history';
 import { RequirementList } from '../ui/requirement-list';
 import { StatCard } from '../ui/stat-card';
 import { LadderStep, LevelLadder } from '../ui/level-ladder';
@@ -19,7 +20,7 @@ const LEVEL_ICONS = { NEWCOMER: 'eco', BRONZE: 'military_tech', SILVER: 'workspa
 /** GET /api/users/{me}/reputation */
 @Component({
   selector: 'app-guide-reputation',
-  imports: [DecimalPipe, RouterLink, MatButtonModule, MatIconModule, PageHeader, TrustLevelBadge, RatingDistribution, RequirementList,
+  imports: [DecimalPipe, RouterLink, MatButtonModule, MatIconModule, PageHeader, TrustLevelBadge, RatingDistribution, ReputationHistory, RequirementList,
     StatCard, LevelLadder],
   template: `
     <div class="ur-page">
@@ -56,6 +57,11 @@ const LEVEL_ICONS = { NEWCOMER: 'eco', BRONZE: 'military_tech', SILVER: 'workspa
             <p class="ur-muted ladder-text">{{ ladderText }}</p>
           </section>
         </div>
+
+        @if (history(); as h) {
+          <section class="ur-card ur-pad"><div class="ur-card-head"><h2 class="ur-title">History</h2></div>
+            <app-reputation-history [points]="h" /></section>
+        }
 
         @if (badgeCards(); as cards) {
           <section class="ur-card ur-pad">
@@ -101,6 +107,7 @@ export class GuideReputationPage implements OnInit {
   private readonly api = inject(UsersApi);
   protected readonly store = inject(CurrentUserStore);
   protected readonly rep = signal<Reputation | null>(null);
+  protected readonly history = signal<ReputationPoint[] | null>(null);
   private readonly guideBadges = signal<GuideBadges | null>(null);
   protected readonly badgeCards = computed(() => {
     const r = this.rep(), g = this.guideBadges();
@@ -130,6 +137,7 @@ export class GuideReputationPage implements OnInit {
 
   ngOnInit(): void {
     this.api.reputation(this.store.id()!).subscribe((r) => this.rep.set(r));
+    this.api.reputationHistory(this.store.id()!).subscribe({ next: (h) => this.history.set(h), error: () => undefined });
     this.api.guideBadges(this.store.id()!).subscribe({ next: (b) => this.guideBadges.set(b), error: () => undefined });
   }
 }

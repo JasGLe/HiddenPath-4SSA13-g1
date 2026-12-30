@@ -32,6 +32,7 @@ public class TrustLevelService {
     private final UserRepository userRepository;
     private final ReviewRepository reviewRepository;
     private final ExperienceReadModel experienceReadModel;
+    private final ReputationHistoryService history;
     private final ApplicationEventPublisher events;
 
     @Transactional
@@ -57,6 +58,7 @@ public class TrustLevelService {
         TrustLevel previous = guide.getTrustLevel() == null ? TrustLevel.NEWCOMER : guide.getTrustLevel();
         guide.setTrustLevel(level);
         UserResponse response = UserResponse.from(userRepository.save(guide));
+        history.record(guideId, total, average, level);
         if (level != previous) {
             // F6: guide notified after commit
             events.publishEvent(new TrustLevelChangedEvent(guideId, previous, level, total,
