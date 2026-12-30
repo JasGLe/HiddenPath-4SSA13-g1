@@ -3,8 +3,10 @@ package com.hiddenpath.experience.messaging;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hiddenpath.experience.entities.ProcessedEvent;
 import com.hiddenpath.experience.repositories.ProcessedEventRepository;
+import com.hiddenpath.experience.tracing.Correlation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -13,6 +15,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
@@ -70,7 +73,7 @@ public class ReliableEventProcessor {
                     if (processedEvents.existsById(key)) {
                         return Boolean.FALSE;
                     }
-                    handler.accept(envelope);
+                    handleWithCorrelation(envelope, handler);
                     processedEvents.saveAndFlush(new ProcessedEvent(key));
                     return Boolean.TRUE;
                 });
@@ -95,6 +98,17 @@ public class ReliableEventProcessor {
                         envelope.eventId(), queue, ex.getMessage());
                 sleep(backoffMs * (1L << (attempt - 1)));
             }
+        }
+    }
+
+    /** The logs, the status history and the events produced by the handler carry the id of the chain. */
+    private static void handleWithCorrelation(EventEnvelope envelope, Consumer<EventEnvelope> handler) {
+        UUID id = envelope.correlationId() == null ? envelope.eventId() : envelope.correlationId();
+        MDC.put(Correlation.KEY, id.toString());
+        try {
+            handler.accept(envelope);
+        } finally {
+            MDC.remove(Correlation.KEY);
         }
     }
 

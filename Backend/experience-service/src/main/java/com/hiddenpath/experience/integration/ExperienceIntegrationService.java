@@ -6,6 +6,7 @@ import com.hiddenpath.experience.integration.IntegrationDtos.*;
 import com.hiddenpath.experience.messaging.ExperienceEventPublisher;
 import com.hiddenpath.experience.repositories.ExperienceRepository;
 import com.hiddenpath.experience.services.ExperienceService;
+import com.hiddenpath.experience.services.ExperienceTimelineService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -35,19 +36,22 @@ public class ExperienceIntegrationService {
     private final ExperienceEventPublisher publisher;
     private final ResilientCaller caller;
     private final ExperienceService experienceService;
+    private final ExperienceTimelineService timeline;
 
     public ExperienceIntegrationService(ExperienceRepository experienceRepository,
                                         GuideClient guideClient,
                                         ReputationClient reputationClient,
                                         ExperienceEventPublisher publisher,
                                         ResilientCaller caller,
-                                        ExperienceService experienceService) {
+                                        ExperienceService experienceService,
+                                        ExperienceTimelineService timeline) {
         this.experienceRepository = experienceRepository;
         this.guideClient = guideClient;
         this.reputationClient = reputationClient;
         this.publisher = publisher;
         this.caller = caller;
         this.experienceService = experienceService;
+        this.timeline = timeline;
     }
 
     private <T> T call(String service, Supplier<T> action) {
@@ -116,6 +120,7 @@ public class ExperienceIntegrationService {
         }
         e.setStatus(ExperienceStatus.PENDING_REVIEW);
         Experience saved = experienceRepository.save(e);
+        timeline.record(saved, ExperienceStatus.DRAFT, "Soumission a la moderation");
         publisher.publishSubmitted(saved, guideProfileId);
         return new SubmissionResult(saved.getId(), saved.getStatus(), "Experience soumise a la moderation.");
     }

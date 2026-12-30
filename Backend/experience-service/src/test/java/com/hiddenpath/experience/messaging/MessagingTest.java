@@ -41,6 +41,8 @@ class MessagingTest {
     private ReliableEventProcessor processor;
     private ExperienceRepository experiences;
     private ExperienceEventPublisher publisher;
+    private final com.hiddenpath.experience.services.ExperienceTimelineService timeline =
+            mock(com.hiddenpath.experience.services.ExperienceTimelineService.class);
     private final Set<String> seen = new HashSet<>();
 
     @BeforeEach
@@ -73,7 +75,7 @@ class MessagingTest {
                 new TitleRule(), new DescriptionRule(), new PriceRule(), new CapacityRule(),
                 new LocationRule(), new CoverImageRule(), new DuplicateTitleRule()), experiences);
         return new ExperienceValidationListener(experiences, publisher, processor, engine,
-                new ValidationReportCodec(json));
+                new ValidationReportCodec(json), timeline);
     }
 
     @Test
@@ -154,7 +156,7 @@ class MessagingTest {
         ExperienceArchivalService archival = mock(ExperienceArchivalService.class);
         Experience e = experience(GUIDE_A, ExperienceStatus.ARCHIVED);
         when(archival.archivePublishedByGuide(GUIDE_A)).thenReturn(List.of(e));
-        GuideSuspendedListener listener = new GuideSuspendedListener(archival, publisher, processor);
+        GuideSuspendedListener listener = new GuideSuspendedListener(archival, publisher, processor, timeline);
 
         listener.onGuideSuspended(message(UUID.randomUUID(), Map.of("guideId", GUIDE_A.toString(), "reason", "fraude")));
 

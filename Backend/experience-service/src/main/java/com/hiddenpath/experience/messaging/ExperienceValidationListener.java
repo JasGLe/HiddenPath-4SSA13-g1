@@ -4,6 +4,7 @@ import com.hiddenpath.experience.entities.Experience;
 import com.hiddenpath.experience.enums.ExperienceStatus;
 import com.hiddenpath.experience.messaging.ReliableEventProcessor.InvalidEventException;
 import com.hiddenpath.experience.repositories.ExperienceRepository;
+import com.hiddenpath.experience.services.ExperienceTimelineService;
 import com.hiddenpath.experience.validation.ExperienceValidationEngine;
 import com.hiddenpath.experience.validation.ValidationReport;
 import com.hiddenpath.experience.validation.ValidationReportCodec;
@@ -31,17 +32,20 @@ public class ExperienceValidationListener {
     private final ReliableEventProcessor processor;
     private final ExperienceValidationEngine engine;
     private final ValidationReportCodec codec;
+    private final ExperienceTimelineService timeline;
 
     public ExperienceValidationListener(ExperienceRepository experienceRepository,
                                         ExperienceEventPublisher publisher,
                                         ReliableEventProcessor processor,
                                         ExperienceValidationEngine engine,
-                                        ValidationReportCodec codec) {
+                                        ValidationReportCodec codec,
+                                        ExperienceTimelineService timeline) {
         this.experienceRepository = experienceRepository;
         this.publisher = publisher;
         this.processor = processor;
         this.engine = engine;
         this.codec = codec;
+        this.timeline = timeline;
     }
 
     @RabbitListener(queues = RabbitConfig.Q_VALIDATION)
@@ -78,6 +82,7 @@ public class ExperienceValidationListener {
                 report.blockingCount(), report.warningCount());
         // correlationId = submitted eventId: the whole submit -> validation -> notification chain is traceable
         UUID correlationId = envelope.correlationId() == null ? envelope.eventId() : envelope.correlationId();
+        timeline.record(e, ExperienceStatus.PENDING_REVIEW, reason, correlationId);
         publisher.publishStatusChanged(e, reason, correlationId, report);
     }
 

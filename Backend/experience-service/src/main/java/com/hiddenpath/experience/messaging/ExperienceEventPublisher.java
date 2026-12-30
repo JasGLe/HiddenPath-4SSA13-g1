@@ -7,15 +7,12 @@ import com.hiddenpath.experience.enums.ExperienceStatus;
 import com.hiddenpath.experience.outbox.OutboxEvent;
 import com.hiddenpath.experience.outbox.OutboxRepository;
 import com.hiddenpath.experience.security.CurrentUser;
+import com.hiddenpath.experience.tracing.Correlation;
 import com.hiddenpath.experience.validation.ValidationReport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,8 +22,8 @@ import java.util.UUID;
 /**
  * Publishes experience.*.v1 events on the topic exchange hiddenpath.events (EventEnvelope).
  * <p>
- * Every event carries a correlationId (X-Correlation-Id header of the HTTP request, or the
- * triggering eventId, or a new UUID) and the identity of the user who triggered it
+ * Every event carries a correlationId (see {@link Correlation}: X-Correlation-Id of the HTTP request,
+ * or the triggering eventId, or a new UUID) and the identity of the user who triggered it
  * (payload.actorId = JWT "sub", payload.actorUsername). The JWT itself is NEVER put in a
  * message: a message is persisted by RabbitMQ, can sit in a DLQ for days and is readable by any
  * consumer/admin of the broker; a bearer token found there could be replayed against every API
@@ -40,7 +37,6 @@ import java.util.UUID;
 @Component
 public class ExperienceEventPublisher {
 
-    public static final String CORRELATION_HEADER = "X-Correlation-Id";
     public static final String CAUSE_GUIDE_SUSPENDED = "GUIDE_SUSPENDED";
     private static final Logger log = LoggerFactory.getLogger(ExperienceEventPublisher.class);
 
@@ -142,32 +138,11 @@ public class ExperienceEventPublisher {
         return payload;
     }
 
-    static UUID resolveCorrelationId(UUID explicit) {
-        if (explicit != null) {
-            return explicit;
-        }
-        String value = null;
-        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs) {
-            value = attrs.getRequest().getHeader(CORRELATION_HEADER);
-        }
-        if (value == null) {
-            value = MDC.get("correlationId");
-        }
-        if (value != null) {
-            try {
-                return UUID.fromString(value.trim());
-            } catch (IllegalArgumentException ignored) {
-                return UUID.nameUUIDFromBytes(value.getBytes(StandardCharsets.UTF_8));
-            }
-        }
-        return UUID.randomUUID();
-    }
-
     private void send(String routingKey, String type, UUID aggregateId, UUID correlationId,
                       Map<String, Object> payload) {
         EventEnvelope envelope = new EventEnvelope(
                 UUID.randomUUID(), type, RabbitConfig.V1, Instant.now(),
-                RabbitConfig.SOURCE, aggregateId, resolveCorrelationId(correlationId), payload);
+                RabbitConfig.SOURCE, aggregateId, Correlation.resolve(correlationId), payload);
         OutboxEvent row = new OutboxEvent();
         row.setId(envelope.eventId());
         row.setRoutingKey(routingKey);
