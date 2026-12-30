@@ -159,6 +159,25 @@ class BackOfficeQueriesTest {
         assertThat(reviewService.reputation(guide).averageRating()).isEqualTo(3.0);
     }
 
+    @Test
+    void autoSuspension_needsThreeDifferentReporters() {
+        User target = userRepository.save(user("target@example.com", "Target", "User", UserStatus.ACTIVE));
+        User sara = userRepository.save(user("sara@example.com", "Sara", "Gharbi", UserStatus.ACTIVE));
+
+        for (User reporter : new User[]{amira, amira, amira, youssef}) {
+            confirmReport(reporter, target);
+        }
+        assertThat(target.getStatus()).as("4 confirmed reports, 2 reporters").isEqualTo(UserStatus.ACTIVE);
+
+        confirmReport(sara, target);
+        assertThat(target.getStatus()).isEqualTo(UserStatus.SUSPENDED);
+    }
+
+    private void confirmReport(User reporter, User target) {
+        Report report = reportRepository.save(report(reporter, target.getId(), ReportStatus.PENDING));
+        reportService.update(report.getId(), new ReportUpdateRequest(ReportStatus.RESOLVED, null));
+    }
+
     private long visibleReviewsOf(UUID guide, boolean includeHidden, Jwt jwt, boolean admin) {
         return reviewService.search(null, guide, null, includeHidden, jwt, admin, PageRequest.of(0, 20)).totalElements();
     }

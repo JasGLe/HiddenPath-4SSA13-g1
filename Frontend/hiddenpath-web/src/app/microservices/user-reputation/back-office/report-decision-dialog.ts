@@ -43,7 +43,7 @@ import { reportStatusTone } from '../data-access/levels';
         <textarea matInput rows="3" maxlength="1000" [(ngModel)]="note"></textarea>
       </mat-form-field>
       @if (r.targetType === 'USER') {
-        <p class="muted">Confirming the 3rd report against the same user within 90 days suspends the account automatically.</p>
+        <p class="muted">Confirmed reports from 3 different people within 90 days suspend the account automatically.</p>
       } @else {
         <p class="muted">Confirming hides this review and recomputes the guide's trust level. Rejecting the report later shows it again.</p>
       }

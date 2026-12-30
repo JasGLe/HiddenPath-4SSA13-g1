@@ -53,16 +53,15 @@ class ModerationServiceTest {
                 .targetId(user.getId()).reason("scam").status(ReportStatus.RESOLVED).build();
     }
 
-    private void confirmedReports(long n) {
-        when(reportRepository.countByTargetTypeAndTargetIdAndStatusAndResolvedAtAfter(
-                ReportTargetType.USER, user.getId(), ReportStatus.RESOLVED, now.minusSeconds(90L * 24 * 3600)))
+    private void confirmedReporters(long n) {
+        when(reportRepository.countReportersWithConfirmedReport(user.getId(), now.minusSeconds(90L * 24 * 3600)))
                 .thenReturn(n);
     }
 
     @Test
-    void thirdConfirmedReport_suspends() {
+    void thirdReporter_suspends() {
         when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-        confirmedReports(3);
+        confirmedReporters(3);
 
         service.onReportConfirmed(report);
 
@@ -78,7 +77,7 @@ class ModerationServiceTest {
     @Test
     void belowThreshold_noChange() {
         when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-        confirmedReports(2);
+        confirmedReporters(2);
 
         service.onReportConfirmed(report);
 

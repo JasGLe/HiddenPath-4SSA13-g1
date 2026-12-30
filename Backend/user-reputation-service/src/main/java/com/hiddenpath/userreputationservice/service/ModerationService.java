@@ -26,8 +26,9 @@ import java.util.UUID;
 
 /**
  * F7: automatic moderation. When an admin confirms (RESOLVES) a report against a user,
- * the confirmed reports against that user in the moderation window are counted; at the
- * threshold an ACTIVE user is suspended and a UserStatusChangedEvent is raised.
+ * the different reporters with a confirmed report against that user in the moderation
+ * window are counted (one person alone can never get someone suspended); at the threshold
+ * an ACTIVE user is suspended and a UserStatusChangedEvent is raised.
  * A confirmed report against a review hides that review at once.
  */
 @Slf4j
@@ -54,7 +55,8 @@ public class ModerationService {
     }
 
     ModerationService(ReportRepository reportRepository, UserRepository userRepository,
-                      ReviewRepository reviewRepository, ApplicationEventPublisher events, long threshold, int windowDays, Clock clock) {
+                      ReviewRepository reviewRepository, ApplicationEventPublisher events,
+                      long threshold, int windowDays, Clock clock) {
         this.reportRepository = reportRepository;
         this.userRepository = userRepository;
         this.reviewRepository = reviewRepository;
@@ -108,17 +110,16 @@ public class ModerationService {
         }
 
         Instant since = Instant.now(clock).minus(Duration.ofDays(windowDays));
-        long confirmed = reportRepository.countByTargetTypeAndTargetIdAndStatusAndResolvedAtAfter(
-                ReportTargetType.USER, user.getId(), ReportStatus.RESOLVED, since);
-        if (confirmed < threshold) {
-            log.info("User {} has {} confirmed report(s), threshold {}", user.getId(), confirmed, threshold);
+        long reporters = reportRepository.countReportersWithConfirmedReport(user.getId(), since);
+        if (reporters < threshold) {
+            log.info("User {} has confirmed reports from {} reporter(s), threshold {}", user.getId(), reporters, threshold);
             return;
         }
 
         user.setStatus(UserStatus.SUSPENDED);
         userRepository.save(user);
-        log.warn("User {} auto-suspended after {} confirmed reports in {} days", user.getId(), confirmed, windowDays);
+        log.warn("User {} auto-suspended after confirmed reports from {} reporters in {} days", user.getId(), reporters, windowDays);
         events.publishEvent(new UserStatusChangedEvent(user.getId(), UserStatus.ACTIVE, UserStatus.SUSPENDED,
-                StatusChangeTrigger.AUTO_REPORT_THRESHOLD, confirmed));
+                StatusChangeTrigger.AUTO_REPORT_THRESHOLD, reporters));
     }
 }
