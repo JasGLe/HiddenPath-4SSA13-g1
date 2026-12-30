@@ -38,6 +38,8 @@ export interface Reputation {
   averageRating: number;
   totalReviews: number;
   distribution: Record<string, number>;
+  /** Averages of the optional detailed ratings, null when nobody gave them. */
+  details: { communication: number | null; safety: number | null; authenticity: number | null };
 }
 
 export interface GuideBadges {
@@ -81,6 +83,9 @@ export interface Review {
   /** Public answer of the guide. */
   guideReply: string | null;
   guideRepliedAt: string | null;
+  communicationRating: number | null;
+  safetyRating: number | null;
+  authenticityRating: number | null;
 }
 
 export interface ReviewCreateRequest {
@@ -88,6 +93,9 @@ export interface ReviewCreateRequest {
   guideId: string;
   rating: number;
   comment?: string | null;
+  communicationRating?: number | null;
+  safetyRating?: number | null;
+  authenticityRating?: number | null;
 }
 
 export interface Report {

@@ -36,6 +36,11 @@ public class Review {
     @Column(length = 2000)
     private String comment;
 
+    // optional details, 1..5 or null (always null on reviews older than this feature)
+    private Integer communicationRating;
+    private Integer safetyRating;
+    private Integer authenticityRating;
+
     @CreationTimestamp
     @Column(updatable = false)
     private Instant createdAt;

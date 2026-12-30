@@ -23,7 +23,8 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, JpaSpecif
     @EntityGraph(attributePaths = "author")
     Page<Review> findAll(Specification<Review> spec, Pageable pageable);
 
-    @Query("select avg(r.rating) as average, count(r) as total from Review r " +
+    @Query("select avg(r.rating) as average, count(r) as total, avg(r.communicationRating) as communication, " +
+            "avg(r.safetyRating) as safety, avg(r.authenticityRating) as authenticity from Review r " +
             "where r.guideId = :guideId and r.hiddenAt is null")
     ReputationStats computeStats(@Param("guideId") UUID guideId);
 
@@ -38,6 +39,9 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, JpaSpecif
     interface ReputationStats {
         Double getAverage();
         Long getTotal();
+        Double getCommunication();
+        Double getSafety();
+        Double getAuthenticity();
     }
 
     interface RatingCount {

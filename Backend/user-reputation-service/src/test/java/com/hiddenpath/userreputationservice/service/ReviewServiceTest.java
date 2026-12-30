@@ -54,7 +54,7 @@ class ReviewServiceTest {
     @BeforeEach
     void setUp() {
         author = User.builder().id(UUID.randomUUID()).email("a@b.c").firstName("A").lastName("B").build();
-        req = new ReviewCreateRequest(experienceId, 5, "Great");
+        req = new ReviewCreateRequest(experienceId, 5, "Great", 4, null, 5);
         when(userService.requireCurrentUser(any())).thenReturn(author);
     }
 
@@ -69,6 +69,9 @@ class ReviewServiceTest {
 
         assertThat(res.experienceId()).isEqualTo(experienceId);
         assertThat(res.guideId()).as("guide of the experience").isEqualTo(guideId);
+        assertThat(res.communicationRating()).isEqualTo(4);
+        assertThat(res.safetyRating()).isNull();
+        assertThat(res.authenticityRating()).isEqualTo(5);
         verify(reviewRepository).save(any(Review.class));
     }
 

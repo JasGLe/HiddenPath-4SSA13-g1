@@ -38,6 +38,7 @@ import { EmptyIllustration } from './empty-illustration';
                 <button mat-button class="report" (click)="report(r)"><mat-icon>outlined_flag</mat-icon> Report</button>
               </div>
               <p [class.none]="!r.comment">{{ r.comment || 'No comment left.' }}</p>
+              @if (details(r); as d) { <div class="ur-muted det">{{ d }}</div> }
               @if (editing() === r.id) {
                 <mat-form-field appearance="outline" class="field" subscriptSizing="dynamic">
                   <mat-label>Your public reply</mat-label>
@@ -76,6 +77,7 @@ import { EmptyIllustration } from './empty-illustration';
     .report { margin-left: auto; color: #667085; }
     p { margin: 6px 0 0; color: #344054; line-height: 1.55; }
     p.none { color: #98a2b3; font-style: italic; }
+    .det { margin-top: 4px; font-size: 13px; }
     .field { width: 100%; margin-top: 10px; }
     .acts { display: flex; gap: 8px; margin-top: 8px; }
     .answer { margin: 6px 0 0 -8px; }
@@ -114,6 +116,11 @@ export class GuideReviewsTable {
   }
 
   onPage(e: PageEvent): void { this.page.set(e.pageIndex); this.size = e.pageSize; this.load(); }
+
+  protected details(r: Review): string {
+    return [['Communication', r.communicationRating], ['Safety', r.safetyRating], ['Authenticity', r.authenticityRating]]
+      .filter(([, v]) => v).map(([k, v]) => `${k} ${v}/5`).join(' · ');
+  }
 
   edit(r: Review): void { this.text = r.guideReply ?? ''; this.editing.set(r.id); }
 

@@ -70,6 +70,9 @@ public class ReviewService {
                 .guideId(guideId)
                 .rating(req.rating())
                 .comment(req.comment())
+                .communicationRating(req.communicationRating())
+                .safetyRating(req.safetyRating())
+                .authenticityRating(req.authenticityRating())
                 .build();
         Review saved = reviewRepository.save(review);
         // F5: sent to RabbitMQ after commit (guide notification + async trust-level recompute)
@@ -175,14 +178,18 @@ public class ReviewService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
         ReviewRepository.ReputationStats stats = reviewRepository.computeStats(guideId);
         long total = stats.getTotal() == null ? 0 : stats.getTotal();
-        double average = (total == 0 || stats.getAverage() == null)
-                ? 0 : Math.round(stats.getAverage() * 100.0) / 100.0;
+        double average = (total == 0 || stats.getAverage() == null) ? 0 : round(stats.getAverage());
 
         Map<Integer, Long> distribution = new TreeMap<>();
         for (int i = 1; i <= 5; i++) distribution.put(i, 0L);
         reviewRepository.countByRating(guideId)
                 .forEach(rc -> distribution.put(rc.getRating(), rc.getTotal()));
 
-        return new ReputationResponse(guideId, average, total, distribution);
+        return new ReputationResponse(guideId, average, total, distribution, new ReputationResponse.DetailedRatings(
+                round(stats.getCommunication()), round(stats.getSafety()), round(stats.getAuthenticity())));
+    }
+
+    private static Double round(Double value) {
+        return value == null ? null : Math.round(value * 100.0) / 100.0;
     }
 }

@@ -206,6 +206,20 @@ class BackOfficeQueriesTest {
         assertThatThrownBy(() -> reviewService.reply(id, jwtOf(youssef), "x")).isInstanceOf(ConflictException.class);
     }
 
+    @Test
+    void detailedRatings_averageOnlyTheReviewsThatHaveThem() {
+        UUID guide = youssef.getId();
+        assertThat(reviewService.reputation(guide).details().safety()).isNull();
+        for (Integer safety : new Integer[]{5, 4, 4, null}) {
+            reviewRepository.save(Review.builder().author(amira).experienceId(UUID.randomUUID()).guideId(guide)
+                    .rating(3).safetyRating(safety).build());
+        }
+        var details = reviewService.reputation(guide).details();
+        assertThat(details.safety()).isEqualTo(4.33);
+        assertThat(details.communication()).isNull();
+        assertThat(reviewService.reputation(guide).averageRating()).isEqualTo(3.0);
+    }
+
     private long visibleReviewsOf(UUID guide, boolean includeHidden, Jwt jwt, boolean admin) {
         return reviewService.search(null, guide, null, includeHidden, jwt, admin, PageRequest.of(0, 20)).totalElements();
     }
