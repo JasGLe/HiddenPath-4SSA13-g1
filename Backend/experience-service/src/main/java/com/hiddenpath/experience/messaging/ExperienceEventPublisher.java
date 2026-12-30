@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hiddenpath.experience.entities.Experience;
 import com.hiddenpath.experience.enums.ExperienceStatus;
 import com.hiddenpath.experience.security.CurrentUser;
+import com.hiddenpath.experience.validation.ValidationReport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -20,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -106,6 +108,24 @@ public class ExperienceEventPublisher {
         } else {
             publishRejected(e, reason, correlationId);
         }
+    }
+
+    /**
+     * Same as above, with the explainable report of the rules engine: experience.rejected.v1 then carries
+     * payload.violations (rule, severity, field, message, suggestion), blockingCount and warningCount.
+     * Additive fields only: existing consumers keep reading payload.reason.
+     */
+    public void publishStatusChanged(Experience e, String reason, UUID correlationId, ValidationReport report) {
+        if (e.getStatus() == ExperienceStatus.PUBLISHED) {
+            publishPublished(e, correlationId);
+            return;
+        }
+        Map<String, Object> payload = experiencePayload(e);
+        payload.put("reason", reason);
+        payload.put("violations", objectMapper.convertValue(report.violations(), List.class));
+        payload.put("blockingCount", report.blockingCount());
+        payload.put("warningCount", report.warningCount());
+        send(RabbitConfig.RK_REJECTED, RabbitConfig.TYPE_REJECTED, e.getId(), correlationId, payload);
     }
 
     private Map<String, Object> experiencePayload(Experience e) {

@@ -9,6 +9,10 @@ import com.hiddenpath.experience.messaging.ReliableEventProcessor.Outcome;
 import com.hiddenpath.experience.repositories.ExperienceRepository;
 import com.hiddenpath.experience.repositories.ProcessedEventRepository;
 import com.hiddenpath.experience.services.ExperienceArchivalService;
+import com.hiddenpath.experience.validation.ExperienceValidationEngine;
+import com.hiddenpath.experience.validation.ValidationReport;
+import com.hiddenpath.experience.validation.ValidationReportCodec;
+import com.hiddenpath.experience.validation.rules.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -65,7 +69,11 @@ class MessagingTest {
     }
 
     private ExperienceValidationListener validationListener() {
-        return new ExperienceValidationListener(experiences, publisher, processor);
+        ExperienceValidationEngine engine = new ExperienceValidationEngine(List.of(
+                new TitleRule(), new DescriptionRule(), new PriceRule(), new CapacityRule(),
+                new LocationRule(), new CoverImageRule(), new DuplicateTitleRule()), experiences);
+        return new ExperienceValidationListener(experiences, publisher, processor, engine,
+                new ValidationReportCodec(json));
     }
 
     @Test
@@ -77,7 +85,8 @@ class MessagingTest {
         validationListener().onSubmitted(message(eventId, Map.of("experienceId", e.getId().toString())));
 
         assertThat(e.getStatus()).isEqualTo(ExperienceStatus.PUBLISHED);
-        verify(publisher).publishStatusChanged(eq(e), eq("Validation automatique reussie"), eq(eventId));
+        verify(publisher).publishStatusChanged(eq(e), eq("Validation automatique reussie"), eq(eventId), any(ValidationReport.class));
+        assertThat(e.getValidationReport()).contains("\"accepted\":true");
     }
 
     @Test
@@ -89,9 +98,10 @@ class MessagingTest {
 
         assertThat(e.getStatus()).isEqualTo(ExperienceStatus.REJECTED);
         ArgumentCaptor<String> reason = ArgumentCaptor.forClass(String.class);
-        verify(publisher).publishStatusChanged(eq(e), reason.capture(), any());
+        verify(publisher).publishStatusChanged(eq(e), reason.capture(), any(), any(ValidationReport.class));
         assertThat(reason.getValue()).contains("au moins une image requise");
         assertThat(e.getRejectionReason()).contains("au moins une image requise");
+        assertThat(e.getValidationReport()).contains("COVER_IMAGE").contains("suggestion");
     }
 
     @Test
@@ -103,7 +113,7 @@ class MessagingTest {
         assertThat(processor.process(m, RabbitConfig.Q_VALIDATION, validationListener()::handle)).isEqualTo(Outcome.PROCESSED);
         e.setStatus(ExperienceStatus.PENDING_REVIEW); // even if the state allowed it again
         assertThat(processor.process(m, RabbitConfig.Q_VALIDATION, validationListener()::handle)).isEqualTo(Outcome.DUPLICATE);
-        verify(publisher, times(1)).publishStatusChanged(any(), any(), any());
+        verify(publisher, times(1)).publishStatusChanged(any(), any(), any(), any());
     }
 
     @Test
@@ -174,12 +184,22 @@ class MessagingTest {
     }
 
     @Test
-    void validationRulesMatchCreateRequest() {
-        Experience e = experience(GUIDE_A, ExperienceStatus.PENDING_REVIEW);
-        e.setTitle("abc");
-        e.setDescription("trop court");
-        assertThat(ExperienceValidationListener.validate(e))
-                .anyMatch(p -> p.contains("titre"))
-                .anyMatch(p -> p.contains("description"));
+    void rejectedEventCarriesTheExplainedViolations() throws Exception {
+        ExperienceEventPublisher real = new ExperienceEventPublisher(rabbit, json);
+        Experience e = experience(GUIDE_A, ExperienceStatus.REJECTED);
+        ValidationReport report = ValidationReport.of(List.of(
+                new com.hiddenpath.experience.validation.RuleViolation("COVER_IMAGE",
+                        com.hiddenpath.experience.validation.Severity.BLOCKING, "images",
+                        "au moins une image requise", "Ajoutez une photo")), 7);
+
+        real.publishStatusChanged(e, report.blockingSummary(), UUID.randomUUID(), report);
+
+        ArgumentCaptor<Message> sent = ArgumentCaptor.forClass(Message.class);
+        verify(rabbit).send(eq(RabbitConfig.EXCHANGE), eq(RabbitConfig.RK_REJECTED), sent.capture());
+        EventEnvelope env = json.readValue(sent.getValue().getBody(), EventEnvelope.class);
+        assertThat(env.payload()).containsEntry("reason", "au moins une image requise")
+                .containsEntry("blockingCount", 1)
+                .containsKey("violations");
+        assertThat(new String(sent.getValue().getBody())).contains("\"suggestion\":\"Ajoutez une photo\"");
     }
 }

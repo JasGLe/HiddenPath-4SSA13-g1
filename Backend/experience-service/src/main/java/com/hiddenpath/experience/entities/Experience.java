@@ -54,6 +54,10 @@ public class Experience {
 
     
 
+    /** Last report of the validation engine, as JSON (null until the first moderation). */
+    @Column(columnDefinition = "TEXT")
+    private String validationReport;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
 
     @JoinColumn(name = "category_id", nullable = false)
