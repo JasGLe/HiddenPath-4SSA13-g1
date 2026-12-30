@@ -28,6 +28,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.cloud.client.ServiceInstance;
+import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -51,6 +53,7 @@ import static com.hiddenpath.experience.support.TestUsers.GUIDE_A;
 import static com.hiddenpath.experience.support.TestUsers.TRAVELER;
 import static com.hiddenpath.experience.support.TestUsers.experience;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -105,6 +108,8 @@ class ExcellenceEndpointsWebTest {
     ChaosService chaosService;
     @MockitoBean
     ResilientCaller resilientCaller;
+    @MockitoBean
+    DiscoveryClient discoveryClient;
     @MockitoBean
     JwtDecoder jwtDecoder;
 
@@ -187,6 +192,18 @@ class ExcellenceEndpointsWebTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.pending").value(2))
                 .andExpect(jsonPath("$.oldestPendingAgeSeconds").value(12));
+    }
+
+    @Test
+    void adminSeesThatAServiceIsNotRunning() throws Exception {
+        when(discoveryClient.getInstances("user-reputation-service"))
+                .thenReturn(List.of(mock(ServiceInstance.class), mock(ServiceInstance.class)));
+        when(discoveryClient.getInstances("guide-service")).thenReturn(List.of());
+
+        mvc.perform(get("/api/experiences/resilience/state").with(as(ADMIN, "admin")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableInstances['user-reputation-service']").value(2))
+                .andExpect(jsonPath("$.availableInstances['guide-service']").value(0));
     }
 
     @Test

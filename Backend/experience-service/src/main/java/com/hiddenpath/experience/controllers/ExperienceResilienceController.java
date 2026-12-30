@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -28,7 +29,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Tag(name = "Resilience", description = "Vue agregee tolerante aux pannes, etat des circuit breakers, mode chaos")
 @ApiResponse(responseCode = "401", description = "Jeton absent ou invalide",
@@ -42,16 +45,20 @@ public class ExperienceResilienceController {
     private final ExperienceOverviewService overviewService;
     private final ChaosService chaosService;
     private final ResilientCaller caller;
+    private final DiscoveryClient discovery;
 
     public ExperienceResilienceController(ExperienceOverviewService overviewService, ChaosService chaosService,
-                                          ResilientCaller caller) {
+                                          ResilientCaller caller, DiscoveryClient discovery) {
         this.overviewService = overviewService;
         this.chaosService = chaosService;
         this.caller = caller;
+        this.discovery = discovery;
     }
 
+    /** @param availableInstances instances registered in Eureka: a stopped service is seen before any call fails */
     @Schema(description = "Etat de la resilience de cette instance")
-    public record ResilienceState(boolean chaosEnabled, List<BreakerSnapshot> circuitBreakers, List<Fault> activeFaults) {
+    public record ResilienceState(boolean chaosEnabled, List<BreakerSnapshot> circuitBreakers, List<Fault> activeFaults,
+                                  Map<String, Integer> availableInstances) {
     }
 
     @Operation(summary = "Vue agregee (2 MS en parallele) : experience + reputation + guide + activite",
@@ -78,7 +85,9 @@ public class ExperienceResilienceController {
     @GetMapping("/resilience/state")
     public ResilienceState state() {
         List<BreakerSnapshot> breakers = ChaosService.SERVICES.stream().sorted().map(caller::snapshot).toList();
-        return new ResilienceState(chaosService.enabled(), breakers, chaosService.active());
+        Map<String, Integer> instances = ChaosService.SERVICES.stream()
+                .collect(Collectors.toMap(s -> s, s -> discovery.getInstances(s).size()));
+        return new ResilienceState(chaosService.enabled(), breakers, chaosService.active(), instances);
     }
 
     @Operation(summary = "Mode chaos (demonstration, admin) : simuler la latence ou la panne d'un service",

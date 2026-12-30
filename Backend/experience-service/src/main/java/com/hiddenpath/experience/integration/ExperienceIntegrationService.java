@@ -9,6 +9,7 @@ import com.hiddenpath.experience.services.ExperienceService;
 import com.hiddenpath.experience.services.ExperienceTimelineService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
@@ -37,6 +38,7 @@ public class ExperienceIntegrationService {
     private final ResilientCaller caller;
     private final ExperienceService experienceService;
     private final ExperienceTimelineService timeline;
+    private final TransactionTemplate tx;
 
     public ExperienceIntegrationService(ExperienceRepository experienceRepository,
                                         GuideClient guideClient,
@@ -44,7 +46,8 @@ public class ExperienceIntegrationService {
                                         ExperienceEventPublisher publisher,
                                         ResilientCaller caller,
                                         ExperienceService experienceService,
-                                        ExperienceTimelineService timeline) {
+                                        ExperienceTimelineService timeline,
+                                        TransactionTemplate tx) {
         this.experienceRepository = experienceRepository;
         this.guideClient = guideClient;
         this.reputationClient = reputationClient;
@@ -52,6 +55,7 @@ public class ExperienceIntegrationService {
         this.caller = caller;
         this.experienceService = experienceService;
         this.timeline = timeline;
+        this.tx = tx;
     }
 
     private <T> T call(String service, Supplier<T> action) {
@@ -98,7 +102,10 @@ public class ExperienceIntegrationService {
         return new GuideAvailabilityView(summary(e), guideProfileId, start, end, dto.available());
     }
 
-    /** Owner (or admin) only. guideProfileId optional: the web UI only knows the guide's user UUID. */
+    /**
+     * Owner (or admin) only. guideProfileId optional: the web UI only knows the guide's user UUID.
+     * The remote calls are made BEFORE the transaction, so no database connection waits for the network.
+     */
     public SubmissionResult submit(UUID id, Long guideProfileId) {
         Experience e = experienceService.findManageable(id);
         // Same rule as the web app (Submit button on DRAFT only): a rejected experience is first
@@ -106,9 +113,7 @@ public class ExperienceIntegrationService {
         if (e.getStatus() != ExperienceStatus.DRAFT) {
             String hint = e.getStatus() == ExperienceStatus.REJECTED
                     ? " Modifiez-la d'abord : elle repassera en brouillon." : "";
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Seule une experience en brouillon peut etre soumise (statut actuel : "
-                            + e.getStatus() + ")." + hint);
+            throw notADraft(e.getStatus(), hint);
         }
         if (guideProfileId != null) {
             call(GUIDE_SERVICE, () -> guideClient.getGuide(guideProfileId));
@@ -118,11 +123,29 @@ public class ExperienceIntegrationService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Reputation du guide insuffisante (note moyenne " + rep.averageRating() + ").");
         }
-        e.setStatus(ExperienceStatus.PENDING_REVIEW);
-        Experience saved = experienceRepository.save(e);
+        return tx.execute(status -> markSubmitted(id, guideProfileId));
+    }
+
+    /**
+     * One transaction: status, history and outbox event are committed together or not at all. Otherwise a
+     * failure in between would leave an experience PENDING_REVIEW that no event ever sends to moderation.
+     */
+    private SubmissionResult markSubmitted(UUID id, Long guideProfileId) {
+        boolean submitted = experienceRepository.markSubmitted(id) == 1;
+        Experience saved = experienceRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Experience introuvable."));
+        if (!submitted) {
+            // submitted, edited or deleted by another request during the remote calls
+            throw notADraft(saved.getStatus(), "");
+        }
         timeline.record(saved, ExperienceStatus.DRAFT, "Soumission a la moderation");
         publisher.publishSubmitted(saved, guideProfileId);
         return new SubmissionResult(saved.getId(), saved.getStatus(), "Experience soumise a la moderation.");
+    }
+
+    private static ResponseStatusException notADraft(ExperienceStatus current, String hint) {
+        return new ResponseStatusException(HttpStatus.CONFLICT,
+                "Seule une experience en brouillon peut etre soumise (statut actuel : " + current + ")." + hint);
     }
 
     public BookingReadiness bookingReadiness(UUID id, Long guideProfileId,

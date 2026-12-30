@@ -1,3 +1,4 @@
+
 import { Routes } from '@angular/router';
 import { authGuard, homeRedirectGuard } from '@core/auth/auth.guard';
 import { Shell } from '@core/layout/shell';
@@ -20,6 +21,7 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', loadComponent: () => import('@core/pages/home/front-home').then((m) => m.FrontHomePage) },
       { path: 'account', loadChildren: () => import('@ms/user-reputation').then((m) => m.FRONT_ROUTES) },
       { path: 'experiences', loadChildren: () => import('@ms/experience').then((m) => m.FRONT_ROUTES) },
+      { path: 'guides', loadChildren: () => import('@ms/guide').then((m) => m.FRONT_ROUTES) },
       // linked from the "account banned" email
       { path: 'support', redirectTo: 'account/blocked' },
       { path: '**', component: NotFoundPage },

@@ -16,7 +16,7 @@ import java.util.UUID;
 /**
  * Async feature 2 - guide.suspended.v1: every PUBLISHED experience of the guide is ARCHIVED.
  * Publishes experience.unpublished.v1 (existing contract, consumed by user-reputation/booking)
- * and experience.archived.v1 (bound to booking.experience-status.queue, consumed by notification).
+ * and experience.archived.v1 (consumed by notification).
  */
 @Component
 public class GuideSuspendedListener {

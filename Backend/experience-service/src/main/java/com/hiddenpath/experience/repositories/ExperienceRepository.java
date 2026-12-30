@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -25,12 +26,22 @@ public interface ExperienceRepository extends JpaRepository<Experience, UUID>,
 
     /**
      * Row locked until the end of the transaction (SELECT ... FOR UPDATE). Used by the counters fed by
-     * events: two replicas that receive two events of the same experience at the same time update it one
-     * after the other instead of overwriting each other (lost update).
+     * events and by the status changes: two requests or two replicas that change the same experience at
+     * the same time do it one after the other instead of overwriting each other (lost update).
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from Experience e where e.id = :id")
     Optional<Experience> findForUpdate(@Param("id") UUID id);
+
+    /**
+     * DRAFT -> PENDING_REVIEW in one conditional UPDATE: returns 1 for the request that submits the
+     * experience and 0 when it is no longer a draft (double click, other replica). The persistence context
+     * is cleared: the experience was read before the remote calls and must be read again.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Experience e set e.status = com.hiddenpath.experience.enums.ExperienceStatus.PENDING_REVIEW"
+            + " where e.id = :id and e.status = com.hiddenpath.experience.enums.ExperienceStatus.DRAFT")
+    int markSubmitted(@Param("id") UUID id);
 
     /** Category fetched with the page (ManyToOne join); images are batch-loaded (@BatchSize). */
     @Override
