@@ -1,6 +1,7 @@
 using NotificationService.DTOs;
 using NotificationService.Messaging;
 using NotificationService.Models;
+using NotificationService.Realtime;
 
 namespace NotificationService.Services;
 
@@ -20,12 +21,18 @@ public class NotificationWriter
 {
     private readonly INotificationStore _store;
     private readonly TimeProvider _time;
+    private readonly INotificationBroadcaster? _broadcaster;
 
-    public NotificationWriter(INotificationStore store, TimeProvider time)
+    public NotificationWriter(INotificationStore store, TimeProvider time, INotificationBroadcaster? broadcaster = null)
     {
         _store = store;
         _time = time;
+        _broadcaster = broadcaster;
     }
+
+    /// <summary>Announces the stored notification to the user's live connections (every replica).</summary>
+    private Task AnnounceAsync(Notification notification, CancellationToken cancellationToken) =>
+        _broadcaster is null ? Task.CompletedTask : _broadcaster.BroadcastAsync(notification, cancellationToken);
 
     public async Task<Notification> CreateAsync(
         CreateNotificationRequest request,
@@ -42,6 +49,7 @@ public class NotificationWriter
         };
 
         await _store.InsertAsync(notification, cancellationToken);
+        await AnnounceAsync(notification, cancellationToken);
         return notification;
     }
 
@@ -64,6 +72,7 @@ public class NotificationWriter
         };
 
         await _store.InsertAsync(notification, cancellationToken);
+        await AnnounceAsync(notification, cancellationToken);
         return notification;
     }
 
@@ -103,6 +112,7 @@ public class NotificationWriter
         }
 
         await ApplyInboxRulesAsync(message, notification, cancellationToken);
+        await AnnounceAsync(notification, cancellationToken);
         return StoreResult.Stored;
     }
 

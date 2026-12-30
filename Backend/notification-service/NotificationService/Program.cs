@@ -8,7 +8,9 @@ using NotificationService.Clients;
 using NotificationService.Exceptions;
 using NotificationService.Health;
 using NotificationService.Messaging;
+using NotificationService.Controllers;
 using NotificationService.Models;
+using NotificationService.Realtime;
 using NotificationService.Security;
 using NotificationService.Services;
 using OpenTelemetry.Metrics;
@@ -84,6 +86,15 @@ builder.Services.AddSingleton<ExperienceEventHandler>();
 builder.Services.AddSingleton<ExperienceEventsConsumer>();
 builder.Services.AddSingleton<IRabbitConsumerStatus>(sp => sp.GetRequiredService<ExperienceEventsConsumer>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ExperienceEventsConsumer>());
+
+// ---------- Real time: Server-Sent Events, fanned out to every replica through RabbitMQ ----------
+builder.Services.AddOptions<RealtimeOptions>().Bind(builder.Configuration.GetSection(RealtimeOptions.SectionName))
+    .ValidateDataAnnotations().ValidateOnStart();
+builder.Services.AddSingleton<NotificationStream>();
+builder.Services.AddSingleton<RealtimeBroadcaster>();
+builder.Services.AddSingleton<INotificationBroadcaster>(sp => sp.GetRequiredService<RealtimeBroadcaster>());
+builder.Services.AddSingleton<IRabbitConsumerStatus>(sp => sp.GetRequiredService<RealtimeBroadcaster>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<RealtimeBroadcaster>());
 
 // ---------- Async #3: scheduled reminder of rejected experiences ----------
 builder.Services.Configure<ReminderOptions>(builder.Configuration.GetSection(ReminderOptions.SectionName));
