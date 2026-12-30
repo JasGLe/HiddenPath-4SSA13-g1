@@ -76,6 +76,7 @@ builder.Services.AddSingleton<IMongoCollection<NotificationPreferences>>(sp =>
         builder.Configuration["MongoDb:PreferencesCollectionName"] ?? "notification_preferences"));
 builder.Services.AddSingleton<IPreferenceStore, MongoPreferenceStore>();
 builder.Services.AddSingleton<NotificationPreferenceService>();
+builder.Services.AddSingleton<NotificationMetrics>();
 builder.Services.AddSingleton<NotificationWriter>();
 builder.Services.AddHostedService<MongoIndexInitializer>();
 builder.Services.AddScoped<ReputationDigestService>();
@@ -142,6 +143,7 @@ builder.Services.AddOpenTelemetry()
         .AddAspNetCoreInstrumentation()
         .AddHttpClientInstrumentation()
         .AddRuntimeInstrumentation()
+        .AddMeter(NotificationMetrics.MeterName)
         .AddPrometheusExporter());
 
 // Eureka discovery client (registration + lookup of user-reputation-service / experience-service)

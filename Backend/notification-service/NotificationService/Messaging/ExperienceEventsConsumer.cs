@@ -43,7 +43,9 @@ public class ExperienceEventsConsumer : BackgroundService, IRabbitConsumerStatus
         _logger = logger;
     }
 
-    public string Name => "experience-events";
+    public const string ConsumerName = "experience-events";
+
+    public string Name => ConsumerName;
 
     public bool IsConnected => _connection is { IsOpen: true } && _channel is { IsOpen: true };
 

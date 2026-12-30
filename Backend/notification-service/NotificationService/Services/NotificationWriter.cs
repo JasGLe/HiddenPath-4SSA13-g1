@@ -27,17 +27,20 @@ public class NotificationWriter
     private readonly TimeProvider _time;
     private readonly INotificationBroadcaster? _broadcaster;
     private readonly NotificationPreferenceService? _preferences;
+    private readonly NotificationMetrics? _metrics;
 
     public NotificationWriter(
         INotificationStore store,
         TimeProvider time,
         INotificationBroadcaster? broadcaster = null,
-        NotificationPreferenceService? preferences = null)
+        NotificationPreferenceService? preferences = null,
+        NotificationMetrics? metrics = null)
     {
         _store = store;
         _time = time;
         _broadcaster = broadcaster;
         _preferences = preferences;
+        _metrics = metrics;
     }
 
     /// <summary>true when the user chose to receive this automatic notification silently.</summary>
@@ -63,6 +66,7 @@ public class NotificationWriter
         };
 
         await _store.InsertAsync(notification, cancellationToken);
+        _metrics?.Stored(notification.Type, notification.Source, muted: false);
         await AnnounceAsync(notification, cancellationToken);
         return notification;
     }
@@ -86,6 +90,7 @@ public class NotificationWriter
         };
 
         await _store.InsertAsync(notification, cancellationToken);
+        _metrics?.Stored(notification.Type, notification.Source, muted: false);
         await AnnounceAsync(notification, cancellationToken);
         return notification;
     }
@@ -97,6 +102,7 @@ public class NotificationWriter
         if (message.EventId is not null
             && await _store.ExistsByEventIdAsync(message.EventId, cancellationToken))
         {
+            _metrics?.Duplicate(message.Type);
             return StoreResult.Duplicate;
         }
 
@@ -123,8 +129,11 @@ public class NotificationWriter
         catch (DuplicateEventException)
         {
             // Same event delivered twice concurrently: the unique index kept only one.
+            _metrics?.Duplicate(message.Type);
             return StoreResult.Duplicate;
         }
+
+        _metrics?.Stored(notification.Type, notification.Source, muted);
 
         await ApplyInboxRulesAsync(message, notification, cancellationToken);
         if (muted) return StoreResult.Muted;

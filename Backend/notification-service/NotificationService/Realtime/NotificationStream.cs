@@ -15,8 +15,13 @@ public sealed class NotificationStream
 
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, Channel<Notification>>> _users = new();
 
+    private long _pushed;
+
     /// <summary>Number of open connections on this replica.</summary>
     public int Connections => _users.Values.Sum(tabs => tabs.Count);
+
+    /// <summary>Notifications handed to a live connection by this replica since it started.</summary>
+    public long Pushed => Interlocked.Read(ref _pushed);
 
     public StreamSubscription Subscribe(string userId)
     {
@@ -34,7 +39,9 @@ public sealed class NotificationStream
     public int Dispatch(Notification notification)
     {
         if (!_users.TryGetValue(notification.UserId, out var tabs)) return 0;
-        return tabs.Values.Count(channel => channel.Writer.TryWrite(notification));
+        var reached = tabs.Values.Count(channel => channel.Writer.TryWrite(notification));
+        Interlocked.Add(ref _pushed, reached);
+        return reached;
     }
 
     private void Unsubscribe(string userId, Guid id)

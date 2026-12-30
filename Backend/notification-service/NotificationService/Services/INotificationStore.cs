@@ -11,6 +11,9 @@ public record PagedResult<T>(IReadOnlyList<T> Items, int Page, int Size, long To
     public int TotalPages => Size <= 0 ? 0 : (int)Math.Ceiling(Total / (double)Size);
 }
 
+/// <summary>Volume of one notification type (admin dashboard).</summary>
+public record TypeCount(string Type, long Total, long Unread);
+
 /// <summary>Persistence of notifications (MongoDB in production, in-memory in tests).</summary>
 public interface INotificationStore
 {
@@ -52,6 +55,9 @@ public interface INotificationStore
     Task<long> MarkAllReadAsync(string userId, CancellationToken cancellationToken = default);
 
     Task<long> CountUnreadAsync(string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Totals per notification type, computed by the database (most frequent first).</summary>
+    Task<IReadOnlyList<TypeCount>> CountByTypeAsync(CancellationToken cancellationToken = default);
 
     /// <summary>All notifications of the given types (used by the rejected-experience reminder).</summary>
     Task<IReadOnlyList<Notification>> ListByTypesAsync(

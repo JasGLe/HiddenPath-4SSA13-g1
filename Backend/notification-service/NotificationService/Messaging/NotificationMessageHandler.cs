@@ -18,13 +18,16 @@ public class NotificationMessageHandler
 {
     private readonly NotificationWriter _writer;
     private readonly ILogger<NotificationMessageHandler> _logger;
+    private readonly NotificationMetrics? _metrics;
 
     public NotificationMessageHandler(
         NotificationWriter writer,
-        ILogger<NotificationMessageHandler> logger)
+        ILogger<NotificationMessageHandler> logger,
+        NotificationMetrics? metrics = null)
     {
         _writer = writer;
         _logger = logger;
+        _metrics = metrics;
     }
 
     public async Task<MessageOutcome> HandleAsync(
@@ -38,6 +41,7 @@ public class NotificationMessageHandler
                 "Rejected message [{RoutingKey}] to the dead-letter queue: {Error}",
                 routingKey,
                 error);
+            _metrics?.DeadLettered(ReputationNotificationConsumer.ConsumerName);
             return MessageOutcome.Reject;
         }
 

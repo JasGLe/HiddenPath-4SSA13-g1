@@ -29,7 +29,9 @@ public class ReputationNotificationConsumer : BackgroundService, IRabbitConsumer
     }
 
     /// <summary>Used by the health check.</summary>
-    public string Name => "reputation-notifications";
+    public const string ConsumerName = "reputation-notifications";
+
+    public string Name => ConsumerName;
     
     public bool IsConnected => _connection is { IsOpen: true } && _channel is { IsOpen: true };
 

@@ -12,11 +12,16 @@ public class ExperienceEventHandler
 {
     private readonly NotificationWriter _writer;
     private readonly ILogger<ExperienceEventHandler> _logger;
+    private readonly NotificationMetrics? _metrics;
 
-    public ExperienceEventHandler(NotificationWriter writer, ILogger<ExperienceEventHandler> logger)
+    public ExperienceEventHandler(
+        NotificationWriter writer,
+        ILogger<ExperienceEventHandler> logger,
+        NotificationMetrics? metrics = null)
     {
         _writer = writer;
         _logger = logger;
+        _metrics = metrics;
     }
 
     public async Task<MessageOutcome> HandleAsync(
@@ -29,6 +34,7 @@ public class ExperienceEventHandler
         {
             case MapStatus.Invalid:
                 _logger.LogWarning("Rejected experience event [{RoutingKey}] to the DLQ: {Error}", routingKey, result.Error);
+                _metrics?.DeadLettered(ExperienceEventsConsumer.ConsumerName);
                 return MessageOutcome.Reject;
             case MapStatus.Ignored:
                 _logger.LogDebug("Experience event [{RoutingKey}] ignored: {Reason}", routingKey, result.Error);
