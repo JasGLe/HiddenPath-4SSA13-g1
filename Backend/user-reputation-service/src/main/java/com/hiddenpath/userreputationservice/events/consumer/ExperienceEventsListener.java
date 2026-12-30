@@ -6,7 +6,6 @@ import com.hiddenpath.userreputationservice.events.EventEnvelopeReader;
 import com.hiddenpath.userreputationservice.events.inbox.IdempotentConsumer;
 import com.hiddenpath.userreputationservice.events.projection.ExperienceSnapshot;
 import com.hiddenpath.userreputationservice.events.projection.ExperienceSnapshotRepository;
-import com.hiddenpath.userreputationservice.exception.BadRequestException;
 import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
 import com.hiddenpath.userreputationservice.service.TrustLevelService;
@@ -88,7 +87,7 @@ public class ExperienceEventsListener {
     private void recomputeTrustLevel(ExperienceEventPayload p) {
         try {
             trustLevelService.recompute(p.guideId());
-        } catch (ResourceNotFoundException | ConflictException | BadRequestException e) {
+        } catch (ResourceNotFoundException | ConflictException e) {
             log.info("Trust level not recomputed for guide {}: {}", p.guideId(), e.getMessage());
         } catch (RuntimeException e) {
             log.warn("Trust level of guide {} not recomputed now ({}), next review will do it",

@@ -8,8 +8,9 @@
 #   postgres / rabbitmq / keycloak / mailpit / mongodb
 #     -> eureka-1 + eureka-2
 #       -> user-reputation (2 replicas)
-#         -> api-gateway (also waits for keycloak: it checks every JWT)
-#           -> web
+#         -> api-gateway (2 replicas, also wait for keycloak: they check every JWT)
+#           -> gateway-lb (nginx, port 8888)
+#             -> web
 #
 # Every container is on the "hiddenpath-net" network and has its own volume.
 # Run guide: RUN-DOCKER.md
@@ -214,14 +215,14 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
-  # ---------- Single entry point ----------
+  # ---------- API gateway: 2 instances behind nginx, so one can go down ----------
   api-gateway:
     <<: *java-service
     image: jasserr/hiddenpath-api-gateway:${GATEWAY_TAG:-${TAG:-1.0.0}}
     build: ./Backend/api-gateway
-    container_name: hiddenpath-api-gateway
-    ports:
-      - "8888:8888"
+    # No container_name and no host port: both are only reached through gateway-lb
+    deploy:
+      replicas: ${GATEWAY_REPLICAS:-2}
     volumes:
       - gateway_logs:/app/logs
     depends_on:
@@ -237,6 +238,25 @@ services:
       experience-service:
         condition: service_healthy
 
+  # Single entry point: http://localhost:8888, sends each request to a gateway that is up
+  gateway-lb:
+    image: nginx:1.29-alpine
+    container_name: hiddenpath-gateway-lb
+    restart: unless-stopped
+    networks: [hiddenpath-net]
+    ports:
+      - "8888:8888"
+    volumes:
+      - ./infra/nginx/gateway-lb.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8888/nginx-health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+
   # ---------- Frontend (calls the APIs only through the gateway) ----------
   web:
     image: jasserr/hiddenpath-web:${WEB_TAG:-${TAG:-1.0.0}}
@@ -249,7 +269,7 @@ services:
     volumes:
       - web_logs:/var/log/nginx
     depends_on:
-      api-gateway:
+      gateway-lb:
         condition: service_healthy
 
 volumes:

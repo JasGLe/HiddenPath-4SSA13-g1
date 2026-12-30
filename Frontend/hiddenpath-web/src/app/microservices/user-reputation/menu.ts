@@ -15,5 +15,6 @@ export const USER_REPUTATION_MENU: MenuItem[] = [
   { area: 'admin', group: admin, order: 11, label: 'Users', icon: 'group', link: '/admin/reputation/users' },
   { area: 'admin', group: admin, order: 12, label: 'Reports', icon: 'flag', link: '/admin/reputation/reports' },
   { area: 'admin', group: admin, order: 12.5, label: 'Guide applications', icon: 'badge', link: '/admin/reputation/guide-applications' },
+  { area: 'admin', group: admin, order: 12.7, label: 'Suspension appeals', icon: 'gavel', link: '/admin/reputation/appeals' },
   { area: 'admin', group: admin, order: 13, label: 'Reviews', icon: 'reviews', link: '/admin/reputation/reviews' },
 ];

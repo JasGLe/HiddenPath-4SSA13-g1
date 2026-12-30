@@ -15,7 +15,9 @@ import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
 import com.hiddenpath.userreputationservice.repository.ReviewRepository;
 import com.hiddenpath.userreputationservice.repository.UserRepository;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewRepliedEvent;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -25,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
+import java.time.Instant;
 import java.util.TreeMap;
 import java.util.Optional;
 import java.util.UUID;
@@ -68,6 +71,9 @@ public class ReviewService {
                 .guideId(guideId)
                 .rating(req.rating())
                 .comment(req.comment())
+                .communicationRating(req.communicationRating())
+                .safetyRating(req.safetyRating())
+                .authenticityRating(req.authenticityRating())
                 .build();
         Review saved = reviewRepository.save(review);
         // F5: sent to RabbitMQ after commit (guide notification + async trust-level recompute)
@@ -93,9 +99,17 @@ public class ReviewService {
         return experience;
     }
 
+    /**
+     * Hidden reviews are left out unless includeHidden is asked by an admin, or by the author for
+     * their own list (authorId = the caller); for anyone else the flag is ignored.
+     */
     @Transactional(readOnly = true)
-    public PageResponse<ReviewResponse> search(UUID experienceId, UUID guideId, UUID authorId, Pageable pageable) {
+    public PageResponse<ReviewResponse> search(UUID experienceId, UUID guideId, UUID authorId, boolean includeHidden,
+                                               Jwt jwt, boolean admin, Pageable pageable) {
         Specification<Review> spec = (root, query, cb) -> cb.conjunction();
+        if (!includeHidden || !(admin || isCaller(jwt, authorId))) {
+            spec = spec.and((root, query, cb) -> cb.isNull(root.get("hiddenAt")));
+        }
         if (experienceId != null) {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("experienceId"), experienceId));
         }
@@ -109,16 +123,60 @@ public class ReviewService {
         return PageResponse.from(reviewRepository.findAll(spec, pageable).map(ReviewResponse::from));
     }
 
-    public void delete(UUID id, Jwt jwt, boolean admin) {
-        Review review = reviewRepository.findById(id)
+    private boolean isCaller(Jwt jwt, UUID userId) {
+        return userId != null && userRepository.findByKeycloakId(jwt.getSubject())
+                .map(User::getId).filter(userId::equals).isPresent();
+    }
+
+    /** One public reply per review, by the reviewed guide; replying again replaces the text, without a new notification. */
+    public ReviewResponse reply(UUID id, Jwt jwt, String text) {
+        Review review = find(id);
+        if (!isCaller(jwt, review.getGuideId())) {
+            throw new AccessDeniedException("Only the reviewed guide can reply to this review");
+        }
+        if (review.isHidden()) {
+            throw new ConflictException("This review was hidden by a moderator");
+        }
+        boolean firstReply = review.getGuideReply() == null;
+        review.setGuideReply(text.strip());
+        review.setGuideRepliedAt(Instant.now());
+        Review saved = reviewRepository.save(review);
+        if (firstReply) {
+            events.publishEvent(new ReviewRepliedEvent(saved.getId(), saved.getExperienceId(),
+                    saved.getAuthor().getId(), saved.getGuideReply()));
+        }
+        return ReviewResponse.from(saved);
+    }
+
+    /** By the guide who wrote it, or by an admin. */
+    public void deleteReply(UUID id, Jwt jwt, boolean admin) {
+        Review review = find(id);
+        if (!admin && !isCaller(jwt, review.getGuideId())) {
+            throw new AccessDeniedException("You can only delete your own replies");
+        }
+        review.setGuideReply(null);
+        review.setGuideRepliedAt(null);
+        reviewRepository.save(review);
+    }
+
+    private Review find(UUID id) {
+        return reviewRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Review not found: " + id));
+    }
+
+    public void delete(UUID id, Jwt jwt, boolean admin) {
+        Review review = find(id);
         if (!admin) {
             User me = userService.requireCurrentUser(jwt);
             if (!review.getAuthor().getId().equals(me.getId())) {
                 throw new AccessDeniedException("You can only delete your own reviews");
             }
+            if (review.isHidden()) { // otherwise the author could delete it and post it again
+                throw new ConflictException("This review was hidden by a moderator and cannot be deleted");
+            }
         }
         reviewRepository.delete(review);
+        events.publishEvent(ReviewChangedEvent.of(ReviewChangedEvent.Change.DELETED, review));
     }
 
     @Transactional(readOnly = true)
@@ -127,14 +185,18 @@ public class ReviewService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
         ReviewRepository.ReputationStats stats = reviewRepository.computeStats(guideId);
         long total = stats.getTotal() == null ? 0 : stats.getTotal();
-        double average = (total == 0 || stats.getAverage() == null)
-                ? 0 : Math.round(stats.getAverage() * 100.0) / 100.0;
+        double average = (total == 0 || stats.getAverage() == null) ? 0 : round(stats.getAverage());
 
         Map<Integer, Long> distribution = new TreeMap<>();
         for (int i = 1; i <= 5; i++) distribution.put(i, 0L);
         reviewRepository.countByRating(guideId)
                 .forEach(rc -> distribution.put(rc.getRating(), rc.getTotal()));
 
-        return new ReputationResponse(guideId, average, total, distribution);
+        return new ReputationResponse(guideId, average, total, distribution, new ReputationResponse.DetailedRatings(
+                round(stats.getCommunication()), round(stats.getSafety()), round(stats.getAuthenticity())));
+    }
+
+    private static Double round(Double value) {
+        return value == null ? null : Math.round(value * 100.0) / 100.0;
     }
 }

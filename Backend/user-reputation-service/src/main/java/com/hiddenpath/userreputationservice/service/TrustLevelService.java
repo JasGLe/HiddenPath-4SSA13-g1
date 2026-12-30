@@ -5,7 +5,6 @@ import com.hiddenpath.userreputationservice.entity.User;
 import com.hiddenpath.userreputationservice.entity.enums.TrustLevel;
 import com.hiddenpath.userreputationservice.entity.enums.UserStatus;
 import com.hiddenpath.userreputationservice.events.projection.ExperienceReadModel;
-import com.hiddenpath.userreputationservice.exception.BadRequestException;
 import com.hiddenpath.userreputationservice.exception.ConflictException;
 import com.hiddenpath.userreputationservice.exception.ResourceNotFoundException;
 import com.hiddenpath.userreputationservice.repository.ReviewRepository;
@@ -30,11 +29,11 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class TrustLevelService {
 
-    static final long MIN_REVIEWS = 3;
-
     private final UserRepository userRepository;
     private final ReviewRepository reviewRepository;
     private final ExperienceReadModel experienceReadModel;
+    private final ReputationHistoryService history;
+    private final GuideBadgeService guideBadges;
     private final ApplicationEventPublisher events;
 
     @Transactional
@@ -49,9 +48,6 @@ public class TrustLevelService {
 
         ReviewRepository.ReputationStats stats = reviewRepository.computeStats(guideId);
         long total = stats == null || stats.getTotal() == null ? 0 : stats.getTotal();
-        if (total < MIN_REVIEWS) {
-            throw new BadRequestException("Need at least " + MIN_REVIEWS + " reviews to compute a trust level");
-        }
         double average = stats.getAverage() == null ? 0 : stats.getAverage();
 
         long published = countPublishedExperiences(reviewRepository.findDistinctExperienceIdsByGuideId(guideId));
@@ -63,6 +59,8 @@ public class TrustLevelService {
         TrustLevel previous = guide.getTrustLevel() == null ? TrustLevel.NEWCOMER : guide.getTrustLevel();
         guide.setTrustLevel(level);
         UserResponse response = UserResponse.from(userRepository.save(guide));
+        history.record(guideId, total, average, level);
+        guideBadges.awardNewBadges(guide);
         if (level != previous) {
             // F6: guide notified after commit
             events.publishEvent(new TrustLevelChangedEvent(guideId, previous, level, total,

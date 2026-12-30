@@ -5,8 +5,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { UsersApi } from '../data-access/users.api';
 import { CurrentUserStore } from '../data-access/current-user.store';
-import { Reputation, TravelerProfile, User } from '../data-access/models';
-import { TravelerBadgeChip, TrustLevelBadge } from '../ui/level-badges';
+import { GuideBadge, Reputation, TravelerProfile, User } from '../data-access/models';
+import { GuideBadgeChip, TravelerBadgeChip, TrustLevelBadge } from '../ui/level-badges';
 import { RatingDistribution } from '../ui/rating-distribution';
 import { GuideReviewsTable } from '../ui/guide-reviews-table';
 import { ReportDialog } from '../ui/report-dialog';
@@ -15,7 +15,7 @@ import { Avatar } from '../ui/avatar';
 /** /app/account/users/:id — guide reputation (if reviewed) and traveler badge (if available). */
 @Component({
   selector: 'app-public-profile',
-  imports: [PercentPipe, MatIconModule, MatButtonModule, TrustLevelBadge, TravelerBadgeChip, RatingDistribution, GuideReviewsTable, Avatar],
+  imports: [PercentPipe, MatIconModule, MatButtonModule, TrustLevelBadge, GuideBadgeChip, TravelerBadgeChip, RatingDistribution, GuideReviewsTable, Avatar],
   template: `
     @if (user(); as u) {
       <div class="ur-page">
@@ -27,6 +27,7 @@ import { Avatar } from '../ui/avatar';
               <h1>{{ u.firstName }} {{ u.lastName }}</h1>
               <div class="chips">
                 @if (rep()?.totalReviews) { <app-trust-level-badge [level]="u.trustLevel" /> }
+                @for (b of badges(); track b) { <app-guide-badge [badge]="b" /> }
                 @if (traveler(); as t) { <app-traveler-badge [badge]="t.badge" /> }
                 @if (u.country) { <span class="ur-muted place"><mat-icon>place</mat-icon>{{ u.country }}</span> }
               </div>
@@ -82,15 +83,17 @@ export class PublicProfilePage {
   private readonly dialog = inject(MatDialog);
   protected readonly user = signal<User | null>(null);
   protected readonly rep = signal<Reputation | null>(null);
+  protected readonly badges = signal<GuideBadge[]>([]);
   protected readonly traveler = signal<TravelerProfile | null>(null);
 
   constructor() {
     effect(() => {
       const id = this.id();
       untracked(() => {
-        this.user.set(null); this.rep.set(null); this.traveler.set(null);
+        this.user.set(null); this.rep.set(null); this.traveler.set(null); this.badges.set([]);
         this.api.getById(id).subscribe((u) => this.user.set(u));
         this.api.reputation(id).subscribe((r) => this.rep.set(r));
+        this.api.guideBadges(id).subscribe({ next: (b) => this.badges.set(b.badges), error: () => undefined });
         this.api.travelerProfile(id).subscribe({ next: (t) => this.traveler.set(t.completedBookings > 0 ? t : null), error: () => undefined });
       });
     });

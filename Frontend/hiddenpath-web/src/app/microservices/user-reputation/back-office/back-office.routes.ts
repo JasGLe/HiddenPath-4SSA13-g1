@@ -7,5 +7,6 @@ export const ADMIN_ROUTES: Routes = [
   { path: 'users/:id', title: 'User', loadComponent: () => import('./user-detail.page').then((m) => m.UserDetailPage) },
   { path: 'reports', title: 'Reports', loadComponent: () => import('./reports.page').then((m) => m.ReportsPage) },
   { path: 'guide-applications', title: 'Guide applications', loadComponent: () => import('./guide-applications.page').then((m) => m.GuideApplicationsPage) },
+  { path: 'appeals', title: 'Suspension appeals', loadComponent: () => import('./appeals.page').then((m) => m.AppealsPage) },
   { path: 'reviews', title: 'Reviews', loadComponent: () => import('./reviews.page').then((m) => m.ReviewsPage) },
 ];

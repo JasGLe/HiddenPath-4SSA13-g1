@@ -19,7 +19,7 @@ export class ReportsApi {
     return this.http.get<Page<Report>>(this.base, { params: cleanParams(filter) });
   }
 
-  /** Admin only. RESOLVED on a USER report can auto-suspend the user (3 in 90 days). */
+  /** Admin only. RESOLVED on a USER report can auto-suspend the user (3 different reporters in 90 days). */
   update(id: string, body: ReportUpdateRequest): Observable<Report> {
     return this.http.patch<Report>(`${this.base}/${id}`, body);
   }

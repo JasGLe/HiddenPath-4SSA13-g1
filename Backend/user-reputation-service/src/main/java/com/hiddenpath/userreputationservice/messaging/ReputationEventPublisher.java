@@ -1,7 +1,12 @@
 package com.hiddenpath.userreputationservice.messaging;
 
 import com.hiddenpath.userreputationservice.messaging.event.GuideApplicationDecidedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.GuideBadgeEarnedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.ReportDecidedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.ReviewCreatedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.ReviewRepliedEvent;
+import com.hiddenpath.userreputationservice.messaging.event.SuspensionAppealDecidedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.TrustLevelChangedEvent;
 import com.hiddenpath.userreputationservice.messaging.event.UserStatusChangedEvent;
 import lombok.extern.slf4j.Slf4j;
@@ -58,6 +63,38 @@ public class ReputationEventPublisher {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onGuideApplicationDecided(GuideApplicationDecidedEvent e) {
         send(NOTIFICATION_EXCHANGE, GUIDE_APPLICATION_DECIDED_KEY, notifications.guideApplicationDecided(e));
+    }
+
+    /** Suspension appeal accepted or rejected: notification to the user who appealed. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onAppealDecided(SuspensionAppealDecidedEvent e) {
+        send(NOTIFICATION_EXCHANGE, APPEAL_DECIDED_KEY, notifications.appealDecided(e));
+    }
+
+    /** The guide replied to a review: notification to its author. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onReviewReplied(ReviewRepliedEvent e) {
+        send(NOTIFICATION_EXCHANGE, REVIEW_REPLIED_KEY, notifications.reviewReplied(e));
+    }
+
+    /** A review was hidden by a moderator, or shown again: notification to its author. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onReviewChanged(ReviewChangedEvent e) {
+        if (e.change() != ReviewChangedEvent.Change.DELETED) {
+            send(NOTIFICATION_EXCHANGE, REVIEW_VISIBILITY_KEY, notifications.reviewVisibilityChanged(e));
+        }
+    }
+
+    /** A report was confirmed or rejected: notification to the person who sent it. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onReportDecided(ReportDecidedEvent e) {
+        send(NOTIFICATION_EXCHANGE, REPORT_DECIDED_KEY, notifications.reportDecided(e));
+    }
+
+    /** First time a guide earns a badge: notification to the guide. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onBadgeEarned(GuideBadgeEarnedEvent e) {
+        send(NOTIFICATION_EXCHANGE, BADGE_EARNED_KEY, notifications.badgeEarned(e));
     }
 
     private void send(String exchange, String routingKey, Object payload) {
