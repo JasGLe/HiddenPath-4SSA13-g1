@@ -1,12 +1,8 @@
 ﻿export interface Guide {
+  /** Calendar number, the "guideProfileId" of experience-service. */
   id: number;
-  userId: number;
-  profil: string;
-}
-
-export interface GuideRequest {
-  userId: number;
-  profil: string;
+  /** Keycloak id. */
+  guideId: string;
 }
 
 export type SlotStatus = 'AVAILABLE' | 'BLOCKED';
