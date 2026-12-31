@@ -46,6 +46,23 @@ services:
       timeout: 5s
       retries: 10
 
+  postgres-booking:
+    image: postgres:17
+    container_name: hiddenpath-postgres-booking
+    restart: unless-stopped
+    networks: [hiddenpath-net]
+    environment:
+      POSTGRES_DB: booking_db
+      POSTGRES_USER: hiddenpath
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - booking_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hiddenpath -d booking_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   # ---------- Service discovery: 2 Eureka servers replicating each other ----------
   eureka-1:
     <<: *java-service
@@ -105,6 +122,37 @@ services:
       eureka-1:
         condition: service_healthy
       eureka-2:
+        condition: service_healthy
+
+  booking-service:
+    <<: *java-service
+    image: ${DOCKERHUB_USER:-jasserr}/hiddenpath-booking-service:${BOOKING_TAG:-${TAG:-1.0.0}}
+    build: ./Backend/booking-service
+    container_name: hiddenpath-booking-service
+    hostname: booking-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres-booking:5432/booking_db
+      DB_USERNAME: hiddenpath
+      DB_PASSWORD: ${DB_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-1:8761/eureka/,http://eureka-2:8762/eureka/
+      EUREKA_PREFER_IP: "false"
+      EUREKA_INSTANCE_HOSTNAME: booking-service
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/hiddenpath
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/hiddenpath/protocol/openid-connect/certs
+    depends_on:
+      postgres-booking:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-1:
+        condition: service_healthy
+      eureka-2:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
 
   # Teammates: add your service the same way (own database container + depends_on + volume), e.g.
@@ -317,6 +365,7 @@ services:
 
 volumes:
   user_reputation_pgdata:
+  booking_pgdata:
   user_reputation_logs:
   experience_pgdata:
   experience_logs:
