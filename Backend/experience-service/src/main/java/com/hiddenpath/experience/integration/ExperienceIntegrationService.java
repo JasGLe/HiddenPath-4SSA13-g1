@@ -140,10 +140,11 @@ public class ExperienceIntegrationService {
     }
 
     /**
-     * Owner (or admin) only. guideProfileId optional: the web UI only knows the guide's user UUID.
+     * Owner (or admin) only. The guide profile checked in guide-service is the calendar connected to the
+     * experience; the parameter is only used when nothing is connected (API clients).
      * The remote calls are made BEFORE the transaction, so no database connection waits for the network.
      */
-    public SubmissionResult submit(UUID id, Long guideProfileId) {
+    public SubmissionResult submit(UUID id, Long requestedProfileId) {
         Experience e = experienceService.findManageable(id);
         // Same rule as the web app (Submit button on DRAFT only): a rejected experience is first
         // corrected with PUT, which puts it back to DRAFT and clears the rejection reason.
@@ -152,8 +153,10 @@ public class ExperienceIntegrationService {
                     ? " Modifiez-la d'abord : elle repassera en brouillon." : "";
             throw notADraft(e.getStatus(), hint);
         }
+        boolean connected = e.getGuideProfileId() != null;
+        Long guideProfileId = connected ? e.getGuideProfileId() : requestedProfileId;
         if (guideProfileId != null) {
-            call(GUIDE_SERVICE, () -> guideClient.getGuide(guideProfileId));
+            requireGuideProfile(guideProfileId, connected);
         }
         ReputationDto rep = reputationOrNewGuide(e.getGuideId());
         if (!reputationOk(rep)) {
@@ -161,6 +164,19 @@ public class ExperienceIntegrationService {
                     "Reputation du guide insuffisante (note moyenne " + rep.averageRating() + ").");
         }
         return tx.execute(status -> markSubmitted(id, guideProfileId));
+    }
+
+    /** A connected profile that was deleted in guide-service gives a clear 409 instead of a misleading 404. */
+    private void requireGuideProfile(Long guideProfileId, boolean connected) {
+        try {
+            call(GUIDE_SERVICE, () -> guideClient.getGuide(guideProfileId));
+        } catch (ResponseStatusException ex) {
+            if (connected && ex.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Le profil de guide relie a cette experience n'existe plus. Reliez de nouveau votre calendrier.");
+            }
+            throw ex;
+        }
     }
 
     /**

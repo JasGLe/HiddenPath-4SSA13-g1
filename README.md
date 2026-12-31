@@ -112,7 +112,7 @@ Les deux services s'enregistrent sur les **deux Eureka** (`eureka-1:8761`, `eure
 | POST | `/api/experiences` | guide, admin (`guideId` = `sub` du jeton, jamais le corps) | 201, 400, 401, 403 |
 | PUT | `/api/experiences/{id}` | propriétaire, admin | 200, 400, 401, 403, 404, 409 |
 | DELETE | `/api/experiences/{id}` | propriétaire, admin (publiée → archivée) | 204, 401, 403, 404, 409 |
-| POST | `/api/experiences/{id}/submit` | propriétaire, admin (appel user-reputation, et guide-service si `guideProfileId` est fourni) | 200, 401, 403, 404, 409, 422, 503 |
+| POST | `/api/experiences/{id}/submit` | propriétaire, admin (2 MS : user-reputation, et guide-service pour le profil du calendrier relié à l'expérience, ou `guideProfileId` à défaut) | 200, 401, 403, 404, 409, 422, 503 |
 | POST/PUT/DELETE | `/api/experiences/{id}/images[/{imageId}]` | propriétaire, admin | 201/200/204, 400, 401, 403, 404, 409 |
 | POST | `/api/experiences/{id}/images/upload?cover=` (multipart, champ `file`) | propriétaire, admin | 201, 400, 401, 403, 404, 409, 413 |
 | GET | `/api/experiences/{id}/guide-reputation` | authentifié (1 MS) | 200, 401, 404, 503 |
