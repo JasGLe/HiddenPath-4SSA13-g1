@@ -62,9 +62,9 @@ describe('experience APIs through the gateway', () => {
     api.guideReputation('e1').subscribe();
     http.expectOne(`${EXP}/e1/guide-reputation`).flush({});
 
-    api.bookingReadiness('e1', 7, '2027-01-01T10:00:00', '2027-01-01T12:00:00').subscribe();
+    api.bookingReadiness('e1', '2027-01-01T10:00:00', '2027-01-01T12:00:00').subscribe();
     const req = http.expectOne((r) => r.url === `${EXP}/e1/booking-readiness`);
-    expect(req.request.params.get('guideProfileId')).toBe('7');
+    expect(req.request.params.has('guideProfileId')).toBe(false);
     expect(req.request.params.get('start')).toBe('2027-01-01T10:00:00');
     req.flush({ bookable: true, reason: 'Reservable' });
   });

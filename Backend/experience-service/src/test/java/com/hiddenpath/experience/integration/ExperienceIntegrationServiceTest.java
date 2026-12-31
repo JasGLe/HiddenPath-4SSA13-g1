@@ -21,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -65,6 +66,7 @@ class ExperienceIntegrationServiceTest {
     private Experience stored(ExperienceStatus status) {
         Experience e = experience(GUIDE_A, status);
         when(experiences.findById(e.getId())).thenReturn(Optional.of(e));
+        when(experiences.findForUpdate(e.getId())).thenReturn(Optional.of(e));
         // same effect as the conditional UPDATE: only a draft is submitted
         when(experiences.markSubmitted(e.getId())).thenAnswer(i -> {
             if (e.getStatus() != ExperienceStatus.DRAFT) {
@@ -283,6 +285,63 @@ class ExperienceIntegrationServiceTest {
         BookingReadiness r = service.bookingReadiness(e.getId(), 1L, start, start.plusHours(2));
         assertThat(r.bookable()).isTrue();
         assertThat(r.reason()).isEqualTo("Reservable");
+    }
+
+    @Test
+    void travelerGivesOnlyTheDatesOnceTheGuideConnectedACalendar() {
+        login(TRAVELER, "traveler");
+        Experience e = stored(ExperienceStatus.PUBLISHED);
+        e.setGuideProfileId(7L);
+        when(guideClient.checkAvailability(eq(7L), anyString(), anyString())).thenReturn(new AvailabilityDto(true));
+        when(reputationClient.getReputation(GUIDE_A)).thenReturn(rep(4.0, 2));
+        LocalDateTime start = LocalDateTime.now().plusDays(1);
+
+        assertThat(service.bookingReadiness(e.getId(), null, start, start.plusHours(2)).bookable()).isTrue();
+        // another profile in the URL is ignored: the calendar of the owner is the only one checked
+        assertThat(service.guideAvailability(e.getId(), 99L, start, start.plusHours(2)).guideProfileId()).isEqualTo(7L);
+        verify(guideClient, never()).checkAvailability(eq(99L), anyString(), anyString());
+    }
+
+    @Test
+    void readinessWithoutConnectedCalendarIs409WithoutRemoteCall() {
+        login(TRAVELER, "traveler");
+        Experience e = stored(ExperienceStatus.PUBLISHED);
+        LocalDateTime start = LocalDateTime.now().plusDays(1);
+        assertThatThrownBy(() -> service.bookingReadiness(e.getId(), null, start, start.plusHours(2)))
+                .extracting(x -> ((ResponseStatusException) x).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        verifyNoInteractions(guideClient, reputationClient);
+    }
+
+    @Test
+    void guideProfilesAreSortedAndNeverBlank() {
+        when(guideClient.listGuides()).thenReturn(List.of(
+                new GuideDto(3L, "  "), new GuideDto(2L, "Kayak"), new GuideDto(1L, "desert")));
+        assertThat(service.guideProfiles()).containsExactly(new GuideProfileOption(1L, "desert"),
+                new GuideProfileOption(2L, "Kayak"), new GuideProfileOption(3L, "Profil sans description"));
+    }
+
+    @Test
+    void ownerConnectsAndDisconnectsTheCalendar() {
+        login(GUIDE_A, "guide");
+        Experience e = stored(ExperienceStatus.PUBLISHED);
+        when(guideClient.getGuide(7L)).thenReturn(Map.of("id", 7));
+        assertThat(service.linkGuideProfile(e.getId(), 7L).guideProfileId()).isEqualTo(7L);
+        assertThat(service.linkGuideProfile(e.getId(), null).guideProfileId()).isNull();
+        verify(guideClient, times(1)).getGuide(anyLong());
+    }
+
+    @Test
+    void unknownProfileOrOtherGuideCannotBeConnected() {
+        Experience e = stored(ExperienceStatus.PUBLISHED);
+        login(GUIDE_A, "guide");
+        when(guideClient.getGuide(8L)).thenThrow(feign(404));
+        assertThatThrownBy(() -> service.linkGuideProfile(e.getId(), 8L))
+                .extracting(x -> ((ResponseStatusException) x).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        login(GUIDE_B, "guide");
+        assertThatThrownBy(() -> service.linkGuideProfile(e.getId(), 7L))
+                .extracting(x -> ((ResponseStatusException) x).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        verify(guideClient, never()).getGuide(7L);
+        assertThat(e.getGuideProfileId()).isNull();
     }
 
     @Test

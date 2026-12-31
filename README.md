@@ -117,8 +117,10 @@ Les deux services s'enregistrent sur les **deux Eureka** (`eureka-1:8761`, `eure
 | POST | `/api/experiences/{id}/images/upload?cover=` (multipart, champ `file`) | propriétaire, admin | 201, 400, 401, 403, 404, 409, 413 |
 | GET | `/api/experiences/{id}/guide-reputation` | authentifié (1 MS) | 200, 401, 404, 503 |
 | PUT | `/api/experiences/{id}/publish`, `/{id}/reject` | admin | 200, 400, 401, 403, 404, 409 |
-| GET | `/api/experiences/{id}/guide-availability` | authentifié (guide-service) | 200, 401, 404, 503 |
-| GET | `/api/experiences/{id}/booking-readiness` | authentifié (2 MS : guide + user-reputation) | 200, 401, 404, 503 |
+| GET | `/api/experiences/guide-profiles` | guide, admin (profils de guide-service à choisir dans une liste, 1 MS) | 200, 401, 403, 503 |
+| PUT | `/api/experiences/{id}/guide-profile` | propriétaire, admin (relie le calendrier du guide ; `null` pour le retirer) | 200, 400, 401, 403, 404, 503 |
+| GET | `/api/experiences/{id}/guide-availability` | authentifié (guide-service ; dates seulement, le calendrier est celui relié par le guide) | 200, 400, 401, 404, 409, 503 |
+| GET | `/api/experiences/{id}/booking-readiness` | authentifié (2 MS : guide + user-reputation ; dates seulement) | 200, 400, 401, 404, 409, 503 |
 | GET | `/api/experiences/{id}/overview` | traveler, guide, admin (2 MS appelés en parallèle : guide + user-reputation ; réponse partielle `degraded=true` si l'un est en panne) | 200, 400, 401, 403, 404 |
 | POST | `/api/experiences/{id}/validate-preview` | propriétaire, admin (exécute les règles de modération sans soumettre) | 200, 401, 403, 404 |
 | GET | `/api/experiences/{id}/validation-report` | propriétaire, admin (dernier rapport de modération) | 200, 401, 403, 404 |
