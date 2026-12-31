@@ -8,13 +8,14 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { GuideApi } from '../data-access/guide.api';
-import { UnavailabilityPeriod } from '../data-access/models';
+import { Guide, UnavailabilityPeriod } from '../data-access/models';
 import { ToastService } from '@shared/ui/toast.service';
+import { Unavailable } from '@shared/ui/unavailable';
 
 @Component({
   selector: 'app-guide-unavailability',
   standalone: true,
-  imports: [RouterLink, DatePipe, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule],
+  imports: [RouterLink, DatePipe, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, Unavailable],
   template: `
     <main class="guide-page">
       <a routerLink="/app/guides" class="back-link">← Back to dashboard</a>
@@ -27,12 +28,12 @@ import { ToastService } from '@shared/ui/toast.service';
 
       <section class="panel">
         <h2><mat-icon>event_busy</mat-icon> Declare unavailability</h2>
+        @if (loadingGuide()) {
+          <p role="status">Loading your calendar...</p>
+        } @else if (guideError()) {
+          <app-unavailable title="Calendar unavailable" service="guide" [error]="guideError()" (retry)="loadGuide()" />
+        } @else {
         <form [formGroup]="form" (ngSubmit)="submit()">
-          <mat-form-field appearance="outline">
-            <mat-label>Guide ID</mat-label>
-            <input matInput type="number" formControlName="guideId" min="1" required />
-          </mat-form-field>
-
           <mat-form-field appearance="outline">
             <mat-label>Start date and time</mat-label>
             <input matInput type="datetime-local" formControlName="startDateTime" required />
@@ -52,8 +53,10 @@ import { ToastService } from '@shared/ui/toast.service';
             {{ saving() ? 'Saving...' : 'Declare period' }}
           </button>
         </form>
+        }
       </section>
 
+      @if (guide()) {
       <section class="panel">
         <div class="list-heading">
           <h2><mat-icon>list_alt</mat-icon> Registered periods</h2>
@@ -67,7 +70,7 @@ import { ToastService } from '@shared/ui/toast.service';
         } @else if (periods().length === 0) {
           <div class="empty">
             <mat-icon>event_available</mat-icon>
-            <p>No unavailability periods found for this guide.</p>
+            <p>You have not declared any unavailability.</p>
           </div>
         } @else {
           <div class="period-list">
@@ -83,6 +86,7 @@ import { ToastService } from '@shared/ui/toast.service';
           </div>
         }
       </section>
+      }
     </main>
   `,
   styles: `
@@ -114,29 +118,44 @@ export class GuideUnavailabilityPage implements OnInit {
   private readonly toast = inject(ToastService);
 
   protected readonly periods = signal<UnavailabilityPeriod[]>([]);
+  protected readonly guide = signal<Guide | null>(null);
+  protected readonly loadingGuide = signal(true);
+  protected readonly guideError = signal<unknown>(null);
   protected readonly loading = signal(false);
   protected readonly saving = signal(false);
   protected readonly formError = signal('');
 
   protected readonly form = this.fb.group({
-    guideId: [0, [Validators.required, Validators.min(1)]],
     startDateTime: ['', Validators.required],
     endDateTime: ['', Validators.required],
   });
 
   ngOnInit(): void {
-    // No guide ID is assumed until Keycloak-to-guide identity mapping is defined.
+    this.loadGuide();
+  }
+
+  protected loadGuide(): void {
+    this.loadingGuide.set(true);
+    this.guideError.set(null);
+    this.api.me().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (guide) => {
+        this.guide.set(guide);
+        this.loadingGuide.set(false);
+        this.loadPeriods();
+      },
+      error: (err) => {
+        this.guideError.set(err);
+        this.loadingGuide.set(false);
+      },
+    });
   }
 
   protected loadPeriods(): void {
-    const guideId = this.form.controls.guideId.value;
-    if (guideId < 1) {
-      this.toast.error('Enter a valid Guide ID first.');
-      return;
-    }
+    const guide = this.guide();
+    if (!guide) return;
 
     this.loading.set(true);
-    this.api.getUnavailability(guideId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.api.getUnavailability(guide.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (periods) => {
         this.periods.set(periods);
         this.loading.set(false);
@@ -149,7 +168,8 @@ export class GuideUnavailabilityPage implements OnInit {
   }
 
   protected submit(): void {
-    if (this.form.invalid || this.saving()) {
+    const guide = this.guide();
+    if (!guide || this.form.invalid || this.saving()) {
       this.form.markAllAsTouched();
       return;
     }
@@ -162,7 +182,7 @@ export class GuideUnavailabilityPage implements OnInit {
 
     this.formError.set('');
     this.saving.set(true);
-    this.api.declareUnavailability(value.guideId, {
+    this.api.declareUnavailability(guide.id, {
       startDateTime: value.startDateTime,
       endDateTime: value.endDateTime,
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({

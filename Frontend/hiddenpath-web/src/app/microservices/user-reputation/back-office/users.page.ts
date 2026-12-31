@@ -16,17 +16,18 @@ import { UsersApi } from '../data-access/users.api';
 import { User, UserStatus } from '../data-access/models';
 import { label, userStatusTone } from '../data-access/levels';
 import { Avatar } from '../ui/avatar';
-import { EmptyIllustration } from '../ui/empty-illustration';
+import { EmptyIllustration } from '@shared/ui/empty-illustration';
+import { Unavailable } from '@shared/ui/unavailable';
 import { TrustLevelBadge } from '../ui/level-badges';
 
 /** GET /api/users?status=&q=&page= (admin) */
 @Component({
   selector: 'app-users-admin',
   imports: [DatePipe, RouterLink, ReactiveFormsModule, MatTableModule, MatPaginatorModule, MatButtonToggleModule, MatFormFieldModule,
-    MatInputModule, MatIconModule, PageHeader, StatusChip, TrustLevelBadge, Avatar, EmptyIllustration],
+    MatInputModule, MatIconModule, PageHeader, StatusChip, TrustLevelBadge, Avatar, EmptyIllustration, Unavailable],
   template: `
     <div class="ur-page">
-      <app-page-header title="Users" [subtitle]="loading() ? 'Loading…' : total() + ' user' + (total() === 1 ? '' : 's') + ' on HiddenPath'" />
+      <app-page-header title="Users" [subtitle]="loading() ? 'Loading…' : error() ? '' : total() + ' user' + (total() === 1 ? '' : 's') + ' on HiddenPath'" />
       <div class="filters">
         <mat-form-field appearance="outline" class="search ur-search" subscriptSizing="dynamic" floatLabel="always">
           <mat-icon matPrefix>search</mat-icon>
@@ -42,6 +43,8 @@ import { TrustLevelBadge } from '../ui/level-badges';
       <div class="ur-card ur-table-card">
         @if (loading()) {
           <div class="skel">@for (_ of [1, 2, 3, 4, 5]; track $index) { <div class="ur-skel" style="height: 44px"></div> }</div>
+        } @else if (error()) {
+          <app-unavailable title="Users unavailable" service="reputation" [error]="error()" (retry)="reload()" />
         } @else if (total() === 0) {
           <app-empty icon="person_search" title="No user found" message="Try another name or status filter." />
         } @else {
@@ -85,6 +88,7 @@ export class UsersPage implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly cols = ['name', 'country', 'status', 'trust', 'joined', 'go'];
   protected readonly loading = signal(true);
+  protected readonly error = signal<unknown>(null);
   protected readonly pretty = label;
   protected readonly tone = userStatusTone;
   protected readonly q = new FormControl('', { nonNullable: true });
@@ -104,11 +108,12 @@ export class UsersPage implements OnInit {
   load(): void {
     this.api.list({ status: (this.statusFilter() || null) as UserStatus | null, q: this.q.value, page: this.page(), size: this.size })
       .subscribe({
-        next: (p) => { this.rows.set(p.content); this.total.set(p.totalElements); this.loading.set(false); },
-        error: () => this.loading.set(false),
+        next: (p) => { this.rows.set(p.content); this.total.set(p.totalElements); this.error.set(null); this.loading.set(false); },
+        error: (e) => { this.error.set(e); this.loading.set(false); },
       });
   }
 
+  reload(): void { this.loading.set(true); this.load(); }
   setStatus(s: string): void { this.statusFilter.set(s); this.page.set(0); this.load(); }
   onPage(e: PageEvent): void { this.page.set(e.pageIndex); this.size = e.pageSize; this.load(); }
   open(u: User): void { this.router.navigate(['/admin/reputation/users', u.id]); }

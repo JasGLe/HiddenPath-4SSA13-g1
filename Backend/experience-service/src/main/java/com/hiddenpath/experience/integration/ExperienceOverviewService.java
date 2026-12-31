@@ -71,32 +71,26 @@ public class ExperienceOverviewService {
     private record Section<T>(T value, String error) {
     }
 
-    public Overview overview(UUID id, Long requestedProfileId, LocalDateTime start, LocalDateTime end) {
+    public Overview overview(UUID id, LocalDateTime start, LocalDateTime end) {
         if ((start == null) != (end == null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indiquez start et end ensemble.");
         }
         long startedAt = System.nanoTime();
         Experience e = experienceService.findVisible(id);
-        // the profile connected by the guide wins over the parameter
-        Long guideProfileId = e.getGuideProfileId() != null ? e.getGuideProfileId() : requestedProfileId;
-        if (start != null && guideProfileId == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "guideProfileId est obligatoire tant que le guide n'a pas relie son calendrier.");
-        }
         UUID guideId = e.getGuideId();
 
         // the three calls start at the same time: total time = slowest call, not the sum
         CompletableFuture<Section<ReputationDto>> reputation = section(
                 ExperienceIntegrationService.REPUTATION_SERVICE, () -> reputationClient.getReputation(guideId));
-        CompletableFuture<Section<Map<String, Object>>> profile = guideProfileId == null ? null : section(
-                ExperienceIntegrationService.GUIDE_SERVICE, () -> guideClient.getGuide(guideProfileId));
+        CompletableFuture<Section<Map<String, Object>>> profile = section(
+                ExperienceIntegrationService.GUIDE_SERVICE, () -> guideClient.getGuide(guideId));
         CompletableFuture<Section<AvailabilityDto>> slot = start == null ? null : section(
                 ExperienceIntegrationService.GUIDE_SERVICE,
-                () -> guideClient.checkAvailability(guideProfileId, start.toString(), end.toString()));
+                () -> guideClient.checkAvailability(guideId, start.toString(), end.toString()));
 
         List<String> unavailable = new ArrayList<>();
         ReputationSection reputationSection = reputationSection(reputation.join(), unavailable);
-        GuideSection guideSection = guideSection(profile == null ? null : profile.join(),
+        GuideSection guideSection = guideSection(profile.join(),
                 slot == null ? null : slot.join(), unavailable);
         Activity activity = new Activity(e.getAverageRating(), ExperienceActivityService.valueOf(e.getReviewCount()),
                 ExperienceActivityService.valueOf(e.getConfirmedBookings()),
@@ -135,10 +129,6 @@ public class ExperienceOverviewService {
 
     private static GuideSection guideSection(Section<Map<String, Object>> profile, Section<AvailabilityDto> slot,
                                              List<String> unavailable) {
-        if (profile == null) {
-            return new GuideSection(false, false, null, null,
-                    "Ajoutez guideProfileId (et start, end) pour le profil et la disponibilite du guide.");
-        }
         boolean profileDown = profile.value() == null && !isNotFound(profile.error());
         boolean slotDown = slot != null && slot.value() == null && !isNotFound(slot.error());
         if (profileDown || slotDown) {
@@ -146,7 +136,7 @@ public class ExperienceOverviewService {
             return new GuideSection(true, false, profile.value(), null, profileDown ? profile.error() : slot.error());
         }
         if (profile.value() == null) {
-            return new GuideSection(true, true, null, null, "Profil de guide introuvable dans guide-service.");
+            return new GuideSection(true, true, null, null, "Le guide n'a pas encore de calendrier dans guide-service.");
         }
         Boolean availableOnSlot = slot == null || slot.value() == null ? null : slot.value().available();
         return new GuideSection(true, true, profile.value(), availableOnSlot, null);

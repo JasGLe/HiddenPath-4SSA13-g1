@@ -9,6 +9,7 @@ import { EXPERIENCE_SILENT } from './experience-silent';
 export { EXPERIENCE_SILENT };
 
 const OWN_SERVICES = /\/(experience-service|notification-service)\/api\//;
+const NOTIFICATION_SERVICE = /\/notification-service\/api\//;
 
 /** User message for an error of experience-service / notification-service. */
 export function experienceErrorMessage(err: HttpErrorResponse): string {
@@ -20,6 +21,10 @@ export function experienceErrorMessage(err: HttpErrorResponse): string {
     case 403:
       return 'You are not allowed to do this: only the owner of the experience or an administrator can.';
     case 404:
+      // the gateway also answers 404 when Eureka lists no available notification-service
+      if (NOTIFICATION_SERVICE.test(err.url ?? '')) {
+        return 'Notifications are unavailable for now. Please try again later.';
+      }
       return 'This experience does not exist or is not published.';
     case 503:
       return `Service temporarily unavailable: ${messageOf(err)}`;

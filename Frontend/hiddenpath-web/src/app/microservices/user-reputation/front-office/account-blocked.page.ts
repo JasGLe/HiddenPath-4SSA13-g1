@@ -8,6 +8,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { AuthService } from '@core/auth/auth.service';
 import { StatusChip } from '@shared/ui/status-chip';
+import { Unavailable } from '@shared/ui/unavailable';
 import { ToastService } from '@shared/ui/toast.service';
 import { AppealsApi } from '../data-access/appeals.api';
 import { CurrentUserStore } from '../data-access/current-user.store';
@@ -17,8 +18,11 @@ import { Appeal } from '../data-access/models';
 /** Where suspended and banned users land; a suspended user can appeal from here. */
 @Component({
   selector: 'app-account-blocked',
-  imports: [DatePipe, FormsModule, MatIconModule, MatButtonModule, MatFormFieldModule, MatInputModule, StatusChip],
+  imports: [DatePipe, FormsModule, MatIconModule, MatButtonModule, MatFormFieldModule, MatInputModule, StatusChip, Unavailable],
   template: `
+    @if (error()) {
+      <div class="ur-card"><app-unavailable title="Account status unavailable" service="reputation" [error]="error()" (retry)="ngOnInit()" /></div>
+    } @else if (checked()) {
     <div class="ur-card card">
       <span class="ur-icon-tile big" [class]="status() === 'banned' ? 'ur-tone-rose' : 'ur-tone-amber'">
         <mat-icon>{{ status() === 'banned' ? 'block' : 'pause_circle' }}</mat-icon></span>
@@ -44,6 +48,7 @@ import { Appeal } from '../data-access/models';
       }
       <button mat-stroked-button (click)="auth.logout()"><mat-icon>logout</mat-icon> Log out</button>
     </div>
+    }
   `,
   styles: `
     :host { display: flex; justify-content: center; padding-top: 48px; }
@@ -66,6 +71,8 @@ export class AccountBlockedPage implements OnInit {
   protected readonly status = computed(() => (this.store.user()?.status ?? 'SUSPENDED').toLowerCase());
   protected readonly appeal = signal<Appeal | null>(null);
   protected readonly loaded = signal(false);
+  protected readonly checked = signal(false);
+  protected readonly error = signal<unknown>(null);
   protected readonly busy = signal(false);
   protected readonly tone = applicationStatusTone;
   protected readonly pretty = label;
@@ -73,9 +80,16 @@ export class AccountBlockedPage implements OnInit {
 
   async ngOnInit(): Promise<void> {
     // the appeal may have been accepted since: look at the account again before saying it is blocked
-    const state = await this.store.load(true).catch(() => 'blocked');
-    if (state === 'ok') { this.router.navigateByUrl('/app/account/profile'); return; }
-    this.api.mine().subscribe({ next: (a) => { this.appeal.set(a); this.loaded.set(true); } });
+    try {
+      const state = await this.store.load(true);
+      if (state !== 'blocked') { this.router.navigateByUrl('/app/account/profile'); return; }
+    } catch (e) {
+      this.error.set(e);
+      return;
+    }
+    this.error.set(null);
+    this.checked.set(true);
+    this.api.mine().subscribe({ next: (a) => { this.appeal.set(a); this.loaded.set(true); }, error: (e) => this.error.set(e) });
   }
 
   send(): void {

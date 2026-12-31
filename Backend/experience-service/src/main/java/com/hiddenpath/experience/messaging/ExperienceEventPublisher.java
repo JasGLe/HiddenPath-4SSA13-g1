@@ -48,10 +48,8 @@ public class ExperienceEventPublisher {
         this.objectMapper = objectMapper;
     }
 
-    public void publishSubmitted(Experience e, Long guideProfileId) {
-        Map<String, Object> payload = experiencePayload(e);
-        payload.put("guideProfileId", guideProfileId);
-        send(RabbitConfig.RK_SUBMITTED, RabbitConfig.TYPE_SUBMITTED, e.getId(), null, payload);
+    public void publishSubmitted(Experience e) {
+        send(RabbitConfig.RK_SUBMITTED, RabbitConfig.TYPE_SUBMITTED, e.getId(), null, experiencePayload(e));
     }
 
     public void publishPublished(Experience e) {

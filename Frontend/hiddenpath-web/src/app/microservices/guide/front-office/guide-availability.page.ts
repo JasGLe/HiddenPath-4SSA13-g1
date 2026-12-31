@@ -1,19 +1,21 @@
-﻿import { Component, DestroyRef, inject, signal } from '@angular/core';
+﻿import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { GuideApi } from '../data-access/guide.api';
-import { SlotStatus } from '../data-access/models';
+import { Guide, SlotStatus } from '../data-access/models';
 import { ToastService } from '@shared/ui/toast.service';
+import { Unavailable } from '@shared/ui/unavailable';
 
 @Component({
   selector: 'app-guide-availability',
   standalone: true,
-  imports: [ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule],
+  imports: [RouterLink, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule, Unavailable],
   template: `
     <main class="guide-page">
       <a routerLink="/app/guides" class="back-link">← Back to dashboard</a>
@@ -25,12 +27,12 @@ import { ToastService } from '@shared/ui/toast.service';
 
       <section class="panel">
         <h2><mat-icon>calendar_month</mat-icon> Add availability slot</h2>
+        @if (loadingGuide()) {
+          <p role="status">Loading your calendar...</p>
+        } @else if (guideError()) {
+          <app-unavailable title="Calendar unavailable" service="guide" [error]="guideError()" (retry)="loadGuide()" />
+        } @else {
         <form [formGroup]="form" (ngSubmit)="submit()">
-          <mat-form-field appearance="outline">
-            <mat-label>Guide ID</mat-label>
-            <input matInput type="number" formControlName="guideId" min="1" required />
-          </mat-form-field>
-
           <mat-form-field appearance="outline">
             <mat-label>Start date and time</mat-label>
             <input matInput type="datetime-local" formControlName="startDateTime" required />
@@ -58,15 +60,14 @@ import { ToastService } from '@shared/ui/toast.service';
             {{ saving() ? 'Saving...' : 'Add slot' }}
           </button>
         </form>
+        }
       </section>
 
+      @if (guide(); as me) {
       <section class="panel check-panel">
-        <h2><mat-icon>search</mat-icon> Check availability</h2>
+        <h2><mat-icon>search</mat-icon> Check my availability</h2>
+        <p>To connect this calendar to one of your experiences, choose no. <strong>{{ me.id }}</strong> on the experience page.</p>
         <form [formGroup]="checkForm" (ngSubmit)="check()">
-          <mat-form-field appearance="outline">
-            <mat-label>Guide ID</mat-label>
-            <input matInput type="number" formControlName="guideId" min="1" required />
-          </mat-form-field>
           <mat-form-field appearance="outline">
             <mat-label>Requested start</mat-label>
             <input matInput type="datetime-local" formControlName="start" required />
@@ -80,10 +81,11 @@ import { ToastService } from '@shared/ui/toast.service';
 
         @if (availability() !== null) {
           <p class="result" [class.available]="availability()">
-            {{ availability() ? 'Guide is available for this period.' : 'Guide is not available for this period.' }}
+            {{ availability() ? 'You are available for this period.' : 'You are not available for this period.' }}
           </p>
         }
       </section>
+      }
     </main>
   `,
   styles: `
@@ -104,32 +106,53 @@ import { ToastService } from '@shared/ui/toast.service';
     @media (max-width: 650px) { .guide-page { padding: 16px; } form { grid-template-columns: 1fr; } .panel { padding: 18px; } }
   `,
 })
-export class GuideAvailabilityPage {
+export class GuideAvailabilityPage implements OnInit {
   private readonly api = inject(GuideApi);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly destroyRef = inject(DestroyRef);
   private readonly toast = inject(ToastService);
 
+  protected readonly guide = signal<Guide | null>(null);
+  protected readonly loadingGuide = signal(true);
+  protected readonly guideError = signal<unknown>(null);
   protected readonly saving = signal(false);
   protected readonly checking = signal(false);
   protected readonly availability = signal<boolean | null>(null);
   protected readonly formError = signal('');
 
   protected readonly form = this.fb.group({
-    guideId: [0, [Validators.required, Validators.min(1)]],
     startDateTime: ['', Validators.required],
     endDateTime: ['', Validators.required],
     status: ['AVAILABLE' as SlotStatus, Validators.required],
   });
 
   protected readonly checkForm = this.fb.group({
-    guideId: [0, [Validators.required, Validators.min(1)]],
     start: ['', Validators.required],
     end: ['', Validators.required],
   });
 
+  ngOnInit(): void {
+    this.loadGuide();
+  }
+
+  protected loadGuide(): void {
+    this.loadingGuide.set(true);
+    this.guideError.set(null);
+    this.api.me().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (guide) => {
+        this.guide.set(guide);
+        this.loadingGuide.set(false);
+      },
+      error: (err) => {
+        this.guideError.set(err);
+        this.loadingGuide.set(false);
+      },
+    });
+  }
+
   protected submit(): void {
-    if (this.form.invalid || this.saving()) {
+    const guide = this.guide();
+    if (!guide || this.form.invalid || this.saving()) {
       this.form.markAllAsTouched();
       return;
     }
@@ -142,7 +165,7 @@ export class GuideAvailabilityPage {
 
     this.formError.set('');
     this.saving.set(true);
-    this.api.addAvailabilitySlot(value.guideId, {
+    this.api.addAvailabilitySlot(guide.id, {
       startDateTime: value.startDateTime,
       endDateTime: value.endDateTime,
       status: value.status,
@@ -159,7 +182,8 @@ export class GuideAvailabilityPage {
   }
 
   protected check(): void {
-    if (this.checkForm.invalid || this.checking()) {
+    const guide = this.guide();
+    if (!guide || this.checkForm.invalid || this.checking()) {
       this.checkForm.markAllAsTouched();
       return;
     }
@@ -172,7 +196,7 @@ export class GuideAvailabilityPage {
 
     this.checking.set(true);
     this.availability.set(null);
-    this.api.checkAvailability(value.guideId, value.start, value.end)
+    this.api.checkAvailability(guide.id, value.start, value.end)
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: (result) => {
           this.availability.set(result.available);

@@ -77,6 +77,7 @@ public class AvailabilityManagementService {
         eventPublisher.publishEvent(
                 new GuideAvailabilityUpdatedEvent(
                         guideId,
+                        guide.getKeycloakId(),
                         savedSlot.getId(),
                         savedSlot.getStartDateTime(),
                         savedSlot.getEndDateTime(),

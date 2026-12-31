@@ -8,8 +8,7 @@ public final class ExperienceEvents {
 
     private ExperienceEvents() {}
 
-    public record ExperienceSubmittedEvent(UUID experienceId, UUID guideId,
-                                           Long guideProfileId, Instant submittedAt) {}
+    public record ExperienceSubmittedEvent(UUID experienceId, UUID guideId, Instant submittedAt) {}
 
     /** Utilise pour ExperiencePublished et ExperienceUpdated (memes champs). */
     public record ExperiencePublishedEvent(UUID experienceId, UUID guideId, String title,

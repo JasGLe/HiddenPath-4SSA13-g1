@@ -71,12 +71,11 @@ public class ExperienceResilienceController {
     @GetMapping("/{id}/overview")
     public Overview overview(
             @PathVariable("id") UUID id,
-            @RequestParam(name = "guideProfileId", required = false) Long guideProfileId,
             @RequestParam(name = "start", required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
             @RequestParam(name = "end", required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime end) {
-        return overviewService.overview(id, guideProfileId, start, end);
+        return overviewService.overview(id, start, end);
     }
 
     @Operation(summary = "Etat des circuit breakers et des pannes simulees (admin)")

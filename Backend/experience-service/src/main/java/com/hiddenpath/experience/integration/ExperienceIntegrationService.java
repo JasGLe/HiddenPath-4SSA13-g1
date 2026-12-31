@@ -1,6 +1,5 @@
 package com.hiddenpath.experience.integration;
 
-import com.hiddenpath.experience.dto.ExperienceResponse;
 import com.hiddenpath.experience.entities.Experience;
 import com.hiddenpath.experience.enums.ExperienceStatus;
 import com.hiddenpath.experience.integration.IntegrationDtos.*;
@@ -14,16 +13,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
-import java.util.Comparator;
-import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
  * Synchronous features:
  * <ul>
- *   <li>1 MS : guide-reputation (user-reputation-service), guide-availability,
- *       guide-profiles, guide-profile (guide-service)</li>
+ *   <li>1 MS : guide-reputation (user-reputation-service), guide-availability (guide-service)</li>
  *   <li>2 MS : submit, booking-readiness (guide-service + user-reputation-service)</li>
  * </ul>
  * Every remote call goes through {@link ResilientCaller} (CircuitBreaker + Retry + TimeLimiter).
@@ -97,53 +93,35 @@ public class ExperienceIntegrationService {
         return new GuideReputationView(summary(e), rep);
     }
 
-    /** Profiles registered in guide-service, so that the guide picks one instead of typing an id. */
-    public List<GuideProfileOption> guideProfiles() {
-        return call(GUIDE_SERVICE, guideClient::listGuides).stream()
-                .map(g -> new GuideProfileOption(g.id(),
-                        g.profil() == null || g.profil().isBlank() ? "Profil sans description" : g.profil().trim()))
-                .sorted(Comparator.comparing(GuideProfileOption::label, String.CASE_INSENSITIVE_ORDER)
-                        .thenComparing(GuideProfileOption::id))
-                .toList();
-    }
-
-    /** Owner or admin. The profile must exist in guide-service; the remote call is made before the transaction. */
-    public ExperienceResponse linkGuideProfile(UUID id, Long guideProfileId) {
-        experienceService.findManageable(id);
-        if (guideProfileId != null) {
-            call(GUIDE_SERVICE, () -> guideClient.getGuide(guideProfileId));
-        }
-        return experienceService.linkGuideProfile(id, guideProfileId);
-    }
-
     /**
-     * The profile connected by the guide always wins: a caller must not test the calendar of somebody else.
-     * The parameter is only used when nothing is connected (existing API clients).
+     * Asks guide-service about the calendar of the guide who owns the experience. That guide has none until
+     * an admin approved them or they opened their availability page: a clear 409 instead of a misleading 404.
      */
-    private static Long profileOf(Experience e, Long requested) {
-        Long profile = e.getGuideProfileId() != null ? e.getGuideProfileId() : requested;
-        if (profile == null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Le guide n'a pas encore relie son calendrier a cette experience.");
+    private <T> T callGuide(Supplier<T> action) {
+        try {
+            return call(GUIDE_SERVICE, action);
+        } catch (ResponseStatusException ex) {
+            if (ex.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Le guide n'a pas encore de calendrier. Il est cree a l'ouverture de sa page de disponibilites.");
+            }
+            throw ex;
         }
-        return profile;
     }
 
-    public GuideAvailabilityView guideAvailability(UUID id, Long requestedProfileId,
-                                                   LocalDateTime start, LocalDateTime end) {
+    public GuideAvailabilityView guideAvailability(UUID id, LocalDateTime start, LocalDateTime end) {
         checkRange(start, end);
         Experience e = experienceService.findVisible(id);
-        Long guideProfileId = profileOf(e, requestedProfileId);
-        AvailabilityDto dto = call(GUIDE_SERVICE,
-                () -> guideClient.checkAvailability(guideProfileId, start.toString(), end.toString()));
-        return new GuideAvailabilityView(summary(e), guideProfileId, start, end, dto.available());
+        AvailabilityDto dto = callGuide(
+                () -> guideClient.checkAvailability(e.getGuideId(), start.toString(), end.toString()));
+        return new GuideAvailabilityView(summary(e), start, end, dto.available());
     }
 
     /**
-     * Owner (or admin) only. guideProfileId optional: the web UI only knows the guide's user UUID.
+     * Owner (or admin) only. guide-service checks that the guide of the experience has a calendar.
      * The remote calls are made BEFORE the transaction, so no database connection waits for the network.
      */
-    public SubmissionResult submit(UUID id, Long guideProfileId) {
+    public SubmissionResult submit(UUID id) {
         Experience e = experienceService.findManageable(id);
         // Same rule as the web app (Submit button on DRAFT only): a rejected experience is first
         // corrected with PUT, which puts it back to DRAFT and clears the rejection reason.
@@ -152,22 +130,20 @@ public class ExperienceIntegrationService {
                     ? " Modifiez-la d'abord : elle repassera en brouillon." : "";
             throw notADraft(e.getStatus(), hint);
         }
-        if (guideProfileId != null) {
-            call(GUIDE_SERVICE, () -> guideClient.getGuide(guideProfileId));
-        }
+        callGuide(() -> guideClient.getGuide(e.getGuideId()));
         ReputationDto rep = reputationOrNewGuide(e.getGuideId());
         if (!reputationOk(rep)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Reputation du guide insuffisante (note moyenne " + rep.averageRating() + ").");
         }
-        return tx.execute(status -> markSubmitted(id, guideProfileId));
+        return tx.execute(status -> markSubmitted(id));
     }
 
     /**
      * One transaction: status, history and outbox event are committed together or not at all. Otherwise a
      * failure in between would leave an experience PENDING_REVIEW that no event ever sends to moderation.
      */
-    private SubmissionResult markSubmitted(UUID id, Long guideProfileId) {
+    private SubmissionResult markSubmitted(UUID id) {
         boolean submitted = experienceRepository.markSubmitted(id) == 1;
         Experience saved = experienceRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Experience introuvable."));
@@ -176,7 +152,7 @@ public class ExperienceIntegrationService {
             throw notADraft(saved.getStatus(), "");
         }
         timeline.record(saved, ExperienceStatus.DRAFT, "Soumission a la moderation");
-        publisher.publishSubmitted(saved, guideProfileId);
+        publisher.publishSubmitted(saved);
         return new SubmissionResult(saved.getId(), saved.getStatus(), "Experience soumise a la moderation.");
     }
 
@@ -185,13 +161,11 @@ public class ExperienceIntegrationService {
                 "Seule une experience en brouillon peut etre soumise (statut actuel : " + current + ")." + hint);
     }
 
-    public BookingReadiness bookingReadiness(UUID id, Long requestedProfileId,
-                                             LocalDateTime start, LocalDateTime end) {
+    public BookingReadiness bookingReadiness(UUID id, LocalDateTime start, LocalDateTime end) {
         checkRange(start, end);
         Experience e = experienceService.findVisible(id);
-        Long guideProfileId = profileOf(e, requestedProfileId);
-        AvailabilityDto availability = call(GUIDE_SERVICE,
-                () -> guideClient.checkAvailability(guideProfileId, start.toString(), end.toString()));
+        AvailabilityDto availability = callGuide(
+                () -> guideClient.checkAvailability(e.getGuideId(), start.toString(), end.toString()));
         ReputationDto rep = reputationOrNewGuide(e.getGuideId());
         boolean repOk = reputationOk(rep);
         boolean published = e.getStatus() == ExperienceStatus.PUBLISHED;

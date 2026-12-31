@@ -15,15 +15,18 @@ import { Review } from '../data-access/models';
 import { StarRating } from './star-rating';
 import { ReportDialog } from './report-dialog';
 import { Avatar } from './avatar';
-import { EmptyIllustration } from './empty-illustration';
+import { EmptyIllustration } from '@shared/ui/empty-illustration';
+import { Unavailable } from '@shared/ui/unavailable';
 
 /** Paginated reviews about one guide (GET /api/reviews?guideId=), with a Report button per review; the guide can also reply. */
 @Component({
   selector: 'app-guide-reviews-table',
-  imports: [DatePipe, FormsModule, MatFormFieldModule, MatInputModule, MatIconModule, MatPaginatorModule, MatButtonModule, StarRating, Avatar, EmptyIllustration],
+  imports: [DatePipe, FormsModule, MatFormFieldModule, MatInputModule, MatIconModule, MatPaginatorModule, MatButtonModule, StarRating, Avatar, EmptyIllustration, Unavailable],
   template: `
     @if (loading()) {
       @for (_ of [1, 2, 3]; track $index) { <div class="ur-skel" style="height: 96px; margin-bottom: 12px"></div> }
+    } @else if (error()) {
+      <app-unavailable title="Reviews unavailable" service="reputation" [error]="error()" (retry)="reload()" />
     } @else if (total() === 0) {
       <app-empty icon="chat_bubble_outline" title="No reviews yet" message="Reviews from travelers will appear here after their experiences." />
     } @else {
@@ -101,6 +104,7 @@ export class GuideReviewsTable {
   protected readonly rows = signal<Review[]>([]);
   protected readonly total = signal(0);
   protected readonly page = signal(0);
+  protected readonly error = signal<unknown>(null);
   protected size = 10;
 
   constructor() {
@@ -110,11 +114,12 @@ export class GuideReviewsTable {
   load(): void {
     this.api.search({ guideId: this.guideId(), page: this.page(), size: this.size })
       .subscribe({
-        next: (p) => { this.rows.set(p.content); this.total.set(p.totalElements); this.loading.set(false); },
-        error: () => this.loading.set(false),
+        next: (p) => { this.rows.set(p.content); this.total.set(p.totalElements); this.error.set(null); this.loading.set(false); },
+        error: (e) => { this.error.set(e); this.loading.set(false); },
       });
   }
 
+  reload(): void { this.loading.set(true); this.load(); }
   onPage(e: PageEvent): void { this.page.set(e.pageIndex); this.size = e.pageSize; this.load(); }
 
   protected details(r: Review): string {

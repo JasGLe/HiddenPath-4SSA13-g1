@@ -13,7 +13,8 @@ import { GuideApplicationsApi } from '../data-access/guide-applications.api';
 import { GuideApplication, GuideApplicationStatus } from '../data-access/models';
 import { applicationStatusTone, label } from '../data-access/levels';
 import { Avatar } from '../ui/avatar';
-import { EmptyIllustration } from '../ui/empty-illustration';
+import { EmptyIllustration } from '@shared/ui/empty-illustration';
+import { Unavailable } from '@shared/ui/unavailable';
 import { GuideDecisionDialog } from './guide-decision-dialog';
 
 const TABS: GuideApplicationStatus[] = ['PENDING', 'APPROVED', 'REJECTED'];
@@ -21,7 +22,7 @@ const TABS: GuideApplicationStatus[] = ['PENDING', 'APPROVED', 'REJECTED'];
 /** GET /api/guide-applications?status= (admin); approve/reject in a dialog. */
 @Component({
   selector: 'app-guide-applications-admin',
-  imports: [DatePipe, RouterLink, MatButtonToggleModule, MatIconModule, MatButtonModule, MatPaginatorModule, PageHeader, StatusChip, Avatar, EmptyIllustration],
+  imports: [DatePipe, RouterLink, MatButtonToggleModule, MatIconModule, MatButtonModule, MatPaginatorModule, PageHeader, StatusChip, Avatar, EmptyIllustration, Unavailable],
   template: `
     <div class="ur-page">
       <app-page-header title="Guide applications" subtitle="Approving gives the guide role in Keycloak and notifies the user" />
@@ -32,6 +33,8 @@ const TABS: GuideApplicationStatus[] = ['PENDING', 'APPROVED', 'REJECTED'];
       </mat-button-toggle-group>
       @if (loading()) {
         <div class="grid">@for (_ of [1, 2, 3]; track $index) { <div class="ur-skel" style="height: 230px"></div> }</div>
+      } @else if (error()) {
+        <div class="ur-card"><app-unavailable title="Guide applications unavailable" service="reputation" [error]="error()" (retry)="load()" /></div>
       } @else if (total() === 0) {
         <div class="ur-card"><app-empty icon="badge" [title]="tabIndex() === 0 ? 'No application waiting' : 'Nothing here'"
              message="New guide applications appear here as soon as travelers apply." /></div>
@@ -94,6 +97,7 @@ export class GuideApplicationsPage implements OnInit {
   protected readonly tone = applicationStatusTone;
   protected readonly pretty = label;
   protected readonly loading = signal(true);
+  protected readonly error = signal<unknown>(null);
   protected readonly counts = signal<Partial<Record<GuideApplicationStatus, number>>>({});
   protected readonly tabIndex = signal(0);
   protected readonly rows = signal<GuideApplication[]>([]);
@@ -108,12 +112,13 @@ export class GuideApplicationsPage implements OnInit {
 
   load(): void {
     this.loading.set(true);
+    this.error.set(null);
     this.api.list({ status: TABS[this.tabIndex()], page: this.page(), size: this.size }).subscribe({
       next: (p) => { this.rows.set(p.content); this.total.set(p.totalElements); this.loading.set(false); },
-      error: () => this.loading.set(false),
+      error: (e) => { this.error.set(e); this.loading.set(false); },
     });
     forkJoin(Object.fromEntries(TABS.map((t) => [t, this.api.list({ status: t, size: 1 }).pipe(map((p) => p.totalElements))])))
-      .subscribe((c) => this.counts.set(c));
+      .subscribe({ next: (c) => this.counts.set(c), error: () => undefined }); // the list above says it
   }
 
   selectTab(i: number): void { this.tabIndex.set(i); this.page.set(0); this.load(); }

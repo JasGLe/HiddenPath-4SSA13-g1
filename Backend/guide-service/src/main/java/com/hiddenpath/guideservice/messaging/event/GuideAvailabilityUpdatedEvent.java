@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 
 public record GuideAvailabilityUpdatedEvent(
         Long guideId,
+        String keycloakId,
         Long slotId,
         LocalDateTime startDateTime,
         LocalDateTime endDateTime,

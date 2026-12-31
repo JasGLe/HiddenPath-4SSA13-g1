@@ -16,7 +16,8 @@ import { ReviewsApi } from '../data-access/reviews.api';
 import { Review } from '../data-access/models';
 import { StarRating } from '../ui/star-rating';
 import { Avatar } from '../ui/avatar';
-import { EmptyIllustration } from '../ui/empty-illustration';
+import { EmptyIllustration } from '@shared/ui/empty-illustration';
+import { Unavailable } from '@shared/ui/unavailable';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -24,10 +25,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 @Component({
   selector: 'app-reviews-admin',
   imports: [DatePipe, RouterLink, FormsModule, MatTableModule, MatPaginatorModule, MatButtonModule, MatFormFieldModule,
-    MatInputModule, MatIconModule, PageHeader, StatusChip, StarRating, Avatar, EmptyIllustration],
+    MatInputModule, MatIconModule, PageHeader, StatusChip, StarRating, Avatar, EmptyIllustration, Unavailable],
   template: `
     <div class="ur-page">
-      <app-page-header title="Reviews" [subtitle]="total() + ' review' + (total() === 1 ? '' : 's')" />
+      <app-page-header title="Reviews" [subtitle]="loading() ? 'Loading…' : error() ? '' : total() + ' review' + (total() === 1 ? '' : 's')" />
       <form class="ur-card filters" (ngSubmit)="apply()">
         <mat-icon class="fi">filter_list</mat-icon>
         <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Guide id</mat-label><input matInput name="guide" [(ngModel)]="guideId" placeholder="UUID"></mat-form-field>
@@ -37,7 +38,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
         @if (invalid()) { <span class="error"><mat-icon>error</mat-icon> Ids must be UUIDs.</span> }
       </form>
       <div class="ur-card ur-table-card">
-        @if (total() === 0) {
+        @if (loading()) {
+          <div class="skel">@for (_ of [1, 2, 3, 4]; track $index) { <div class="ur-skel" style="height: 44px"></div> }</div>
+        } @else if (error()) {
+          <app-unavailable title="Reviews unavailable" service="reputation" [error]="error()" (retry)="reload()" />
+        } @else if (total() === 0) {
           <app-empty icon="reviews" title="No reviews" message="No review matches these filters." />
         } @else {
           <div class="ur-scroll">
@@ -63,6 +68,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   `,
   styles: `
     .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 18px; }
+    .skel { display: flex; flex-direction: column; gap: 12px; padding: 20px; }
     .fi { color: #98a2b3; }
     .error { display: inline-flex; align-items: center; gap: 4px; color: #e02d55; font-size: 13px; }
     .error mat-icon { font-size: 18px; width: 18px; height: 18px; }
@@ -79,6 +85,8 @@ export class ReviewsPage implements OnInit {
   protected readonly rows = signal<Review[]>([]);
   protected readonly total = signal(0);
   protected readonly page = signal(0);
+  protected readonly loading = signal(true);
+  protected readonly error = signal<unknown>(null);
   protected readonly invalid = signal(false);
   protected guideId = '';
   protected experienceId = '';
@@ -96,9 +104,13 @@ export class ReviewsPage implements OnInit {
 
   load(): void {
     this.api.search({ guideId: this.guideId.trim() || null, experienceId: this.experienceId.trim() || null, includeHidden: true, page: this.page(), size: this.size })
-      .subscribe((p) => { this.rows.set(p.content); this.total.set(p.totalElements); });
+      .subscribe({
+        next: (p) => { this.rows.set(p.content); this.total.set(p.totalElements); this.error.set(null); this.loading.set(false); },
+        error: (e) => { this.error.set(e); this.loading.set(false); },
+      });
   }
 
+  reload(): void { this.loading.set(true); this.load(); }
   onPage(e: PageEvent): void { this.page.set(e.pageIndex); this.size = e.pageSize; this.load(); }
 
   async remove(r: Review): Promise<void> {
