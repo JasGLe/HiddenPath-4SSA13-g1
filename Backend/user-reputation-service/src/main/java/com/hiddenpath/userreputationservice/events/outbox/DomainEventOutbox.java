@@ -112,6 +112,8 @@ public class DomainEventOutbox {
         payload.put("applicationId", e.applicationId());
         payload.put("userId", e.userId());
         payload.put("approved", e.approved());
+        // Keycloak id: guide-service creates the calendar of an approved guide under it
+        users.findById(e.userId()).map(User::keycloakUuid).ifPresent(id -> payload.put("guideId", id));
         add(GUIDE_APPLICATION_DECIDED, e.userId(), payload);
     }
 
