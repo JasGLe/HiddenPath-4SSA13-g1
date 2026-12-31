@@ -104,6 +104,8 @@ describe('experience APIs through the gateway', () => {
     expect(experienceErrorMessage(err(401))).toContain('log in');
     expect(experienceErrorMessage(err(403))).toContain('owner');
     expect(experienceErrorMessage(err(404))).toContain('does not exist');
+    const notifications404 = new HttpErrorResponse({ status: 404, url: 'http://localhost:8888/notification-service/api/notifications/mine' });
+    expect(experienceErrorMessage(notifications404)).toBe('Notifications are unavailable for now. Please try again later.');
     expect(experienceErrorMessage(err(503, { message: 'Service guide-service indisponible' }))).toContain('guide-service');
     expect(experienceErrorMessage(err(409, { message: 'conflict!' }))).toBe('conflict!');
   });
