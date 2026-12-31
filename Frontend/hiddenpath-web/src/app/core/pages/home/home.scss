@@ -1,0 +1,9 @@
+/* Shared by the two home pages: a trail map as the header, plain white areas under it. */
+.home { display: flex; flex-direction: column; gap: 20px; max-width: 1280px; margin: 0 auto; }
+.map { padding: 32px 36px 28px; border-radius: 20px; background: #e6eeff url('/contours.svg') right top / cover no-repeat; }
+h1 { margin: 0; font: 800 38px/1.1 Overpass, Roboto, sans-serif; letter-spacing: -0.02em; color: #14275f; text-wrap: balance; }
+.lead { margin: 8px 0 0; font-size: 17px; line-height: 1.5; color: #344054; }
+.area { padding: 24px 28px; border-radius: 14px; background: #fff; border: 1px solid #e1e6f0; }
+h2 { margin: 0; font: 700 21px/1.25 Overpass, Roboto, sans-serif; letter-spacing: -0.01em; color: #14275f; }
+a:focus-visible { outline: 3px solid #2f6bff; outline-offset: 3px; }
+@media (max-width: 600px) { .map { padding: 24px 20px; } .area { padding: 20px; } h1 { font-size: 30px; } }

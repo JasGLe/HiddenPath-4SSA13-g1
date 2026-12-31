@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { PageHeader } from '@shared/ui/page-header';
+import { Unavailable } from '@shared/ui/unavailable';
 import { UsersApi } from '../data-access/users.api';
 import { CurrentUserStore } from '../data-access/current-user.store';
 import { GuideBadges, Reputation, ReputationPoint } from '../data-access/models';
@@ -21,7 +22,7 @@ const LEVEL_ICONS = { NEWCOMER: 'eco', BRONZE: 'military_tech', SILVER: 'workspa
 @Component({
   selector: 'app-guide-reputation',
   imports: [DecimalPipe, RouterLink, MatButtonModule, MatIconModule, PageHeader, TrustLevelBadge, RatingDistribution, ReputationHistory, RequirementList,
-    StatCard, LevelLadder],
+    StatCard, LevelLadder, Unavailable],
   template: `
     <div class="ur-page">
       <app-page-header title="My reputation" subtitle="Your trust level is recomputed after each new review">
@@ -61,7 +62,7 @@ const LEVEL_ICONS = { NEWCOMER: 'eco', BRONZE: 'military_tech', SILVER: 'workspa
         @if (history(); as h) {
           <section class="ur-card ur-pad"><div class="ur-card-head"><h2 class="ur-title">History</h2></div>
             <app-reputation-history [points]="h" /></section>
-        }
+        } @else if (historyError()) { <div class="ur-card"><app-unavailable title="History unavailable" service="reputation" [error]="historyError()" (retry)="loadHistory()" /></div> }
 
         @if (badgeCards(); as cards) {
           <section class="ur-card ur-pad">
@@ -77,7 +78,9 @@ const LEVEL_ICONS = { NEWCOMER: 'eco', BRONZE: 'military_tech', SILVER: 'workspa
             </div>
             <p class="ur-muted ladder-text">Travelers see your earned badges on your profile.</p>
           </section>
-        }
+        } @else if (badgesError()) { <div class="ur-card"><app-unavailable title="Badges unavailable" service="reputation" [error]="badgesError()" (retry)="loadBadges()" /></div> }
+      } @else if (error()) {
+        <div class="ur-card"><app-unavailable title="Your reputation is unavailable" service="reputation" [error]="error()" (retry)="ngOnInit()" /></div>
       } @else {
         <div class="ur-skel" style="height: 220px"></div>
         <div class="ur-grid-12"><div class="ur-skel ur-span-5" style="height: 220px"></div><div class="ur-skel ur-span-7" style="height: 220px"></div></div>
@@ -108,6 +111,9 @@ export class GuideReputationPage implements OnInit {
   protected readonly store = inject(CurrentUserStore);
   protected readonly rep = signal<Reputation | null>(null);
   protected readonly history = signal<ReputationPoint[] | null>(null);
+  protected readonly error = signal<unknown>(null);
+  protected readonly historyError = signal<unknown>(null);
+  protected readonly badgesError = signal<unknown>(null);
   private readonly guideBadges = signal<GuideBadges | null>(null);
   protected readonly badgeCards = computed(() => {
     const r = this.rep(), g = this.guideBadges();
@@ -136,8 +142,19 @@ export class GuideReputationPage implements OnInit {
     .map((l) => `${label(l.level)}: ${l.minReviews} reviews, avg ${l.minAverage}, ${l.minExperiences} exp.`).join(' · ');
 
   ngOnInit(): void {
-    this.api.reputation(this.store.id()!).subscribe((r) => this.rep.set(r));
-    this.api.reputationHistory(this.store.id()!).subscribe({ next: (h) => this.history.set(h), error: () => undefined });
-    this.api.guideBadges(this.store.id()!).subscribe({ next: (b) => this.guideBadges.set(b), error: () => undefined });
+    this.error.set(null);
+    this.api.reputation(this.store.id()!).subscribe({ next: (r) => this.rep.set(r), error: (e) => this.error.set(e) });
+    this.loadHistory();
+    this.loadBadges();
+  }
+
+  loadHistory(): void {
+    this.historyError.set(null);
+    this.api.reputationHistory(this.store.id()!).subscribe({ next: (h) => this.history.set(h), error: (e) => this.historyError.set(e) });
+  }
+
+  loadBadges(): void {
+    this.badgesError.set(null);
+    this.api.guideBadges(this.store.id()!).subscribe({ next: (b) => this.guideBadges.set(b), error: (e) => this.badgesError.set(e) });
   }
 }

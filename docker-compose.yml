@@ -114,7 +114,7 @@ services:
   #   image: <dockerhub-user>/hiddenpath-booking:1.0.0
   #   build: ./Backend/booking-service
   #   depends_on: { postgres-booking: { condition: service_healthy }, eureka-1: { condition: service_healthy } }
-  # experience-service, guide-service, itinerary-service, notification-service (uses mongodb): same pattern.
+  # itinerary-service: same pattern.
 
   postgres-experience:
     image: postgres:17
@@ -163,6 +163,49 @@ services:
       start_period: 60s
     depends_on:
       postgres-experience:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-1:
+        condition: service_healthy
+      eureka-2:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+  # ---------- Guide & availability ----------
+  postgres-guide:
+    image: postgres:17
+    container_name: hiddenpath-postgres-guide
+    restart: unless-stopped
+    networks: [hiddenpath-net]
+    environment:
+      POSTGRES_DB: guide_db
+      POSTGRES_USER: hiddenpath
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    ports:
+      - "${GUIDE_DB_PORT:-5436}:5432"
+    volumes:
+      - guide_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hiddenpath -d guide_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # One instance, only reached through the gateway: http://localhost:8888/guide-service/api/v1/guides
+  guide-service:
+    <<: *java-service
+    image: ${DOCKERHUB_USER:-jasserr}/hiddenpath-guide-service:${GUIDE_TAG:-${TAG:-1.0.0}}
+    build: ./Backend/guide-service
+    container_name: hiddenpath-guide-service
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD}
+      RABBITMQ_USERNAME: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      JAVA_OPTS: -Xmx256m
+    depends_on:
+      postgres-guide:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
@@ -277,6 +320,7 @@ volumes:
   user_reputation_logs:
   experience_pgdata:
   experience_logs:
+  guide_pgdata:
   notification_logs:
   eureka_logs:
   gateway_logs:

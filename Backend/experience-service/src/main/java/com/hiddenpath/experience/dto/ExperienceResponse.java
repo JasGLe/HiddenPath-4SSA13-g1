@@ -20,8 +20,7 @@ public record ExperienceResponse(
         String categoryName,
         String coverImageUrl,
         List<ExperienceImageResponse> images,
-        String rejectionReason,
-        Long guideProfileId
+        String rejectionReason
 ) {
     public ExperienceResponse(
             UUID id,
@@ -36,6 +35,6 @@ public record ExperienceResponse(
             UUID categoryId
     ) {
         this(id, guideId, title, description, price, durationMinutes,
-                maxParticipants, city, status, categoryId, null, null, List.of(), null, null);
+                maxParticipants, city, status, categoryId, null, null, List.of(), null);
     }
 }

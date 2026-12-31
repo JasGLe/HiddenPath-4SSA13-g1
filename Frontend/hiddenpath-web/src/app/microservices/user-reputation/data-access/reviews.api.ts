@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { cleanParams, Page, serviceUrl } from '@core/http/gateway';
+import { pageShowsOutage } from '@core/http/outage';
 import { PageQuery, Review, ReviewCreateRequest } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -16,7 +17,7 @@ export class ReviewsApi {
   /** includeHidden only works for an admin, or for the author on their own list. */
   search(filter: { experienceId?: string | null; guideId?: string | null; authorId?: string | null; includeHidden?: boolean } & PageQuery):
       Observable<Page<Review>> {
-    return this.http.get<Page<Review>>(this.base, { params: cleanParams(filter) });
+    return this.http.get<Page<Review>>(this.base, { params: cleanParams(filter), context: pageShowsOutage() });
   }
 
   /** Reviewed guide only: writes or replaces the public reply. */

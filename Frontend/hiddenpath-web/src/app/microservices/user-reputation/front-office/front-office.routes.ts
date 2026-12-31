@@ -8,6 +8,7 @@ import { profileGuard } from '../data-access/profile.guard';
 export const FRONT_ROUTES: Routes = [
   { path: 'onboarding', loadComponent: () => import('./onboarding.page').then((m) => m.OnboardingPage) },
   { path: 'blocked', loadComponent: () => import('./account-blocked.page').then((m) => m.AccountBlockedPage) },
+  { path: 'unavailable', loadComponent: () => import('./account-unavailable.page').then((m) => m.AccountUnavailablePage) },
   {
     path: '',
     canActivate: [profileGuard],

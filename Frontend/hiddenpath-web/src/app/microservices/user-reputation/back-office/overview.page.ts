@@ -1,7 +1,7 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { forkJoin, map } from 'rxjs';
+import { forkJoin, map, of, switchMap, tap } from 'rxjs';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -12,20 +12,21 @@ import { ReportsApi } from '../data-access/reports.api';
 import { ReviewsApi } from '../data-access/reviews.api';
 import { GuideApplicationsApi } from '../data-access/guide-applications.api';
 import { AppealsApi } from '../data-access/appeals.api';
-import { Report, Review } from '../data-access/models';
+import { Report, Review, UserStatus } from '../data-access/models';
 import { label, reportStatusTone, TRUST_LEVELS } from '../data-access/levels';
 import { StatCard, Tone } from '../ui/stat-card';
 import { DonutChart, DonutSlice } from '../ui/donut-chart';
-import { EmptyIllustration } from '../ui/empty-illustration';
+import { EmptyIllustration } from '@shared/ui/empty-illustration';
+import { Unavailable } from '@shared/ui/unavailable';
 import { TRUST_LEVEL_COLORS } from '../ui/level-badges';
 import { ReportDecisionDialog } from './report-decision-dialog';
 
-interface Kpi { icon: string; label: string; value: number; tone: Tone; link: string; queryParams?: Record<string, string>; hint?: string; }
+interface Kpi { icon: string; label: string; value: number | null; tone: Tone; link: string; queryParams?: Record<string, string>; hint?: string; }
 interface FeedItem { icon: string; text: string; sub: string; date: string; tone: Tone; }
 
 @Component({
   selector: 'app-reputation-overview',
-  imports: [DatePipe, RouterLink, MatIconModule, MatButtonModule, StatusChip, StatCard, DonutChart, EmptyIllustration],
+  imports: [DatePipe, RouterLink, MatIconModule, MatButtonModule, StatusChip, StatCard, DonutChart, EmptyIllustration, Unavailable],
   template: `
     <div class="ur-page">
       <section class="ur-hero hero">
@@ -33,25 +34,28 @@ interface FeedItem { icon: string; text: string; sub: string; date: string; tone
           <span class="ur-kicker">{{ today | date: 'EEEE d MMMM' }}</span>
           <h1>{{ greeting() }}, {{ firstName() }}</h1>
           <p>
-            @if (!loaded()) { Loading the moderation overview… }
+            @if (error()) { The moderation overview could not be loaded. }
+            @else if (attention() === null) { Loading the moderation overview… }
             @else if (attention() === 0) { Everything is calm. No report, guide application or appeal is waiting. }
             @else { <b>{{ attention() }}</b> item{{ attention() === 1 ? '' : 's' }} need your attention today. }
           </p>
         </div>
         <div class="hero-actions">
-          <a mat-flat-button routerLink="../reports" [queryParams]="{ status: 'PENDING' }"><mat-icon>flag</mat-icon> Review reports</a>
-          <a mat-stroked-button routerLink="../guide-applications"><mat-icon>badge</mat-icon> Applications</a>
+          <a mat-flat-button routerLink="/admin/reputation/reports" [queryParams]="{ status: 'PENDING' }"><mat-icon>flag</mat-icon> Review reports</a>
+          <a mat-stroked-button routerLink="/admin/reputation/guide-applications"><mat-icon>badge</mat-icon> Applications</a>
         </div>
       </section>
 
-      <div class="kpis ur-stagger">
-        @if (loaded()) {
-          @for (k of kpis(); track k.label) {
+      @if (error()) {
+        <div class="ur-card"><app-unavailable title="Moderation overview unavailable" service="reputation" [error]="error()" (retry)="load()" /></div>
+      } @else {
+      <div class="kpis">
+        @for (k of kpis(); track k.label) {
+          @if (k.value === null) { <div class="ur-skel" style="height: 142px"></div> }
+          @else {
             <app-stat-card [icon]="k.icon" [label]="k.label" [value]="k.value" [tone]="k.tone" [hint]="k.hint"
                            [link]="k.link" [queryParams]="k.queryParams ?? null" />
           }
-        } @else {
-          @for (_ of [1, 2, 3, 4, 5, 6, 7]; track $index) { <div class="ur-skel" style="height: 142px"></div> }
         }
       </div>
 
@@ -63,7 +67,7 @@ interface FeedItem { icon: string; text: string; sub: string; date: string; tone
         </section>
 
         <section class="ur-card ur-pad ur-span-7">
-          <div class="ur-card-head"><h2 class="ur-title">Recent activity</h2><a mat-button routerLink="../reviews">All reviews</a></div>
+          <div class="ur-card-head"><h2 class="ur-title">Recent activity</h2><a mat-button routerLink="/admin/reputation/reviews">All reviews</a></div>
           @if (!feedLoaded()) {
             @for (_ of [1, 2, 3, 4]; track $index) { <div class="ur-skel" style="height: 44px; margin-bottom: 10px"></div> }
           } @else if (feed().length === 0) {
@@ -85,8 +89,10 @@ interface FeedItem { icon: string; text: string; sub: string; date: string; tone
 
         <section class="ur-card ur-span-8 queue">
           <div class="ur-card-head ur-pad head"><h2 class="ur-title">Moderation queue</h2>
-            <a mat-button routerLink="../reports">Open reports</a></div>
-          @if (latestReports().length) {
+            <a mat-button routerLink="/admin/reputation/reports">Open reports</a></div>
+          @if (!feedLoaded()) {
+            <div class="ur-pad"><div class="ur-skel" style="height: 120px"></div></div>
+          } @else if (latestReports().length) {
             <ul class="queue-list">
               @for (r of latestReports(); track r.id) {
                 <li (click)="open(r)" (keydown.enter)="open(r)" tabindex="0">
@@ -116,6 +122,7 @@ interface FeedItem { icon: string; text: string; sub: string; date: string; tone
           }
         </section>
       </div>
+      }
     </div>
   `,
   styles: `
@@ -154,19 +161,43 @@ export class OverviewPage implements OnInit {
   protected readonly reportTone = reportStatusTone;
   protected readonly today = new Date();
 
-  protected readonly loaded = signal(false);
+  protected readonly error = signal<unknown>(null);
   protected readonly feedLoaded = signal(false);
-  protected readonly kpis = signal<Kpi[]>([]);
-  protected readonly attention = signal(0);
+  /** null until the call that gives the number has answered: each card appears on its own. */
+  private readonly userCounts = signal<{ total: number; active: number; suspended: number; banned: number } | null>(null);
+  private readonly pending = signal<number | null>(null);
+  private readonly applications = signal<number | null>(null);
+  private readonly appeals = signal<number | null>(null);
+
+  protected readonly attention = computed(() => {
+    const [p, a, s] = [this.pending(), this.applications(), this.appeals()];
+    return p === null || a === null || s === null ? null : p + a + s;
+  });
+
+  protected readonly kpis = computed<Kpi[]>(() => {
+    const u = this.userCounts();
+    const base = '/admin/reputation';
+    const activePct = u?.total ? Math.round((u.active / u.total) * 100) : 0;
+    return [
+      { icon: 'group', label: 'Total users', value: u && u.total, tone: 'blue', link: `${base}/users` },
+      { icon: 'verified_user', label: 'Active users', value: u && u.active, tone: 'green', link: `${base}/users`, queryParams: { status: 'ACTIVE' }, hint: `${activePct}% of all users` },
+      { icon: 'flag', label: 'Pending reports', value: this.pending(), tone: 'amber', link: `${base}/reports`, queryParams: { status: 'PENDING' }, hint: this.pending() ? 'Needs review' : undefined },
+      { icon: 'badge', label: 'Guide applications', value: this.applications(), tone: 'violet', link: `${base}/guide-applications`, hint: this.applications() ? 'Waiting for you' : undefined },
+      { icon: 'gavel', label: 'Suspension appeals', value: this.appeals(), tone: 'amber', link: `${base}/appeals`, hint: this.appeals() ? 'Waiting for you' : undefined },
+      { icon: 'person_off', label: 'Suspended', value: u && u.suspended, tone: 'orange', link: `${base}/users`, queryParams: { status: 'SUSPENDED' } },
+      { icon: 'block', label: 'Banned', value: u && u.banned, tone: 'rose', link: `${base}/users`, queryParams: { status: 'BANNED' } },
+    ];
+  });
+
   protected readonly trustDist = signal<DonutSlice[] | null>(null);
   protected readonly latestReports = signal<Report[]>([]);
   private readonly latestReviews = signal<Review[]>([]);
   private readonly resolvedReports = signal<Report[]>([]);
 
   protected readonly quickActions: { icon: string; label: string; sub: string; tone: Tone; link: string; queryParams?: Record<string, string> }[] = [
-    { icon: 'flag', label: 'Pending reports', sub: 'Confirm or reject', tone: 'amber', link: '../reports', queryParams: { status: 'PENDING' } },
-    { icon: 'person_off', label: 'Suspended users', sub: 'Lift or ban', tone: 'orange', link: '../users', queryParams: { status: 'SUSPENDED' } },
-    { icon: 'rate_review', label: 'All reviews', sub: 'Search and moderate', tone: 'violet', link: '../reviews' },
+    { icon: 'flag', label: 'Pending reports', sub: 'Confirm or reject', tone: 'amber', link: '/admin/reputation/reports', queryParams: { status: 'PENDING' } },
+    { icon: 'person_off', label: 'Suspended users', sub: 'Lift or ban', tone: 'orange', link: '/admin/reputation/users', queryParams: { status: 'SUSPENDED' } },
+    { icon: 'rate_review', label: 'All reviews', sub: 'Search and moderate', tone: 'violet', link: '/admin/reputation/reviews' },
   ];
 
   protected readonly firstName = computed(() => this.auth.displayName().split(' ')[0] || 'admin');
@@ -191,43 +222,32 @@ export class OverviewPage implements OnInit {
 
   protected pretty(v: string): string { return label(v); }
 
-  ngOnInit(): void {
-    const total = map((p: { totalElements: number }) => p.totalElements);
-    forkJoin({
-      totalUsers: this.users.list({ size: 1 }).pipe(total),
-      activeUsers: this.users.list({ status: 'ACTIVE', size: 1 }).pipe(total),
-      pending: this.reportsApi.list({ status: 'PENDING', size: 1 }).pipe(total),
-      applications: this.applicationsApi.list({ status: 'PENDING', size: 1 }).pipe(total),
-      appeals: this.appealsApi.list({ status: 'PENDING', size: 1 }).pipe(total),
-      suspended: this.users.list({ status: 'SUSPENDED', size: 1 }).pipe(total),
-      banned: this.users.list({ status: 'BANNED', size: 1 }).pipe(total),
-    }).subscribe((k) => {
-      const activePct = k.totalUsers ? Math.round((k.activeUsers / k.totalUsers) * 100) : 0;
-      this.kpis.set([
-        { icon: 'group', label: 'Total users', value: k.totalUsers, tone: 'blue', link: '../users' },
-        { icon: 'verified_user', label: 'Active users', value: k.activeUsers, tone: 'green', link: '../users', queryParams: { status: 'ACTIVE' }, hint: `${activePct}% of all users` },
-        { icon: 'flag', label: 'Pending reports', value: k.pending, tone: 'amber', link: '../reports', queryParams: { status: 'PENDING' }, hint: k.pending ? 'Needs review' : undefined },
-        { icon: 'badge', label: 'Guide applications', value: k.applications, tone: 'violet', link: '../guide-applications', hint: k.applications ? 'Waiting for you' : undefined },
-        { icon: 'gavel', label: 'Suspension appeals', value: k.appeals, tone: 'amber', link: '../appeals', hint: k.appeals ? 'Waiting for you' : undefined },
-        { icon: 'person_off', label: 'Suspended', value: k.suspended, tone: 'orange', link: '../users', queryParams: { status: 'SUSPENDED' } },
-        { icon: 'block', label: 'Banned', value: k.banned, tone: 'rose', link: '../users', queryParams: { status: 'BANNED' } },
-      ]);
-      this.attention.set(k.pending + k.applications + k.appeals);
-      this.loaded.set(true);
-    });
+  ngOnInit(): void { this.load(); }
 
-    this.users.list({ size: 200 }).subscribe((p) => {
+  /** 6 calls. The page needs all of them, so the first one that fails replaces it with the unavailable card. */
+  load(): void {
+    this.error.set(null);
+    const error = (e: unknown) => this.error.set(e);
+
+    this.users.list({ size: 200 }).pipe(switchMap((p) => {
       const counts = new Map(TRUST_LEVELS.map((t) => [t.level, 0]));
       for (const u of p.content) counts.set(u.trustLevel, (counts.get(u.trustLevel) ?? 0) + 1);
       this.trustDist.set(TRUST_LEVELS.map((t) => ({ label: label(t.level), value: counts.get(t.level) ?? 0, color: TRUST_LEVEL_COLORS[t.level] })));
-    });
 
-    this.loadFeed();
-  }
+      // every user is in the answer: count here instead of asking once per status
+      const complete = p.content.length >= p.totalElements;
+      const count = (status: UserStatus) => complete
+        ? of(p.content.filter((u) => u.status === status).length)
+        : this.users.list({ status, size: 1 }).pipe(map((x) => x.totalElements));
+      return forkJoin({ total: of(p.totalElements), active: count('ACTIVE'), suspended: count('SUSPENDED'), banned: count('BANNED') });
+    })).subscribe({ next: (c) => this.userCounts.set(c), error });
 
-  private loadFeed(): void {
+    this.applicationsApi.list({ status: 'PENDING', size: 1 }).subscribe({ next: (p) => this.applications.set(p.totalElements), error });
+    this.appealsApi.list({ status: 'PENDING', size: 1 }).subscribe({ next: (p) => this.appeals.set(p.totalElements), error });
+
+    const pending = this.reportsApi.list({ status: 'PENDING', size: 5 }).pipe(tap((p) => this.pending.set(p.totalElements)));
     forkJoin({
-      pending: this.reportsApi.list({ status: 'PENDING', size: 5 }),
+      pending,
       reviews: this.reviewsApi.search({ size: 5, sort: 'createdAt,desc' }),
       resolved: this.reportsApi.list({ status: 'RESOLVED', size: 3 }),
     }).subscribe({
@@ -237,12 +257,12 @@ export class OverviewPage implements OnInit {
         this.resolvedReports.set(f.resolved.content);
         this.feedLoaded.set(true);
       },
-      error: () => this.feedLoaded.set(true),
+      error,
     });
   }
 
   protected open(r: Report): void {
     this.dialog.open(ReportDecisionDialog, { data: r, panelClass: 'ur-dialog' })
-      .afterClosed().subscribe((changed) => { if (changed) this.ngOnInit(); });
+      .afterClosed().subscribe((changed) => { if (changed) this.load(); });
   }
 }

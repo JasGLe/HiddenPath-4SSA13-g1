@@ -4,12 +4,15 @@ import com.hiddenpath.guideservice.dto.AvailabilityCheckResponse;
 import com.hiddenpath.guideservice.dto.AvailabilitySlotRequest;
 import com.hiddenpath.guideservice.dto.AvailabilitySlotResponse;
 import com.hiddenpath.guideservice.entity.AvailabilitySlot;
+import com.hiddenpath.guideservice.security.GuideAccess;
 import com.hiddenpath.guideservice.service.AvailabilityManagementService;
+import com.hiddenpath.guideservice.service.GuideManagementService;
 
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
@@ -19,17 +22,26 @@ import java.time.LocalDateTime;
 public class AvailabilityController {
 
     private final AvailabilityManagementService availabilityManagementService;
+    private final GuideAccess guideAccess;
+    private final GuideManagementService guides;
 
     public AvailabilityController(
-            AvailabilityManagementService availabilityManagementService) {
+            AvailabilityManagementService availabilityManagementService,
+            GuideAccess guideAccess,
+            GuideManagementService guides) {
         this.availabilityManagementService = availabilityManagementService;
+        this.guideAccess = guideAccess;
+        this.guides = guides;
     }
 
     // Add an availability slot
     @PostMapping("/slots")
     public ResponseEntity<AvailabilitySlotResponse> addAvailabilitySlot(
-            @PathVariable Long guideId,
-            @Valid @RequestBody AvailabilitySlotRequest request) {
+            @PathVariable String guideId,
+            @Valid @RequestBody AvailabilitySlotRequest request,
+            Authentication authentication) {
+
+        Long id = guideAccess.manageable(guideId, authentication).getId();
 
         AvailabilitySlot slot = new AvailabilitySlot();
         slot.setStartDateTime(request.getStartDateTime());
@@ -37,7 +49,7 @@ public class AvailabilityController {
         slot.setStatus(request.getStatus());
 
         AvailabilitySlot savedSlot =
-                availabilityManagementService.addAvailabilitySlot(guideId, slot);
+                availabilityManagementService.addAvailabilitySlot(id, slot);
 
         AvailabilitySlotResponse response = new AvailabilitySlotResponse(
                 savedSlot.getId(),
@@ -52,7 +64,7 @@ public class AvailabilityController {
     // Check guide availability for a requested period
     @GetMapping("/check")
     public ResponseEntity<AvailabilityCheckResponse> checkAvailability(
-            @PathVariable Long guideId,
+            @PathVariable String guideId,
 
             @RequestParam
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
@@ -63,7 +75,7 @@ public class AvailabilityController {
             LocalDateTime requestedEnd) {
 
         boolean available = availabilityManagementService.checkAvailability(
-                guideId,
+                guides.getGuide(guideId).getId(),
                 requestedStart,
                 requestedEnd
         );

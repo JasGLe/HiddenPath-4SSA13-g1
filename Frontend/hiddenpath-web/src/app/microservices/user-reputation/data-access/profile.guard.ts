@@ -1,9 +1,9 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import { CanActivateFn, RedirectCommand, Router } from '@angular/router';
 import { CurrentUserStore } from './current-user.store';
 
-/** Needs a HiddenPath profile: none yet -> onboarding, suspended/banned -> blocked page. */
-export const profileGuard: CanActivateFn = async () => {
+/** Needs a HiddenPath profile: none yet -> onboarding, suspended/banned -> blocked page, service down -> unavailable page. */
+export const profileGuard: CanActivateFn = async (_route, target) => {
   const router = inject(Router);
   try {
     const state = await inject(CurrentUserStore).load();
@@ -11,6 +11,8 @@ export const profileGuard: CanActivateFn = async () => {
     if (state === 'blocked') return router.parseUrl('/app/account/blocked');
     return true;
   } catch {
-    return false; // error toast already shown by the interceptor
+    // the address stays the one that was asked for, so a reload tries it again
+    const page = router.createUrlTree(['/app/account/unavailable'], { queryParams: { from: target.url } });
+    return new RedirectCommand(page, { skipLocationChange: true });
   }
 };
