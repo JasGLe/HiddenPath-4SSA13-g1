@@ -143,6 +143,7 @@ services:
       EUREKA_INSTANCE_HOSTNAME: booking-service
       KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/hiddenpath
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/hiddenpath/protocol/openid-connect/certs
+      JAVA_TOOL_OPTIONS: -Xmx256m
     depends_on:
       postgres-booking:
         condition: service_healthy
