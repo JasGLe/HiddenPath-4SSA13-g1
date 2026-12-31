@@ -15,7 +15,8 @@ import { AppealsApi } from '../data-access/appeals.api';
 import { Appeal, AppealStatus } from '../data-access/models';
 import { applicationStatusTone, label } from '../data-access/levels';
 import { Avatar } from '../ui/avatar';
-import { EmptyIllustration } from '../ui/empty-illustration';
+import { EmptyIllustration } from '@shared/ui/empty-illustration';
+import { Unavailable } from '@shared/ui/unavailable';
 
 const TABS: AppealStatus[] = ['PENDING', 'ACCEPTED', 'REJECTED'];
 
@@ -23,7 +24,7 @@ const TABS: AppealStatus[] = ['PENDING', 'ACCEPTED', 'REJECTED'];
 @Component({
   selector: 'app-appeals-admin',
   imports: [DatePipe, FormsModule, RouterLink, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatIconModule, MatInputModule,
-    MatPaginatorModule, PageHeader, StatusChip, Avatar, EmptyIllustration],
+    MatPaginatorModule, PageHeader, StatusChip, Avatar, EmptyIllustration, Unavailable],
   template: `
     <div class="ur-page">
       <app-page-header title="Suspension appeals" subtitle="Accepting reactivates the account and notifies the user" />
@@ -32,6 +33,8 @@ const TABS: AppealStatus[] = ['PENDING', 'ACCEPTED', 'REJECTED'];
       </mat-button-toggle-group>
       @if (loading()) {
         <div class="grid">@for (_ of [1, 2, 3]; track $index) { <div class="ur-skel" style="height: 230px"></div> }</div>
+      } @else if (error()) {
+        <div class="ur-card"><app-unavailable title="Suspension appeals unavailable" service="reputation" [error]="error()" (retry)="load()" /></div>
       } @else if (total() === 0) {
         <div class="ur-card"><app-empty icon="gavel" [title]="tab() === 'PENDING' ? 'No appeal waiting' : 'Nothing here'"
              message="Appeals from suspended users appear here." /></div>
@@ -88,6 +91,7 @@ export class AppealsPage implements OnInit {
   protected readonly tone = applicationStatusTone;
   protected readonly pretty = label;
   protected readonly loading = signal(true);
+  protected readonly error = signal<unknown>(null);
   protected readonly busy = signal(false);
   protected readonly tab = signal<AppealStatus>('PENDING');
   protected readonly rows = signal<Appeal[]>([]);
@@ -100,9 +104,10 @@ export class AppealsPage implements OnInit {
 
   load(): void {
     this.loading.set(true);
+    this.error.set(null);
     this.api.list({ status: this.tab(), page: this.page(), size: this.size }).subscribe({
       next: (p) => { this.rows.set(p.content); this.total.set(p.totalElements); this.loading.set(false); },
-      error: () => this.loading.set(false),
+      error: (e) => { this.error.set(e); this.loading.set(false); },
     });
   }
 

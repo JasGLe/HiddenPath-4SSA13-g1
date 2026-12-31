@@ -64,7 +64,7 @@ AMQP properties: `content_type=application/json`, `delivery_mode=2` (persistent)
 | `user.status-changed.v1` | admin change or auto-suspension | `userId`, `previousStatus`, `newStatus` (ACTIVE/SUSPENDED/BANNED), `trigger` (ADMIN/AUTO_REPORT_THRESHOLD), `confirmedReports` (auto-suspension: number of different reporters) |
 | `guide.suspended.v1` | a guide is suspended or banned (admin or auto-suspension), with `user.status-changed.v1` | `guideId` (**Keycloak id**), `userId` (`User.id`), `reason` |
 | `guide.trust-level-changed.v1` | trust level recomputed and changed | `guideId`, `previousLevel`, `newLevel`, `direction` (UPGRADE/DOWNGRADE), `totalReviews`, `averageRating`, `publishedExperiences` |
-| `guide.application-decided.v1` | admin approves/rejects a guide application | `applicationId`, `userId`, `approved` |
+| `guide.application-decided.v1` | admin approves/rejects a guide application | `applicationId`, `userId`, `approved`, `guideId` (Keycloak id) |
 | `review.created.v1` | review saved | `reviewId`, `experienceId`, `guideId`, `authorId`, `rating` |
 | `review.deleted.v1` | review deleted by its author or an admin | `reviewId`, `experienceId`, `guideId`, `authorId` |
 | `review.hidden.v1` | an admin confirmed a report on the review: no longer shown or counted | same as `review.deleted.v1` |

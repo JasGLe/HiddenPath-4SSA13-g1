@@ -170,6 +170,7 @@ class DomainEventOutboxTest {
 
     @Test
     void userCreated_and_guideApplicationDecided() {
+        userExists();
         outbox.onUserCreated(new UserCreatedEvent(userId));
         outbox.onGuideApplicationDecided(new GuideApplicationDecidedEvent(UUID.randomUUID(), userId, true, "note"));
 
@@ -177,6 +178,7 @@ class DomainEventOutboxTest {
         verify(repository, times(2)).save(captor.capture());
         assertThat(captor.getAllValues()).extracting(OutboxEvent::getRoutingKey)
                 .containsExactly("user.created.v1", "guide.application-decided.v1");
-        assertThat(captor.getAllValues().get(1).getEnvelope()).contains("\"approved\":true").doesNotContain("note");
+        assertThat(captor.getAllValues().get(1).getEnvelope()).contains("\"approved\":true",
+                "\"guideId\":\"" + keycloakId + "\"").doesNotContain("note");
     }
 }

@@ -13,10 +13,10 @@ public class Guide {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
-    private Long userId;
-
-    private String profil;
+    // "sub" of the guide's Keycloak account, the same id experience-service stores as guideId.
+    // The profile itself (name, bio...) belongs to user-reputation-service.
+    @Column(nullable = false, unique = true, updatable = false)
+    private String keycloakId;
 
     // A guide can speak multiple languages
     @ManyToMany
@@ -61,20 +61,12 @@ public class Guide {
         return id;
     }
 
-    public Long getUserId() {
-        return userId;
+    public String getKeycloakId() {
+        return keycloakId;
     }
 
-    public void setUserId(Long userId) {
-        this.userId = userId;
-    }
-
-    public String getProfil() {
-        return profil;
-    }
-
-    public void setProfil(String profil) {
-        this.profil = profil;
+    public void setKeycloakId(String keycloakId) {
+        this.keycloakId = keycloakId;
     }
 
     public List<Language> getLanguages() {

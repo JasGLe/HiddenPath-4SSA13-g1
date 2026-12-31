@@ -75,7 +75,7 @@ export class ReportDecisionDialog {
   protected note = '';
 
   constructor() {
-    if (this.r.targetType === 'USER') inject(UsersApi).getById(this.r.targetId).subscribe((u) => this.target.set(u));
+    if (this.r.targetType === 'USER') inject(UsersApi).getById(this.r.targetId).subscribe({ next: (u) => this.target.set(u), error: () => undefined }); // the id is shown instead
   }
 
   decide(status: ReportStatus): void {

@@ -7,7 +7,8 @@ import { PageHeader } from '@shared/ui/page-header';
 import { UsersApi } from '../data-access/users.api';
 import { ReviewableExperience } from '../data-access/models';
 import { ReviewDialog } from '../ui/review-dialog';
-import { EmptyIllustration } from '../ui/empty-illustration';
+import { EmptyIllustration } from '@shared/ui/empty-illustration';
+import { Unavailable } from '@shared/ui/unavailable';
 
 const COVERS = [
   'linear-gradient(135deg, #6d9bff, #7a4cf0)', 'linear-gradient(135deg, #ffb35c, #ff6a88)',
@@ -17,12 +18,14 @@ const COVERS = [
 /** GET /api/users/me/reviewable-experiences -> review dialog -> POST /api/reviews */
 @Component({
   selector: 'app-to-review',
-  imports: [DatePipe, MatIconModule, MatButtonModule, PageHeader, EmptyIllustration],
+  imports: [DatePipe, MatIconModule, MatButtonModule, PageHeader, EmptyIllustration, Unavailable],
   template: `
     <div class="ur-page">
       <app-page-header title="Experiences to review" subtitle="Completed, still published, and not reviewed yet" />
       @if (loading()) {
         <div class="grid">@for (_ of [1, 2, 3]; track $index) { <div class="ur-skel" style="height: 240px"></div> }</div>
+      } @else if (error()) {
+        <div class="ur-card"><app-unavailable title="Experiences to review unavailable" service="reputation" needs="booking" [error]="error()" (retry)="ngOnInit()" /></div>
       } @else if (items().length === 0) {
         <div class="ur-card"><app-empty icon="celebration" title="You're all caught up"
           message="Nothing left to review. Thanks for helping other travelers find great guides!" /></div>
@@ -65,11 +68,14 @@ export class ToReviewPage implements OnInit {
   private readonly dialog = inject(MatDialog);
   protected readonly items = signal<ReviewableExperience[]>([]);
   protected readonly loading = signal(true);
+  protected readonly error = signal<unknown>(null);
 
   ngOnInit(): void {
+    this.loading.set(true);
+    this.error.set(null);
     this.api.reviewableExperiences().subscribe({
       next: (list) => { this.items.set(list); this.loading.set(false); },
-      error: () => this.loading.set(false),
+      error: (e) => { this.error.set(e); this.loading.set(false); },
     });
   }
 

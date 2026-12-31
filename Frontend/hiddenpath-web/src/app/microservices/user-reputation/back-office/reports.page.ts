@@ -12,7 +12,8 @@ import { StatusChip } from '@shared/ui/status-chip';
 import { ReportsApi } from '../data-access/reports.api';
 import { Report, ReportStatus } from '../data-access/models';
 import { label, reportStatusTone } from '../data-access/levels';
-import { EmptyIllustration } from '../ui/empty-illustration';
+import { EmptyIllustration } from '@shared/ui/empty-illustration';
+import { Unavailable } from '@shared/ui/unavailable';
 import { ReportDecisionDialog } from './report-decision-dialog';
 
 const TABS: ReportStatus[] = ['PENDING', 'IN_REVIEW', 'RESOLVED', 'REJECTED'];
@@ -20,7 +21,7 @@ const TABS: ReportStatus[] = ['PENDING', 'IN_REVIEW', 'RESOLVED', 'REJECTED'];
 /** GET /api/reports?status= (admin), one tab per status. */
 @Component({
   selector: 'app-reports-admin',
-  imports: [DatePipe, MatButtonToggleModule, MatIconModule, MatTableModule, MatPaginatorModule, MatButtonModule, PageHeader, StatusChip, EmptyIllustration],
+  imports: [DatePipe, MatButtonToggleModule, MatIconModule, MatTableModule, MatPaginatorModule, MatButtonModule, PageHeader, StatusChip, EmptyIllustration, Unavailable],
   template: `
     <div class="ur-page">
       <app-page-header title="Reports" subtitle="Reports sent by travelers and guides about users and reviews" />
@@ -32,6 +33,8 @@ const TABS: ReportStatus[] = ['PENDING', 'IN_REVIEW', 'RESOLVED', 'REJECTED'];
       <div class="ur-card ur-table-card">
         @if (loading()) {
           <div class="skel">@for (_ of [1, 2, 3, 4]; track $index) { <div class="ur-skel" style="height: 44px"></div> }</div>
+        } @else if (error()) {
+          <app-unavailable title="Reports unavailable" service="reputation" [error]="error()" (retry)="load()" />
         } @else if (total() === 0) {
           <app-empty [icon]="tabIndex() === 0 ? 'task_alt' : 'flag'" [title]="tabIndex() === 0 ? 'All caught up' : 'Nothing here'"
                      [message]="tabIndex() === 0 ? 'No report is waiting for a decision.' : 'No report with this status.'" />
@@ -74,6 +77,7 @@ export class ReportsPage implements OnInit {
   protected readonly cols = ['target', 'reason', 'date', 'status', 'actions'];
   protected readonly pretty = label;
   protected readonly loading = signal(true);
+  protected readonly error = signal<unknown>(null);
   protected readonly counts = signal<Partial<Record<ReportStatus, number>>>({});
   protected readonly tone = reportStatusTone;
   protected readonly tabIndex = signal(0);
@@ -89,12 +93,13 @@ export class ReportsPage implements OnInit {
 
   load(): void {
     this.loading.set(true);
+    this.error.set(null);
     this.api.list({ status: TABS[this.tabIndex()], page: this.page(), size: this.size }).subscribe({
       next: (p) => { this.rows.set(p.content); this.total.set(p.totalElements); this.loading.set(false); },
-      error: () => this.loading.set(false),
+      error: (e) => { this.error.set(e); this.loading.set(false); },
     });
     forkJoin(Object.fromEntries(TABS.map((t) => [t, this.api.list({ status: t, size: 1 }).pipe(map((p) => p.totalElements))])))
-      .subscribe((c) => this.counts.set(c));
+      .subscribe({ next: (c) => this.counts.set(c), error: () => undefined }); // the list above says it
   }
 
   selectTab(i: number): void { this.tabIndex.set(i); this.page.set(0); this.load(); }

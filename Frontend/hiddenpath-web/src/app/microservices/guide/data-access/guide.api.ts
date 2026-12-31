@@ -1,13 +1,13 @@
-﻿import { HttpClient } from '@angular/common/http';
+﻿import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
+import { SKIP_ERROR_TOAST } from '@core/http/error.interceptor';
 import { serviceUrl } from '@core/http/gateway';
 import {
   AvailabilityCheckResponse,
   AvailabilitySlot,
   AvailabilitySlotRequest,
   Guide,
-  GuideRequest,
   UnavailabilityPeriod,
   UnavailabilityPeriodRequest,
 } from './models';
@@ -15,26 +15,11 @@ import {
 @Injectable()
 export class GuideApi {
   private readonly http = inject(HttpClient);
-  private readonly base = `${serviceUrl('guide-service')}/api/v1/guides`;
+  private readonly base = `${serviceUrl('guide-service')}/v1/guides`;
 
-  getAll(): Observable<Guide[]> {
-    return this.http.get<Guide[]>(this.base);
-  }
-
-  get(id: number): Observable<Guide> {
-    return this.http.get<Guide>(`${this.base}/${id}`);
-  }
-
-  create(body: GuideRequest): Observable<Guide> {
-    return this.http.post<Guide>(this.base, body);
-  }
-
-  update(id: number, body: GuideRequest): Observable<Guide> {
-    return this.http.put<Guide>(`${this.base}/${id}`, body);
-  }
-
-  delete(id: number): Observable<void> {
-    return this.http.delete<void>(`${this.base}/${id}`);
+  /** The logged-in guide and their calendar number. The page shows the errors. */
+  me(): Observable<Guide> {
+    return this.http.get<Guide>(`${this.base}/me`, { headers: new HttpHeaders({ [SKIP_ERROR_TOAST]: '1' }) });
   }
 
   addAvailabilitySlot(guideId: number, body: AvailabilitySlotRequest): Observable<AvailabilitySlot> {

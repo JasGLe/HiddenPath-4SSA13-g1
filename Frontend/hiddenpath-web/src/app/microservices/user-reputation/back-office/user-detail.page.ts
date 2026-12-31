@@ -15,7 +15,8 @@ import { GuideBadge, Report, Reputation, ReputationPoint, Review, User, UserStat
 import { label, reportStatusTone, userStatusTone } from '../data-access/levels';
 import { Avatar } from '../ui/avatar';
 import { ReputationHistory } from '../ui/reputation-history';
-import { EmptyIllustration } from '../ui/empty-illustration';
+import { EmptyIllustration } from '@shared/ui/empty-illustration';
+import { Unavailable } from '@shared/ui/unavailable';
 import { GuideBadgeChip, TrustLevelBadge } from '../ui/level-badges';
 import { StarRating } from '../ui/star-rating';
 import { ReportDecisionDialog } from './report-decision-dialog';
@@ -23,7 +24,7 @@ import { ReportDecisionDialog } from './report-decision-dialog';
 /** Profile, status actions, reports against the user, reviews written by the user. */
 @Component({
   selector: 'app-user-detail-admin',
-  imports: [DatePipe, DecimalPipe, RouterLink, MatIconModule, MatButtonModule, MatTableModule, StatusChip, TrustLevelBadge, GuideBadgeChip, StarRating, Avatar, EmptyIllustration, ReputationHistory],
+  imports: [DatePipe, DecimalPipe, RouterLink, MatIconModule, MatButtonModule, MatTableModule, StatusChip, TrustLevelBadge, GuideBadgeChip, StarRating, Avatar, EmptyIllustration, ReputationHistory, Unavailable],
   template: `
     <div class="ur-page">
       <a mat-button routerLink="/admin/reputation/users" class="back"><mat-icon>arrow_back</mat-icon> All users</a>
@@ -63,10 +64,14 @@ import { ReportDecisionDialog } from './report-decision-dialog';
 
         <div class="ur-grid-12">
           <section class="ur-card ur-table-card ur-span-7">
-            <div class="ur-card-head ur-pad h"><h2 class="ur-title">Reports against this user</h2><span class="ur-count">{{ reports().length }}</span></div>
-            @if (reports().length) {
+            <div class="ur-card-head ur-pad h"><h2 class="ur-title">Reports against this user</h2>@if (reports(); as r) { <span class="ur-count">{{ r.length }}</span> }</div>
+            @if (reportsError()) {
+              <app-unavailable title="Reports unavailable" service="reputation" [error]="reportsError()" (retry)="loadReports()" />
+            } @else if (reports() === null) {
+              <div class="wait"><div class="ur-skel" style="height: 120px"></div></div>
+            } @else if (reports()!.length) {
               <div class="ur-scroll">
-                <table mat-table [dataSource]="reports()" class="ur-table">
+                <table mat-table [dataSource]="reports()!" class="ur-table">
                   <ng-container matColumnDef="date"><th mat-header-cell *matHeaderCellDef>Date</th><td mat-cell *matCellDef="let r" class="ur-muted">{{ r.createdAt | date: 'd MMM y' }}</td></ng-container>
                   <ng-container matColumnDef="reason"><th mat-header-cell *matHeaderCellDef>Reason</th><td mat-cell *matCellDef="let r">{{ r.reason }}</td></ng-container>
                   <ng-container matColumnDef="status"><th mat-header-cell *matHeaderCellDef>Status</th><td mat-cell *matCellDef="let r"><app-status-chip [value]="r.status" [label]="pretty(r.status)" [tone]="reportTone(r.status)" /></td></ng-container>
@@ -79,10 +84,14 @@ import { ReportDecisionDialog } from './report-decision-dialog';
           </section>
 
           <section class="ur-card ur-pad ur-span-5">
-            <div class="ur-card-head"><h2 class="ur-title">Reviews written</h2><span class="ur-count">{{ reviews().length }}</span></div>
-            @if (reviews().length) {
+            <div class="ur-card-head"><h2 class="ur-title">Reviews written</h2>@if (reviews(); as r) { <span class="ur-count">{{ r.length }}</span> }</div>
+            @if (reviewsError()) {
+              <app-unavailable title="Reviews unavailable" service="reputation" [error]="reviewsError()" (retry)="loadReviews()" />
+            } @else if (reviews() === null) {
+              <div class="ur-skel" style="height: 120px"></div>
+            } @else if (reviews()!.length) {
               <ul class="reviews">
-                @for (r of reviews(); track r.id) {
+                @for (r of reviews()!; track r.id) {
                   <li><div class="rv-top"><app-star-rating [value]="r.rating" /><span class="ur-muted">{{ r.createdAt | date: 'd MMM y' }}</span></div>
                     @if (r.hidden) { <app-status-chip value="HIDDEN" label="Hidden" /> }
                     <p>{{ r.comment || 'No comment' }}</p></li>
@@ -91,6 +100,8 @@ import { ReportDecisionDialog } from './report-decision-dialog';
             } @else { <app-empty icon="rate_review" title="No reviews yet" /> }
           </section>
         </div>
+      } @else if (error()) {
+        <div class="ur-card"><app-unavailable title="User unavailable" service="reputation" [error]="error()" (retry)="load()" /></div>
       } @else {
         <div class="ur-skel" style="height: 260px"></div>
       }
@@ -109,6 +120,7 @@ import { ReportDecisionDialog } from './report-decision-dialog';
     .facts div { display: inline-flex; align-items: center; gap: 6px; }
     .facts mat-icon { font-size: 18px; width: 18px; height: 18px; color: #98a2b3; }
     .bio { margin: 0; padding: 0 24px 22px; color: #344054; line-height: 1.55; }
+    .wait { padding: 0 24px 22px; }
     .h { margin: 0; padding-bottom: 12px; }
     .reviews { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
     .reviews li { padding: 12px 14px; border-radius: 14px; background: #f8f9fb; }
@@ -133,8 +145,11 @@ export class UserDetailPage {
   protected readonly rep = signal<Reputation | null>(null);
   protected readonly badges = signal<GuideBadge[]>([]);
   protected readonly history = signal<ReputationPoint[]>([]);
-  protected readonly reports = signal<Report[]>([]);
-  protected readonly reviews = signal<Review[]>([]);
+  protected readonly reports = signal<Report[] | null>(null);
+  protected readonly reviews = signal<Review[] | null>(null);
+  protected readonly error = signal<unknown>(null);
+  protected readonly reportsError = signal<unknown>(null);
+  protected readonly reviewsError = signal<unknown>(null);
 
   constructor() {
     effect(() => { this.id(); untracked(() => this.load()); });
@@ -142,14 +157,27 @@ export class UserDetailPage {
 
   load(): void {
     const id = this.id();
-    this.users.getById(id).subscribe((u) => this.user.set(u));
-    this.users.reputation(id).subscribe((r) => this.rep.set(r));
+    this.error.set(null);
+    this.users.getById(id).subscribe({ next: (u) => this.user.set(u), error: (e) => this.error.set(e) });
+    this.users.reputation(id).subscribe({ next: (r) => this.rep.set(r), error: () => undefined });
     this.history.set([]);
     this.users.reputationHistory(id).subscribe({ next: (h) => this.history.set(h), error: () => undefined });
     this.badges.set([]);
     this.users.guideBadges(id).subscribe({ next: (b) => this.badges.set(b.badges), error: () => undefined });
-    this.reportsApi.list({ targetType: 'USER', targetId: id, size: 50 }).subscribe((p) => this.reports.set(p.content));
-    this.reviewsApi.search({ authorId: id, includeHidden: true, size: 50 }).subscribe((p) => this.reviews.set(p.content));
+    this.loadReports();
+    this.loadReviews();
+  }
+
+  loadReports(): void {
+    this.reportsError.set(null);
+    this.reportsApi.list({ targetType: 'USER', targetId: this.id(), size: 50 })
+      .subscribe({ next: (p) => this.reports.set(p.content), error: (e) => this.reportsError.set(e) });
+  }
+
+  loadReviews(): void {
+    this.reviewsError.set(null);
+    this.reviewsApi.search({ authorId: this.id(), includeHidden: true, size: 50 })
+      .subscribe({ next: (p) => this.reviews.set(p.content), error: (e) => this.reviewsError.set(e) });
   }
 
   async setStatus(status: UserStatus): Promise<void> {

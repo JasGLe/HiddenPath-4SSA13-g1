@@ -5,6 +5,8 @@ One `docker compose` starts the whole platform from the repo root:
 | Container | What | URL on your Mac |
 |---|---|---|
 | `hiddenpath-postgres-user-reputation` | Postgres 17, database of user-reputation only | `localhost:5434` (DBeaver) |
+| `hiddenpath-postgres-guide` | Postgres 17, database of guide-service only | `localhost:5436` (DBeaver) |
+| `hiddenpath-guide-service` | Guide calendars: slots and unavailability (no host port) | through the gateway only |
 | `hiddenpath_keycloak` | Keycloak (realm `hiddenpath`) | http://localhost:8180 |
 | `hiddenpath-rabbitmq` | RabbitMQ | http://localhost:15672 (guest/guest) |
 | `hiddenpath-mailpit` | Fake SMTP + inbox | http://localhost:8025 |

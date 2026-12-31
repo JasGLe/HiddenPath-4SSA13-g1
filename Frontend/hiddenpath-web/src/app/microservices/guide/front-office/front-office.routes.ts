@@ -20,8 +20,7 @@ export const FRONT_ROUTES: Routes = [
       },
       {
         path: 'profile',
-        title: 'My guide profile',
-        loadComponent: () => import('./guide-profile.page').then((m) => m.GuideProfilePage),
+        redirectTo: '/app/account/profile',
       },
       {
         path: 'availability',
