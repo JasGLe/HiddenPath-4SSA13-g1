@@ -5,10 +5,14 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import java.util.List;
 import java.util.Map;
 
 @FeignClient(name = "guide-service")
 public interface GuideClient {
+
+    @GetMapping("/api/v1/guides")
+    List<IntegrationDtos.GuideDto> listGuides();
 
     @GetMapping("/api/v1/guides/{id}")
     Map<String, Object> getGuide(@PathVariable("id") Long id);

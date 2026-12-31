@@ -29,6 +29,9 @@ public class Experience {
 
     private UUID guideId;
 
+    /** Profile of the guide in guide-service (numeric id), chosen once by the guide. Null: no calendar connected. */
+    private Long guideProfileId;
+
     private String title;
 
     @Column(columnDefinition = "TEXT")

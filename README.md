@@ -97,7 +97,7 @@ Le projet est réalisé dans un cadre académique à l'aide d'**Angular** et de 
 
 ### Rôle
 
-- **experience-service** (Spring Boot 4.1, Java 17, PostgreSQL `postgres-experience`) : catalogue des expériences proposées par les guides (CRUD, images, catégories), cycle de vie `DRAFT → PENDING_REVIEW → PUBLISHED/REJECTED → ARCHIVED`, validation asynchrone, appels synchrones résilients (Resilience4j) vers `guide-service`, `user-reputation-service`, `booking-service`.
+- **experience-service** (Spring Boot 4.1, Java 17, PostgreSQL `postgres-experience`) : catalogue des expériences proposées par les guides (CRUD, images, catégories), cycle de vie `DRAFT → PENDING_REVIEW → PUBLISHED/REJECTED → ARCHIVED`, validation asynchrone, appels synchrones résilients (Resilience4j) vers `guide-service` et `user-reputation-service`.
 - **notification-service** (.NET 10, MongoDB) : notifications utilisateur alimentées par RabbitMQ (événements `experience.*` et `notification.*`), rappels périodiques des expériences rejetées, agrégation « activité du guide » (user-reputation + experience).
 
 Les deux services s'enregistrent sur les **deux Eureka** (`eureka-1:8761`, `eureka-2:8762`), tournent en **2 instances** (`deploy.replicas`) et sont exposés par la gateway (`http://localhost:8888/<service-name>/...`). Jeton Keycloak obligatoire (realm `hiddenpath`, vérification de l'`iss`).
@@ -112,13 +112,15 @@ Les deux services s'enregistrent sur les **deux Eureka** (`eureka-1:8761`, `eure
 | POST | `/api/experiences` | guide, admin (`guideId` = `sub` du jeton, jamais le corps) | 201, 400, 401, 403 |
 | PUT | `/api/experiences/{id}` | propriétaire, admin | 200, 400, 401, 403, 404, 409 |
 | DELETE | `/api/experiences/{id}` | propriétaire, admin (publiée → archivée) | 204, 401, 403, 404, 409 |
-| POST | `/api/experiences/{id}/submit` | propriétaire, admin (appel guide-service + user-reputation) | 200, 401, 403, 404, 409, 503 |
+| POST | `/api/experiences/{id}/submit` | propriétaire, admin (appel user-reputation, et guide-service si `guideProfileId` est fourni) | 200, 401, 403, 404, 409, 422, 503 |
 | POST/PUT/DELETE | `/api/experiences/{id}/images[/{imageId}]` | propriétaire, admin | 201/200/204, 400, 401, 403, 404, 409 |
 | POST | `/api/experiences/{id}/images/upload?cover=` (multipart, champ `file`) | propriétaire, admin | 201, 400, 401, 403, 404, 409, 413 |
 | GET | `/api/experiences/{id}/guide-reputation` | authentifié (1 MS) | 200, 401, 404, 503 |
 | PUT | `/api/experiences/{id}/publish`, `/{id}/reject` | admin | 200, 400, 401, 403, 404, 409 |
-| GET | `/api/experiences/{id}/guide-availability` | authentifié (guide-service) | 200, 401, 404, 503 |
-| GET | `/api/experiences/{id}/booking-readiness` | authentifié (2 MS : guide + booking) | 200, 401, 404, 503 |
+| GET | `/api/experiences/guide-profiles` | guide, admin (profils de guide-service à choisir dans une liste, 1 MS) | 200, 401, 403, 503 |
+| PUT | `/api/experiences/{id}/guide-profile` | propriétaire, admin (relie le calendrier du guide ; `null` pour le retirer) | 200, 400, 401, 403, 404, 503 |
+| GET | `/api/experiences/{id}/guide-availability` | authentifié (guide-service ; dates seulement, le calendrier est celui relié par le guide) | 200, 400, 401, 404, 409, 503 |
+| GET | `/api/experiences/{id}/booking-readiness` | authentifié (2 MS : guide + user-reputation ; dates seulement) | 200, 400, 401, 404, 409, 503 |
 | GET | `/api/experiences/{id}/overview` | traveler, guide, admin (2 MS appelés en parallèle : guide + user-reputation ; réponse partielle `degraded=true` si l'un est en panne) | 200, 400, 401, 403, 404 |
 | POST | `/api/experiences/{id}/validate-preview` | propriétaire, admin (exécute les règles de modération sans soumettre) | 200, 401, 403, 404 |
 | GET | `/api/experiences/{id}/validation-report` | propriétaire, admin (dernier rapport de modération) | 200, 401, 403, 404 |
@@ -135,7 +137,7 @@ Les deux services s'enregistrent sur les **deux Eureka** (`eureka-1:8761`, `eure
 | GET | `/actuator/health`, `/actuator/info` | public | 200 |
 | GET | `/actuator/metrics`, `/actuator/prometheus` | admin | 200, 401, 403 |
 
-Swagger : `/swagger-ui.html` (schéma Bearer).
+Swagger : `http://localhost:8888/swagger-ui.html` (gateway, schéma Bearer) ; description OpenAPI du service : `/v3/api-docs`.
 
 Photos : le front envoie la photo choisie sur l'ordinateur (JPG, PNG ou WebP, 5 Mo maximum, redimensionnée à 1600 px) en multipart sur `/images/upload`. Le type réel est lu dans les premiers octets du fichier (un GIF renommé en `.png` est refusé). La route JSON `POST /images` (champ `url` en data URL) reste disponible. La photo est stockée dans la colonne texte `content` et renvoyée en data URL dans `url` et `coverImageUrl`. Règles : autre format → 400 ; plus de 5 Mo → 413 ; photos d'une expérience PENDING_REVIEW ou ARCHIVED → 409 ; suppression de la dernière photo d'une expérience PUBLISHED → 409. Pagination (`/api/experiences`, `/mine`) : `content`, `totalElements`, `totalPages`, `number`, `size`. Un guide qui n'a pas encore de profil dans user-reputation-service (404) peut soumettre : il est traité comme un guide sans avis.
 
@@ -169,13 +171,13 @@ Swagger : `/swagger` (schéma Bearer).
 | `hiddenpath.events` (topic) | `experience.submitted.v1` | `experience.validation.queue` (DLQ `.dlq` via `hiddenpath.events.dlx`) | experience → experience (validation async) |
 | `hiddenpath.events` | `guide.suspended.v1` | `experience.guide-suspended.queue` (DLQ `.dlq`) | user-reputation → experience (dépublication) |
 | `hiddenpath.events` | `review.created.v1` | `experience.reviews.queue` | user-reputation → experience |
-| `hiddenpath.events` | `experience.published/unpublished/deleted/archived.v1` | `booking.experience-status.queue` | experience → (déclarée) |
+| `hiddenpath.events` | `experience.published/unpublished/deleted.v1` | `booking-service.experience-events` (déclarée par booking) | experience → booking |
 | `hiddenpath.events` | `experience.#` | `notification-service.experience-events` (DLQ `.dlq`) | experience → notification |
 | `hiddenpath.notifications` (topic) | `notification.#` | `notification-service.notifications` (DLQ `.dlq`) | user-reputation → notification |
 | `hiddenpath.events` | `booking.confirmed/cancelled/completed.v1` | `experience-service.booking-events` (DLQ `.dlq`) | booking → experience (compteurs de popularité) |
 | `notification-service.realtime` (fanout) | (aucune) | `notification-service.realtime.<id du réplica>` (exclusive, auto-supprimée) | notification → tous les réplicas notification (diffusion temps réel) |
 
-Messages : JSON avec `eventId` (idempotence), `type`, `occurredAt`, `payload`, en-tête `X-Correlation-Id`. Aucun JWT dans les messages (l'acteur est transmis via `actorId`/`actorUsername`).
+Messages : JSON avec `eventId` (idempotence), `type`, `occurredAt`, `payload`, en-tête `X-Correlation-Id`. Aucun JWT dans les messages publiés par experience-service (l'acteur est transmis via `actorId`/`actorUsername`).
 
 Fiabilité : experience-service enregistre chaque événement dans une table outbox dans la même transaction que le changement, puis un relais l'envoie à RabbitMQ ; si le broker est arrêté, les événements attendent et partent à son retour. `experience.rejected.v1` porte le détail des règles violées (`violations`, `blockingCount`, `warningCount`), que notification-service affiche dans la notification de rejet, en français ou en anglais. `review.created.v1` met à jour la note moyenne de l'expérience (DLQ `experience.reviews.queue.dlq`).
 
@@ -224,6 +226,7 @@ Collection Postman du parcours de démonstration (31 requêtes avec leurs vérif
 |---|---|---|
 | `/app/experiences/{id}/insights` | guide propriétaire, admin | score de qualité et conseils, vérification de modération avant soumission, dernier rapport, prix conseillé, historique des statuts |
 | `/app/experiences/notifications` | authentifié | boîte de réception, notifications en direct, détail des rejets, langue de lecture, types en sourdine |
+| `/admin/experiences/dashboard` | admin | tableau de bord sans terme technique : état général, expériences à valider, chiffres par statut, notifications |
 | `/admin/experiences/operations` | admin | outbox, disjoncteurs et pannes simulées, trace d'une requête, statistiques des notifications |
 
 ### Cycle de vie d'une expérience

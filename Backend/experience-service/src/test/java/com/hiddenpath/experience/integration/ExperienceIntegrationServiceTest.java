@@ -14,11 +14,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -35,11 +38,13 @@ class ExperienceIntegrationServiceTest {
     private ReputationClient reputationClient;
     private ExperienceEventPublisher publisher;
     private ResilientCaller caller;
+    private PlatformTransactionManager transactions;
     private ExperienceIntegrationService service;
 
     @BeforeEach
     void setUp() {
         experiences = mock(ExperienceRepository.class);
+        transactions = mock(PlatformTransactionManager.class);
         guideClient = mock(GuideClient.class);
         reputationClient = mock(ReputationClient.class);
         publisher = mock(ExperienceEventPublisher.class);
@@ -48,7 +53,8 @@ class ExperienceIntegrationServiceTest {
         ExperienceService experienceService = new ExperienceService(experiences, mock(CategoryRepository.class), publisher,
                 mock(com.hiddenpath.experience.services.ExperienceTimelineService.class));
         service = new ExperienceIntegrationService(experiences, guideClient, reputationClient, publisher,
-                caller, experienceService, mock(com.hiddenpath.experience.services.ExperienceTimelineService.class));
+                caller, experienceService, mock(com.hiddenpath.experience.services.ExperienceTimelineService.class),
+                new TransactionTemplate(transactions));
         when(experiences.save(any(Experience.class))).thenAnswer(i -> i.getArgument(0));
     }
 
@@ -60,6 +66,15 @@ class ExperienceIntegrationServiceTest {
     private Experience stored(ExperienceStatus status) {
         Experience e = experience(GUIDE_A, status);
         when(experiences.findById(e.getId())).thenReturn(Optional.of(e));
+        when(experiences.findForUpdate(e.getId())).thenReturn(Optional.of(e));
+        // same effect as the conditional UPDATE: only a draft is submitted
+        when(experiences.markSubmitted(e.getId())).thenAnswer(i -> {
+            if (e.getStatus() != ExperienceStatus.DRAFT) {
+                return 0;
+            }
+            e.setStatus(ExperienceStatus.PENDING_REVIEW);
+            return 1;
+        });
         return e;
     }
 
@@ -85,6 +100,53 @@ class ExperienceIntegrationServiceTest {
         assertThat(r.status()).isEqualTo(ExperienceStatus.PENDING_REVIEW);
         verify(guideClient).getGuide(7L);
         verify(publisher).publishSubmitted(e, 7L);
+    }
+
+    @Test
+    void submitCommitsStatusAndEventInOneTransactionOpenedAfterTheRemoteCalls() {
+        login(GUIDE_A, "guide");
+        Experience e = stored(ExperienceStatus.DRAFT);
+        when(reputationClient.getReputation(GUIDE_A)).thenReturn(rep(4.5, 3));
+
+        service.submit(e.getId(), null);
+
+        var order = inOrder(reputationClient, transactions, experiences, publisher);
+        order.verify(reputationClient).getReputation(GUIDE_A);
+        order.verify(transactions).getTransaction(any());
+        order.verify(experiences).markSubmitted(e.getId());
+        order.verify(publisher).publishSubmitted(e, null);
+        order.verify(transactions).commit(any());
+    }
+
+    @Test
+    void submitIsRolledBackWhenTheEventCannotBeStored() {
+        login(GUIDE_A, "guide");
+        Experience e = stored(ExperienceStatus.DRAFT);
+        when(reputationClient.getReputation(GUIDE_A)).thenReturn(rep(4.5, 3));
+        doThrow(new IllegalStateException("outbox")).when(publisher).publishSubmitted(any(), any());
+
+        assertThatThrownBy(() -> service.submit(e.getId(), null)).hasMessage("outbox");
+
+        verify(transactions).rollback(any());
+        verify(transactions, never()).commit(any());
+    }
+
+    @Test
+    void secondOfTwoSimultaneousSubmitsIsAConflictWithoutEvent() {
+        login(GUIDE_A, "guide");
+        Experience e = stored(ExperienceStatus.DRAFT);
+        // the other request submits it while this one is waiting for user-reputation-service
+        when(reputationClient.getReputation(GUIDE_A)).thenAnswer(i -> {
+            e.setStatus(ExperienceStatus.PENDING_REVIEW);
+            return rep(4.5, 3);
+        });
+
+        assertThatThrownBy(() -> service.submit(e.getId(), null))
+                .extracting(x -> ((ResponseStatusException) x).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+
+        verifyNoInteractions(publisher);
+        verify(transactions).rollback(any());
     }
 
     @Test
@@ -223,6 +285,63 @@ class ExperienceIntegrationServiceTest {
         BookingReadiness r = service.bookingReadiness(e.getId(), 1L, start, start.plusHours(2));
         assertThat(r.bookable()).isTrue();
         assertThat(r.reason()).isEqualTo("Reservable");
+    }
+
+    @Test
+    void travelerGivesOnlyTheDatesOnceTheGuideConnectedACalendar() {
+        login(TRAVELER, "traveler");
+        Experience e = stored(ExperienceStatus.PUBLISHED);
+        e.setGuideProfileId(7L);
+        when(guideClient.checkAvailability(eq(7L), anyString(), anyString())).thenReturn(new AvailabilityDto(true));
+        when(reputationClient.getReputation(GUIDE_A)).thenReturn(rep(4.0, 2));
+        LocalDateTime start = LocalDateTime.now().plusDays(1);
+
+        assertThat(service.bookingReadiness(e.getId(), null, start, start.plusHours(2)).bookable()).isTrue();
+        // another profile in the URL is ignored: the calendar of the owner is the only one checked
+        assertThat(service.guideAvailability(e.getId(), 99L, start, start.plusHours(2)).guideProfileId()).isEqualTo(7L);
+        verify(guideClient, never()).checkAvailability(eq(99L), anyString(), anyString());
+    }
+
+    @Test
+    void readinessWithoutConnectedCalendarIs409WithoutRemoteCall() {
+        login(TRAVELER, "traveler");
+        Experience e = stored(ExperienceStatus.PUBLISHED);
+        LocalDateTime start = LocalDateTime.now().plusDays(1);
+        assertThatThrownBy(() -> service.bookingReadiness(e.getId(), null, start, start.plusHours(2)))
+                .extracting(x -> ((ResponseStatusException) x).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        verifyNoInteractions(guideClient, reputationClient);
+    }
+
+    @Test
+    void guideProfilesAreSortedAndNeverBlank() {
+        when(guideClient.listGuides()).thenReturn(List.of(
+                new GuideDto(3L, "  "), new GuideDto(2L, "Kayak"), new GuideDto(1L, "desert")));
+        assertThat(service.guideProfiles()).containsExactly(new GuideProfileOption(1L, "desert"),
+                new GuideProfileOption(2L, "Kayak"), new GuideProfileOption(3L, "Profil sans description"));
+    }
+
+    @Test
+    void ownerConnectsAndDisconnectsTheCalendar() {
+        login(GUIDE_A, "guide");
+        Experience e = stored(ExperienceStatus.PUBLISHED);
+        when(guideClient.getGuide(7L)).thenReturn(Map.of("id", 7));
+        assertThat(service.linkGuideProfile(e.getId(), 7L).guideProfileId()).isEqualTo(7L);
+        assertThat(service.linkGuideProfile(e.getId(), null).guideProfileId()).isNull();
+        verify(guideClient, times(1)).getGuide(anyLong());
+    }
+
+    @Test
+    void unknownProfileOrOtherGuideCannotBeConnected() {
+        Experience e = stored(ExperienceStatus.PUBLISHED);
+        login(GUIDE_A, "guide");
+        when(guideClient.getGuide(8L)).thenThrow(feign(404));
+        assertThatThrownBy(() -> service.linkGuideProfile(e.getId(), 8L))
+                .extracting(x -> ((ResponseStatusException) x).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        login(GUIDE_B, "guide");
+        assertThatThrownBy(() -> service.linkGuideProfile(e.getId(), 7L))
+                .extracting(x -> ((ResponseStatusException) x).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        verify(guideClient, never()).getGuide(7L);
+        assertThat(e.getGuideProfileId()).isNull();
     }
 
     @Test

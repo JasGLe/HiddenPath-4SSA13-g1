@@ -174,7 +174,8 @@ public class ExperienceService {
 
     @Transactional
     public ExperienceResponse update(UUID id, ExperienceCreateRequest request) {
-        Experience experience = findManageable(id);
+        Experience experience = lockExperience(id);
+        requireOwnerOrAdmin(experience);
         ExperienceStatus current = experience.getStatus();
 
         if (current == ExperienceStatus.PENDING_REVIEW || current == ExperienceStatus.ARCHIVED) {
@@ -199,9 +200,19 @@ public class ExperienceService {
         return response;
     }
 
+    /** Connects (or disconnects with null) the guide-service profile whose calendar is used for availability. */
+    @Transactional
+    public ExperienceResponse linkGuideProfile(UUID id, Long guideProfileId) {
+        Experience experience = lockExperience(id);
+        requireOwnerOrAdmin(experience);
+        experience.setGuideProfileId(guideProfileId);
+        return toResponse(experienceRepository.save(experience));
+    }
+
     @Transactional
     public void delete(UUID id) {
-        Experience experience = findManageable(id);
+        Experience experience = lockExperience(id);
+        requireOwnerOrAdmin(experience);
 
         switch (experience.getStatus()) {
             case PENDING_REVIEW -> throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -223,7 +234,7 @@ public class ExperienceService {
 
     @Transactional
     public ExperienceResponse publish(UUID id) {
-        Experience experience = findExperience(id);
+        Experience experience = lockExperience(id);
         requirePendingReview(experience, "publiee");
 
         experience.setStatus(ExperienceStatus.PUBLISHED);
@@ -237,7 +248,7 @@ public class ExperienceService {
 
     @Transactional
     public ExperienceResponse reject(UUID id, String reason) {
-        Experience experience = findExperience(id);
+        Experience experience = lockExperience(id);
         requirePendingReview(experience, "rejetee");
 
         experience.setStatus(ExperienceStatus.REJECTED);
@@ -260,6 +271,16 @@ public class ExperienceService {
 
     private Experience findExperience(UUID id) {
         return experienceRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Experience introuvable."));
+    }
+
+    /**
+     * Same as findExperience, with the row locked until the end of the transaction: the status is checked
+     * and changed without another request or the asynchronous moderation changing it in between.
+     */
+    private Experience lockExperience(UUID id) {
+        return experienceRepository.findForUpdate(id)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Experience introuvable."));
     }
@@ -310,6 +331,7 @@ public class ExperienceService {
                 e.getCategory().getName(),
                 cover,
                 images,
-                e.getRejectionReason()        );
+                e.getRejectionReason(),
+                e.getGuideProfileId());
     }
 }

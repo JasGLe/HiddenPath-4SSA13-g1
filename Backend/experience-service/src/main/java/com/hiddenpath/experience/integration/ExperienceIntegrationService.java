@@ -1,5 +1,6 @@
 package com.hiddenpath.experience.integration;
 
+import com.hiddenpath.experience.dto.ExperienceResponse;
 import com.hiddenpath.experience.entities.Experience;
 import com.hiddenpath.experience.enums.ExperienceStatus;
 import com.hiddenpath.experience.integration.IntegrationDtos.*;
@@ -9,16 +10,20 @@ import com.hiddenpath.experience.services.ExperienceService;
 import com.hiddenpath.experience.services.ExperienceTimelineService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
  * Synchronous features:
  * <ul>
- *   <li>1 MS : guide-reputation (user-reputation-service), guide-availability (guide-service)</li>
+ *   <li>1 MS : guide-reputation (user-reputation-service), guide-availability,
+ *       guide-profiles, guide-profile (guide-service)</li>
  *   <li>2 MS : submit, booking-readiness (guide-service + user-reputation-service)</li>
  * </ul>
  * Every remote call goes through {@link ResilientCaller} (CircuitBreaker + Retry + TimeLimiter).
@@ -37,6 +42,7 @@ public class ExperienceIntegrationService {
     private final ResilientCaller caller;
     private final ExperienceService experienceService;
     private final ExperienceTimelineService timeline;
+    private final TransactionTemplate tx;
 
     public ExperienceIntegrationService(ExperienceRepository experienceRepository,
                                         GuideClient guideClient,
@@ -44,7 +50,8 @@ public class ExperienceIntegrationService {
                                         ExperienceEventPublisher publisher,
                                         ResilientCaller caller,
                                         ExperienceService experienceService,
-                                        ExperienceTimelineService timeline) {
+                                        ExperienceTimelineService timeline,
+                                        TransactionTemplate tx) {
         this.experienceRepository = experienceRepository;
         this.guideClient = guideClient;
         this.reputationClient = reputationClient;
@@ -52,6 +59,7 @@ public class ExperienceIntegrationService {
         this.caller = caller;
         this.experienceService = experienceService;
         this.timeline = timeline;
+        this.tx = tx;
     }
 
     private <T> T call(String service, Supplier<T> action) {
@@ -89,16 +97,52 @@ public class ExperienceIntegrationService {
         return new GuideReputationView(summary(e), rep);
     }
 
-    public GuideAvailabilityView guideAvailability(UUID id, Long guideProfileId,
+    /** Profiles registered in guide-service, so that the guide picks one instead of typing an id. */
+    public List<GuideProfileOption> guideProfiles() {
+        return call(GUIDE_SERVICE, guideClient::listGuides).stream()
+                .map(g -> new GuideProfileOption(g.id(),
+                        g.profil() == null || g.profil().isBlank() ? "Profil sans description" : g.profil().trim()))
+                .sorted(Comparator.comparing(GuideProfileOption::label, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(GuideProfileOption::id))
+                .toList();
+    }
+
+    /** Owner or admin. The profile must exist in guide-service; the remote call is made before the transaction. */
+    public ExperienceResponse linkGuideProfile(UUID id, Long guideProfileId) {
+        experienceService.findManageable(id);
+        if (guideProfileId != null) {
+            call(GUIDE_SERVICE, () -> guideClient.getGuide(guideProfileId));
+        }
+        return experienceService.linkGuideProfile(id, guideProfileId);
+    }
+
+    /**
+     * The profile connected by the guide always wins: a caller must not test the calendar of somebody else.
+     * The parameter is only used when nothing is connected (existing API clients).
+     */
+    private static Long profileOf(Experience e, Long requested) {
+        Long profile = e.getGuideProfileId() != null ? e.getGuideProfileId() : requested;
+        if (profile == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le guide n'a pas encore relie son calendrier a cette experience.");
+        }
+        return profile;
+    }
+
+    public GuideAvailabilityView guideAvailability(UUID id, Long requestedProfileId,
                                                    LocalDateTime start, LocalDateTime end) {
         checkRange(start, end);
         Experience e = experienceService.findVisible(id);
+        Long guideProfileId = profileOf(e, requestedProfileId);
         AvailabilityDto dto = call(GUIDE_SERVICE,
                 () -> guideClient.checkAvailability(guideProfileId, start.toString(), end.toString()));
         return new GuideAvailabilityView(summary(e), guideProfileId, start, end, dto.available());
     }
 
-    /** Owner (or admin) only. guideProfileId optional: the web UI only knows the guide's user UUID. */
+    /**
+     * Owner (or admin) only. guideProfileId optional: the web UI only knows the guide's user UUID.
+     * The remote calls are made BEFORE the transaction, so no database connection waits for the network.
+     */
     public SubmissionResult submit(UUID id, Long guideProfileId) {
         Experience e = experienceService.findManageable(id);
         // Same rule as the web app (Submit button on DRAFT only): a rejected experience is first
@@ -106,9 +150,7 @@ public class ExperienceIntegrationService {
         if (e.getStatus() != ExperienceStatus.DRAFT) {
             String hint = e.getStatus() == ExperienceStatus.REJECTED
                     ? " Modifiez-la d'abord : elle repassera en brouillon." : "";
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Seule une experience en brouillon peut etre soumise (statut actuel : "
-                            + e.getStatus() + ")." + hint);
+            throw notADraft(e.getStatus(), hint);
         }
         if (guideProfileId != null) {
             call(GUIDE_SERVICE, () -> guideClient.getGuide(guideProfileId));
@@ -118,17 +160,36 @@ public class ExperienceIntegrationService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Reputation du guide insuffisante (note moyenne " + rep.averageRating() + ").");
         }
-        e.setStatus(ExperienceStatus.PENDING_REVIEW);
-        Experience saved = experienceRepository.save(e);
+        return tx.execute(status -> markSubmitted(id, guideProfileId));
+    }
+
+    /**
+     * One transaction: status, history and outbox event are committed together or not at all. Otherwise a
+     * failure in between would leave an experience PENDING_REVIEW that no event ever sends to moderation.
+     */
+    private SubmissionResult markSubmitted(UUID id, Long guideProfileId) {
+        boolean submitted = experienceRepository.markSubmitted(id) == 1;
+        Experience saved = experienceRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Experience introuvable."));
+        if (!submitted) {
+            // submitted, edited or deleted by another request during the remote calls
+            throw notADraft(saved.getStatus(), "");
+        }
         timeline.record(saved, ExperienceStatus.DRAFT, "Soumission a la moderation");
         publisher.publishSubmitted(saved, guideProfileId);
         return new SubmissionResult(saved.getId(), saved.getStatus(), "Experience soumise a la moderation.");
     }
 
-    public BookingReadiness bookingReadiness(UUID id, Long guideProfileId,
+    private static ResponseStatusException notADraft(ExperienceStatus current, String hint) {
+        return new ResponseStatusException(HttpStatus.CONFLICT,
+                "Seule une experience en brouillon peut etre soumise (statut actuel : " + current + ")." + hint);
+    }
+
+    public BookingReadiness bookingReadiness(UUID id, Long requestedProfileId,
                                              LocalDateTime start, LocalDateTime end) {
         checkRange(start, end);
         Experience e = experienceService.findVisible(id);
+        Long guideProfileId = profileOf(e, requestedProfileId);
         AvailabilityDto availability = call(GUIDE_SERVICE,
                 () -> guideClient.checkAvailability(guideProfileId, start.toString(), end.toString()));
         ReputationDto rep = reputationOrNewGuide(e.getGuideId());

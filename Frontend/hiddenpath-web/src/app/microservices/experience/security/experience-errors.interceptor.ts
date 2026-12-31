@@ -4,9 +4,9 @@ import { catchError, throwError } from 'rxjs';
 import { messageOf, SKIP_ERROR_TOAST } from '@core/http/error.interceptor';
 import { ToastService } from '@shared/ui/toast.service';
 import { ExperienceSession } from '../data-access/session';
+import { EXPERIENCE_SILENT } from './experience-silent';
 
-/** Header a page sets when it shows the error itself (e.g. 404 on the detail page). */
-export const EXPERIENCE_SILENT = 'X-Experience-Silent';
+export { EXPERIENCE_SILENT };
 
 const OWN_SERVICES = /\/(experience-service|notification-service)\/api\//;
 

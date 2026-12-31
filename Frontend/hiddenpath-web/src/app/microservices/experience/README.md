@@ -14,6 +14,7 @@ Calls `experience-service` and `notification-service` through the gateway only:
 | /app/experiences/notifications | logged in | inbox, live notifications, reading language, quiet notification types |
 | /admin/experiences | admin | moderation: publish / reject with reason |
 | /admin/experiences/categories | admin | categories CRUD |
+| /admin/experiences/dashboard | admin | plain-language dashboard: overall state, experiences to review, figures by status, notifications |
 | /admin/experiences/operations | admin | event outbox, circuit breakers and simulated failures, trace of a request, notification statistics |
 
 The backend takes the guide id from the JWT (`sub`); the pages never send it.

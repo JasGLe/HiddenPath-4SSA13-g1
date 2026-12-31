@@ -1,3 +1,4 @@
+
 import { Routes } from '@angular/router';
 import { authGuard, homeRedirectGuard } from '@core/auth/auth.guard';
 import { Shell } from '@core/layout/shell';
@@ -21,6 +22,7 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', component: FrontHomePage },
       { path: 'account', loadChildren: () => import('@ms/user-reputation').then((m) => m.FRONT_ROUTES) },
       { path: 'experiences', loadChildren: () => import('@ms/experience').then((m) => m.FRONT_ROUTES) },
+      { path: 'guides', loadChildren: () => import('@ms/guide').then((m) => m.FRONT_ROUTES) },
     ],
   },
   {

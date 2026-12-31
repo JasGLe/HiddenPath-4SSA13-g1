@@ -37,9 +37,10 @@ public class RabbitConfig {
     public static final String RK_REJECTED = TYPE_REJECTED + ".v1";
     public static final String RK_REVIEW_CREATED = TYPE_REVIEW_CREATED + ".v1";
 
-    // Queues owned by experience-service
+    // Queues owned by experience-service. The consumers of experience.* declare their own queue
+    // (booking-service.experience-events, user-reputation..., notification-service...): a queue declared
+    // here for another service would fill up forever without a reader.
     public static final String Q_VALIDATION = "experience.validation.queue";
-    public static final String Q_BOOKING = "booking.experience-status.queue";
     public static final String Q_REVIEWS = "experience.reviews.queue";
     public static final String Q_VALIDATION_DLQ = Q_VALIDATION + ".dlq";
     public static final String Q_GUIDE_SUSPENDED_DLQ = GuideEventsConfig.Q_GUIDE_SUSPENDED + ".dlq";
@@ -55,11 +56,6 @@ public class RabbitConfig {
     }
 
     @Bean
-    public Queue bookingStatusQueue() {
-        return QueueBuilder.durable(Q_BOOKING).build();
-    }
-
-    @Bean
     public Queue reviewsQueue() {
         return QueueBuilder.durable(Q_REVIEWS).build();
     }
@@ -67,37 +63,6 @@ public class RabbitConfig {
     @Bean
     public Binding validationBinding() {
         return BindingBuilder.bind(validationQueue()).to(hiddenpathExchange()).with(RK_SUBMITTED);
-    }
-
-    @Bean
-    public Binding bookingPublishedBinding() {
-        return BindingBuilder.bind(bookingStatusQueue()).to(hiddenpathExchange()).with(RK_PUBLISHED);
-    }
-
-    @Bean
-    public Binding bookingUpdatedBinding() {
-        return BindingBuilder.bind(bookingStatusQueue()).to(hiddenpathExchange()).with(RK_UPDATED);
-    }
-
-    @Bean
-    public Binding bookingArchivedBinding() {
-        return BindingBuilder.bind(bookingStatusQueue()).to(hiddenpathExchange()).with(RK_ARCHIVED);
-    }
-
-    @Bean
-    public Binding bookingRejectedBinding() {
-        return BindingBuilder.bind(bookingStatusQueue()).to(hiddenpathExchange()).with(RK_REJECTED);
-    }
-
-    // published by delete()/guide suspension: aligned with the publisher (archived is kept for compatibility)
-    @Bean
-    public Binding bookingUnpublishedBinding() {
-        return BindingBuilder.bind(bookingStatusQueue()).to(hiddenpathExchange()).with(RK_UNPUBLISHED);
-    }
-
-    @Bean
-    public Binding bookingDeletedBinding() {
-        return BindingBuilder.bind(bookingStatusQueue()).to(hiddenpathExchange()).with(RK_DELETED);
     }
 
     // ---- Dead letters. The source queues already exist WITHOUT x-dead-letter-* arguments:

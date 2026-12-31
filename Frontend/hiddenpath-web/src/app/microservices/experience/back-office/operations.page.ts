@@ -26,7 +26,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   imports: [DatePipe, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule, PageHeader],
   template: `
     <div class="ex-page">
-      <app-page-header title="Operations" subtitle="Messaging, resilience and tracing of the experience and notification services">
+      <app-page-header title="Technical tools" subtitle="For the IT team: messaging, resilience and tracing of the experience and notification services">
         <button mat-stroked-button type="button" (click)="refresh()"><mat-icon aria-hidden="true">refresh</mat-icon> Refresh</button>
       </app-page-header>
 
