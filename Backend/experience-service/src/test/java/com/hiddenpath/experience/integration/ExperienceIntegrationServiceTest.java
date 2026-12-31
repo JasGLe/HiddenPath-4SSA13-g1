@@ -103,6 +103,54 @@ class ExperienceIntegrationServiceTest {
     }
 
     @Test
+    void submitFromTheWebAppChecksTheConnectedCalendar() {
+        login(GUIDE_A, "guide");
+        Experience e = stored(ExperienceStatus.DRAFT);
+        e.setGuideProfileId(7L);
+        when(guideClient.getGuide(7L)).thenReturn(Map.of("id", 7));
+        when(reputationClient.getReputation(GUIDE_A)).thenReturn(rep(4.5, 3));
+
+        // no parameter (web app), then another profile in the URL: the connected calendar is the one checked
+        assertThat(service.submit(e.getId(), null).status()).isEqualTo(ExperienceStatus.PENDING_REVIEW);
+        e.setStatus(ExperienceStatus.DRAFT);
+        service.submit(e.getId(), 99L);
+
+        verify(guideClient, times(2)).getGuide(7L);
+        verify(guideClient, never()).getGuide(99L);
+        verify(publisher, times(2)).publishSubmitted(e, 7L);
+    }
+
+    @Test
+    void submitWithADeletedConnectedProfileIs409AndStaysDraft() {
+        login(GUIDE_A, "guide");
+        Experience e = stored(ExperienceStatus.DRAFT);
+        e.setGuideProfileId(7L);
+        when(guideClient.getGuide(7L)).thenThrow(feign(404));
+
+        assertThatThrownBy(() -> service.submit(e.getId(), null))
+                .satisfies(x -> {
+                    assertThat(((ResponseStatusException) x).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(((ResponseStatusException) x).getReason()).contains("Reliez de nouveau");
+                });
+        assertThat(e.getStatus()).isEqualTo(ExperienceStatus.DRAFT);
+        verify(experiences, never()).markSubmitted(any());
+        verifyNoInteractions(reputationClient, publisher);
+    }
+
+    @Test
+    void submitWithGuideServiceDownIs503AndStaysDraft() {
+        login(GUIDE_A, "guide");
+        Experience e = stored(ExperienceStatus.DRAFT);
+        e.setGuideProfileId(7L);
+        when(guideClient.getGuide(7L)).thenThrow(new RuntimeException("connection refused"));
+
+        assertThatThrownBy(() -> service.submit(e.getId(), null))
+                .extracting(x -> ((ResponseStatusException) x).getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(e.getStatus()).isEqualTo(ExperienceStatus.DRAFT);
+        verify(experiences, never()).markSubmitted(any());
+    }
+
+    @Test
     void submitCommitsStatusAndEventInOneTransactionOpenedAfterTheRemoteCalls() {
         login(GUIDE_A, "guide");
         Experience e = stored(ExperienceStatus.DRAFT);

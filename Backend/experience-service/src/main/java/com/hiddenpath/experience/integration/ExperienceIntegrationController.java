@@ -68,12 +68,12 @@ public class ExperienceIntegrationController {
     }
 
     /**
-     * guideProfileId (guide-service id) is optional: the web UI only knows the
-     * guide's user UUID (Experience.guideId). When absent, the guide-service
-     * check is skipped and only the reputation check applies.
+     * guideProfileId (guide-service id) is optional: the calendar connected to the experience is the
+     * profile checked in guide-service. Without connected calendar and without parameter, only the
+     * reputation check applies.
      */
     @Operation(summary = "Soumettre (2 MS, proprietaire ou admin)")
-    @ApiResponse(responseCode = "409", description = "Statut incompatible")
+    @ApiResponse(responseCode = "409", description = "Statut incompatible, ou profil de guide relie supprime")
     @ApiResponse(responseCode = "422", description = "Reputation insuffisante")
     @PreAuthorize("hasAnyRole('guide','admin')")
     @PostMapping("/{id}/submit")
