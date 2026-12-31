@@ -65,6 +65,7 @@ public class UnavailabilityManagementService {
         eventPublisher.publishEvent(
                 new GuideUnavailabilityDeclaredEvent(
                         guideId,
+                        guide.getKeycloakId(),
                         savedPeriod.getId(),
                         savedPeriod.getStartDateTime(),
                         savedPeriod.getEndDateTime(),

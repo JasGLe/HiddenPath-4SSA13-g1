@@ -3,11 +3,14 @@ package com.hiddenpath.guideservice.controller;
 import com.hiddenpath.guideservice.dto.UnavailabilityPeriodRequest;
 import com.hiddenpath.guideservice.dto.UnavailabilityPeriodResponse;
 import com.hiddenpath.guideservice.entity.UnavailabilityPeriod;
+import com.hiddenpath.guideservice.security.GuideAccess;
+import com.hiddenpath.guideservice.service.GuideManagementService;
 import com.hiddenpath.guideservice.service.UnavailabilityManagementService;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -17,23 +20,32 @@ import java.util.List;
 public class UnavailabilityController {
 
     private final UnavailabilityManagementService service;
+    private final GuideAccess guideAccess;
+    private final GuideManagementService guides;
 
     public UnavailabilityController(
-            UnavailabilityManagementService service) {
+            UnavailabilityManagementService service,
+            GuideAccess guideAccess,
+            GuideManagementService guides) {
         this.service = service;
+        this.guideAccess = guideAccess;
+        this.guides = guides;
     }
 
     @PostMapping
     public ResponseEntity<UnavailabilityPeriodResponse> declareUnavailability(
-            @PathVariable Long guideId,
-            @Valid @RequestBody UnavailabilityPeriodRequest request) {
+            @PathVariable String guideId,
+            @Valid @RequestBody UnavailabilityPeriodRequest request,
+            Authentication authentication) {
+
+        Long id = guideAccess.manageable(guideId, authentication).getId();
 
         UnavailabilityPeriod period = new UnavailabilityPeriod();
         period.setStartDateTime(request.getStartDateTime());
         period.setEndDateTime(request.getEndDateTime());
 
         UnavailabilityPeriod saved =
-                service.declareUnavailability(guideId, period);
+                service.declareUnavailability(id, period);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(
                 new UnavailabilityPeriodResponse(
@@ -46,10 +58,10 @@ public class UnavailabilityController {
 
     @GetMapping
     public ResponseEntity<List<UnavailabilityPeriodResponse>>
-    getGuideUnavailability(@PathVariable Long guideId) {
+    getGuideUnavailability(@PathVariable String guideId) {
 
         List<UnavailabilityPeriodResponse> response =
-                service.getGuideUnavailability(guideId)
+                service.getGuideUnavailability(guides.getGuide(guideId).getId())
                         .stream()
                         .map(period -> new UnavailabilityPeriodResponse(
                                 period.getId(),

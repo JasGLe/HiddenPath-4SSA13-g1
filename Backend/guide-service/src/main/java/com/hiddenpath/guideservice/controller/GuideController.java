@@ -1,18 +1,16 @@
 package com.hiddenpath.guideservice.controller;
 
-import com.hiddenpath.guideservice.dto.GuideRequest;
 import com.hiddenpath.guideservice.dto.GuideResponse;
-import com.hiddenpath.guideservice.entity.Guide;
 import com.hiddenpath.guideservice.mapper.GuideMapper;
-
 import com.hiddenpath.guideservice.service.GuideManagementService;
-import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+/** {id} is the calendar number or the Keycloak id of the guide. */
 @RestController
 @RequestMapping("/api/v1/guides")
 public class GuideController {
@@ -23,28 +21,20 @@ public class GuideController {
         this.guideManagementService = guideManagementService;
     }
 
-    // Create a guide profile
-    @PostMapping
-    public ResponseEntity<GuideResponse> createGuide(
-            @Valid @RequestBody GuideRequest request) {
+    // The logged-in guide; creates the calendar of a guide approved before calendars were automatic
+    @GetMapping("/me")
+    @PreAuthorize("hasRole('guide')")
+    public ResponseEntity<GuideResponse> getMyGuide(Authentication authentication) {
 
-        Guide guide = GuideMapper.toEntity(request);
-
-        Guide createdGuide = guideManagementService.createGuide(guide);
-
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(GuideMapper.toResponse(createdGuide));
+        return ResponseEntity.ok(GuideMapper.toResponse(
+                guideManagementService.getOrCreate(authentication.getName())));
     }
 
     // Retrieve a guide by ID
     @GetMapping("/{id}")
-    public ResponseEntity<GuideResponse> getGuideById(
-            @PathVariable Long id) {
+    public ResponseEntity<GuideResponse> getGuideById(@PathVariable String id) {
 
-        Guide guide = guideManagementService.getGuideById(id);
-
-        return ResponseEntity.ok(GuideMapper.toResponse(guide));
+        return ResponseEntity.ok(GuideMapper.toResponse(guideManagementService.getGuide(id)));
     }
 
     // Retrieve all guides
@@ -58,27 +48,5 @@ public class GuideController {
                 .toList();
 
         return ResponseEntity.ok(guides);
-    }
-
-    // Update a guide profile
-    @PutMapping("/{id}")
-    public ResponseEntity<GuideResponse> updateGuide(
-            @PathVariable Long id,
-            @Valid @RequestBody GuideRequest request) {
-
-        Guide guide = GuideMapper.toEntity(request);
-
-        Guide updatedGuide = guideManagementService.updateGuide(id, guide);
-
-        return ResponseEntity.ok(GuideMapper.toResponse(updatedGuide));
-    }
-    // Delete a guide profile
-    @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteGuide(
-            @PathVariable Long id) {
-
-        guideManagementService.deleteGuide(id);
-
-        return ResponseEntity.noContent().build();
     }
 }
