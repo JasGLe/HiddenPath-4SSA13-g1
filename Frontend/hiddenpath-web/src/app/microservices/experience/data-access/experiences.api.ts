@@ -1,9 +1,11 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
+import { EXPERIENCE_SILENT } from '../security/experience-silent';
 import { cleanParams, Page, serviceUrl } from '@core/http/gateway';
 import {
-  BookingReadiness, Experience, ExperienceFilter, ExperienceRequest, ExperienceStatus, GuideReputationView, PageQuery,
+  BookingReadiness, Experience, ExperienceFilter, ExperienceRequest, ExperienceStatus, GuideProfileOption, GuideReputationView,
+  PageQuery,
   SubmissionResult,
 } from './models';
 
@@ -54,9 +56,19 @@ export class ExperiencesApi {
     return this.http.get<GuideReputationView>(`${this.base}/${id}/guide-reputation`);
   }
 
-  bookingReadiness(id: string, guideProfileId: number, start: string, end: string): Observable<BookingReadiness> {
+  /** Only the dates: the backend knows the calendar connected by the guide. The page shows the error itself. */
+  bookingReadiness(id: string, start: string, end: string): Observable<BookingReadiness> {
     return this.http.get<BookingReadiness>(`${this.base}/${id}/booking-readiness`, {
-      params: { guideProfileId, start, end },
+      params: { start, end }, headers: { [EXPERIENCE_SILENT]: '1' },
     });
+  }
+
+  guideProfiles(): Observable<GuideProfileOption[]> {
+    return this.http.get<GuideProfileOption[]>(`${this.base}/guide-profiles`, { headers: { [EXPERIENCE_SILENT]: '1' } });
+  }
+
+  /** null disconnects the calendar. */
+  linkGuideProfile(id: string, guideProfileId: number | null): Observable<Experience> {
+    return this.http.put<Experience>(`${this.base}/${id}/guide-profile`, { guideProfileId });
   }
 }

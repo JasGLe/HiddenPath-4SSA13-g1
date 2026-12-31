@@ -2,26 +2,24 @@ import { Component, computed, DestroyRef, inject, input, OnInit, signal } from '
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CurrencyPipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
 import { ConfirmService } from '@shared/ui/confirm-dialog';
 import { ExEmpty } from '../ui/ex-empty';
 import { ToastService } from '@shared/ui/toast.service';
 import { ExperiencesApi } from '../data-access/experiences.api';
-import { BookingReadiness, Experience, GuideReputationView } from '../data-access/models';
+import { Experience, GuideReputationView } from '../data-access/models';
 import { ExperienceSession } from '../data-access/session';
+import { ExperienceAvailability } from '../ui/experience-availability';
 import { ExperienceStatusChip } from '../ui/experience-status';
 
-/** GET /api/experiences/:id + guide reputation + booking readiness. Owner/admin: edit, submit, delete. */
+/** GET /api/experiences/:id + guide reputation + availability panel. Owner/admin: edit, submit, delete. */
 @Component({
   selector: 'app-experience-detail',
   imports: [
-    CurrencyPipe, DecimalPipe, RouterLink, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule,
-    MatInputModule, ExEmpty, ExperienceStatusChip,
+    CurrencyPipe, DecimalPipe, RouterLink, MatButtonModule, MatIconModule, ExEmpty,
+    ExperienceAvailability, ExperienceStatusChip,
   ],
   template: `
     <div class="ex-page">
@@ -122,23 +120,8 @@ import { ExperienceStatusChip } from '../ui/experience-status';
               <a mat-stroked-button [routerLink]="['/app/account/users', e.guideId]"><mat-icon aria-hidden="true">person</mat-icon> View guide profile</a>
             </div>
 
-            @if (e.status === 'PUBLISHED') {
-              <form class="ex-panel ex-pad ex-form" [formGroup]="slot" (ngSubmit)="checkReadiness(e.id)" aria-label="Check availability">
-                <h2 class="ex-section-title">Availability</h2>
-                <mat-form-field>
-                  <mat-label>Guide profile id (guide-service)</mat-label>
-                  <input matInput type="number" min="1" formControlName="guideProfileId" required />
-                  @if (slot.controls.guideProfileId.invalid) { <mat-error>A positive id is required.</mat-error> }
-                </mat-form-field>
-                <mat-form-field><mat-label>Start</mat-label><input matInput type="datetime-local" formControlName="start" required /></mat-form-field>
-                <mat-form-field><mat-label>End</mat-label><input matInput type="datetime-local" formControlName="end" required /></mat-form-field>
-                <button mat-stroked-button type="submit" [disabled]="slot.invalid || checking()">Check</button>
-                @if (readiness(); as b) {
-                  <p role="status" [class.ex-ok]="b.bookable" [class.ex-ko]="!b.bookable">
-                    <mat-icon aria-hidden="true">{{ b.bookable ? 'check_circle' : 'cancel' }}</mat-icon> {{ b.reason }}
-                  </p>
-                }
-              </form>
+            @if (e.status === 'PUBLISHED' || (canManage() && e.status !== 'ARCHIVED')) {
+              <app-experience-availability [experience]="e" [canManage]="canManage()" (linked)="exp.set($event)" />
             }
           </aside>
         </div>
@@ -156,8 +139,6 @@ import { ExperienceStatusChip } from '../ui/experience-status';
     .ex-tiles-gap { margin-top: 18px; }
     .ex-actions .mat-mdc-button-base { height: 44px; }
     .ex-detail-cover { height: auto; aspect-ratio: 16 / 9; max-height: 420px; }
-    .ex-ok { color: var(--ex-green-ink); display: flex; gap: 6px; align-items: center; }
-    .ex-ko { color: var(--ex-rose-ink); display: flex; gap: 6px; align-items: center; }
   `,
 })
 export class ExperienceDetailPage implements OnInit {
@@ -168,7 +149,6 @@ export class ExperienceDetailPage implements OnInit {
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
-  private readonly fb = inject(NonNullableFormBuilder);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly exp = signal<Experience | null>(null);
@@ -176,10 +156,8 @@ export class ExperienceDetailPage implements OnInit {
   /** The cover photo failed to load: show the placeholder instead. */
   protected readonly coverBroken = signal(false);
   protected readonly submitting = signal(false);
-  protected readonly checking = signal(false);
   protected readonly reputation = signal<GuideReputationView | null>(null);
   protected readonly reputationError = signal(false);
-  protected readonly readiness = signal<BookingReadiness | null>(null);
 
   protected readonly canManage = computed(() => this.session.canManage(this.exp()?.guideId));
   protected readonly canEdit = computed(() => {
@@ -190,12 +168,6 @@ export class ExperienceDetailPage implements OnInit {
     const s = this.exp()?.status;
     // Same rule as "My experiences": a rejected experience is edited first (PUT turns it back into DRAFT)
     return this.canManage() && s === 'DRAFT';
-  });
-
-  protected readonly slot = this.fb.group({
-    guideProfileId: this.fb.control<number | null>(null, [Validators.required, Validators.min(1)]),
-    start: ['', Validators.required],
-    end: ['', Validators.required],
   });
 
   ngOnInit(): void {
@@ -219,18 +191,6 @@ export class ExperienceDetailPage implements OnInit {
       next: (r) => this.reputation.set(r),
       error: () => this.reputationError.set(true),
     });
-  }
-
-  protected checkReadiness(id: string): void {
-    const v = this.slot.getRawValue();
-    const iso = (s: string) => (s.length === 16 ? `${s}:00` : s);
-    this.checking.set(true);
-    this.api.bookingReadiness(id, Number(v.guideProfileId), iso(v.start), iso(v.end))
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (b) => { this.readiness.set(b); this.checking.set(false); },
-        error: () => this.checking.set(false),
-      });
   }
 
   protected submitForReview(): void {

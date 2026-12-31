@@ -71,16 +71,18 @@ public class ExperienceOverviewService {
     private record Section<T>(T value, String error) {
     }
 
-    public Overview overview(UUID id, Long guideProfileId, LocalDateTime start, LocalDateTime end) {
+    public Overview overview(UUID id, Long requestedProfileId, LocalDateTime start, LocalDateTime end) {
         if ((start == null) != (end == null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indiquez start et end ensemble.");
         }
-        if (start != null && guideProfileId == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "guideProfileId est obligatoire pour verifier une disponibilite.");
-        }
         long startedAt = System.nanoTime();
         Experience e = experienceService.findVisible(id);
+        // the profile connected by the guide wins over the parameter
+        Long guideProfileId = e.getGuideProfileId() != null ? e.getGuideProfileId() : requestedProfileId;
+        if (start != null && guideProfileId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "guideProfileId est obligatoire tant que le guide n'a pas relie son calendrier.");
+        }
         UUID guideId = e.getGuideId();
 
         // the three calls start at the same time: total time = slowest call, not the sum
