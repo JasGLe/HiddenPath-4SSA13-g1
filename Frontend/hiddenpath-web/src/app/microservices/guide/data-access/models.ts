@@ -1,5 +1,5 @@
 ﻿export interface Guide {
-  /** Calendar number, the "guideProfileId" of experience-service. */
+  /** Calendar number. */
   id: number;
   /** Keycloak id. */
   guideId: string;

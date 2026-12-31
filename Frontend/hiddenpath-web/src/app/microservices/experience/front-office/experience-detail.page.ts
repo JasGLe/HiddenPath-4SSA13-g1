@@ -121,7 +121,7 @@ import { ExperienceStatusChip } from '../ui/experience-status';
             </div>
 
             @if (e.status === 'PUBLISHED' || (canManage() && e.status !== 'ARCHIVED')) {
-              <app-experience-availability [experience]="e" [canManage]="canManage()" (linked)="exp.set($event)" />
+              <app-experience-availability [experience]="e" [canManage]="canManage()" />
             }
           </aside>
         </div>

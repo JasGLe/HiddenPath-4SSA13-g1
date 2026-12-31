@@ -63,8 +63,8 @@ class OverviewAndChaosTest {
         when(experienceService.findVisible(experience.getId())).thenReturn(experience);
         overview = new ExperienceOverviewService(experienceService, guideClient, reputationClient, caller);
         when(reputationClient.getReputation(GUIDE_A)).thenReturn(new ReputationDto(GUIDE_A, 4.6, 9, Map.of()));
-        when(guideClient.getGuide(7L)).thenReturn(Map.of("id", 7, "fullName", "Guide A"));
-        when(guideClient.checkAvailability(eq(7L), anyString(), anyString())).thenReturn(new AvailabilityDto(true));
+        when(guideClient.getGuide(GUIDE_A)).thenReturn(Map.of("id", 7, "fullName", "Guide A"));
+        when(guideClient.checkAvailability(eq(GUIDE_A), anyString(), anyString())).thenReturn(new AvailabilityDto(true));
 
         chaosRepository = mock(ChaosFaultRepository.class);
         when(chaosRepository.findAll()).thenAnswer(i -> List.copyOf(stored));
@@ -92,7 +92,7 @@ class OverviewAndChaosTest {
 
     @Test
     void everySectionIsFilledWhenBothServicesAnswer() {
-        Overview result = overview.overview(experience.getId(), 7L, START, START.plusHours(3));
+        Overview result = overview.overview(experience.getId(), START, START.plusHours(3));
 
         assertThat(result.degraded()).isFalse();
         assertThat(result.unavailableServices()).isEmpty();
@@ -107,7 +107,7 @@ class OverviewAndChaosTest {
     void reputationDownGivesAPartialAnswerMarkedDegraded() {
         when(reputationClient.getReputation(GUIDE_A)).thenThrow(new IllegalStateException("connection refused"));
 
-        Overview result = overview.overview(experience.getId(), 7L, null, null);
+        Overview result = overview.overview(experience.getId(), null, null);
 
         assertThat(result.degraded()).isTrue();
         assertThat(result.unavailableServices()).containsExactly(REPUTATION_SERVICE);
@@ -120,9 +120,9 @@ class OverviewAndChaosTest {
     @Test
     void bothServicesDownStillReturnTheExperienceAndItsActivity() {
         when(reputationClient.getReputation(GUIDE_A)).thenThrow(new IllegalStateException("down"));
-        when(guideClient.getGuide(7L)).thenThrow(new IllegalStateException("down"));
+        when(guideClient.getGuide(GUIDE_A)).thenThrow(new IllegalStateException("down"));
 
-        Overview result = overview.overview(experience.getId(), 7L, null, null);
+        Overview result = overview.overview(experience.getId(), null, null);
 
         assertThat(result.unavailableServices()).containsExactlyInAnyOrder(REPUTATION_SERVICE, GUIDE_SERVICE);
         assertThat(result.activity().reviewCount()).isEqualTo(2);
@@ -136,29 +136,32 @@ class OverviewAndChaosTest {
             bothInFlight.await(5, TimeUnit.SECONDS);
             return new ReputationDto(GUIDE_A, 4.6, 9, Map.of());
         });
-        when(guideClient.getGuide(7L)).thenAnswer(i -> {
+        when(guideClient.getGuide(GUIDE_A)).thenAnswer(i -> {
             bothInFlight.await(5, TimeUnit.SECONDS);
             return Map.of("id", 7);
         });
 
-        Overview result = overview.overview(experience.getId(), 7L, null, null);
+        Overview result = overview.overview(experience.getId(), null, null);
 
         assertThat(result.degraded()).isFalse();
         assertThat(result.unavailableServices()).isEmpty();
     }
 
     @Test
-    void withoutGuideProfileOnlyTheReputationIsRequested() {
-        Overview result = overview.overview(experience.getId(), null, null, null);
+    void guideWithoutCalendarDoesNotDegradeTheOverview() {
+        when(guideClient.getGuide(GUIDE_A)).thenThrow(new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.NOT_FOUND, "Introuvable"));
 
-        assertThat(result.guide().requested()).isFalse();
+        Overview result = overview.overview(experience.getId(), null, null);
+
         assertThat(result.degraded()).isFalse();
-        verify(guideClient, never()).getGuide(any());
+        assertThat(result.guide().profile()).isNull();
+        assertThat(result.guide().message()).contains("pas encore de calendrier");
     }
 
     @Test
     void startWithoutEndIsABadRequest() {
-        assertThatThrownBy(() -> overview.overview(experience.getId(), 7L, START, null))
+        assertThatThrownBy(() -> overview.overview(experience.getId(), START, null))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 
@@ -167,15 +170,15 @@ class OverviewAndChaosTest {
         ChaosService chaos = chaos(true);
         chaos.inject(new ChaosRequest(REPUTATION_SERVICE, Mode.FAILURE, null, 60));
 
-        Overview first = overview.overview(experience.getId(), null, null, null);
-        overview.overview(experience.getId(), null, null, null);
+        Overview first = overview.overview(experience.getId(), null, null);
+        overview.overview(experience.getId(), null, null);
 
         assertThat(first.degraded()).isTrue();
         assertThat(caller.state(REPUTATION_SERVICE)).isEqualTo(CircuitBreaker.State.OPEN);
         assertThat(caller.snapshot(REPUTATION_SERVICE).failedCalls()).isEqualTo(4);
         verify(reputationClient, never()).getReputation(any());
 
-        Overview whileOpen = overview.overview(experience.getId(), null, null, null);
+        Overview whileOpen = overview.overview(experience.getId(), null, null);
         assertThat(whileOpen.guideReputation().message()).contains("circuit ouvert");
     }
 
@@ -183,7 +186,7 @@ class OverviewAndChaosTest {
     void chaosLatencyBeyondTheTimeoutIsReportedAsTooSlow() {
         chaos(true).inject(new ChaosRequest(REPUTATION_SERVICE, Mode.LATENCY, 2000L, 60));
 
-        Overview result = overview.overview(experience.getId(), null, null, null);
+        Overview result = overview.overview(experience.getId(), null, null);
 
         assertThat(result.degraded()).isTrue();
         assertThat(result.guideReputation().message()).contains("trop lent");
@@ -198,7 +201,7 @@ class OverviewAndChaosTest {
         chaos.inject(new ChaosRequest(GUIDE_SERVICE, Mode.NONE, null, null));
 
         assertThat(chaos.active()).isEmpty();
-        assertThat(overview.overview(experience.getId(), 7L, null, null).degraded()).isFalse();
+        assertThat(overview.overview(experience.getId(), null, null).degraded()).isFalse();
     }
 
     @Test
