@@ -6,7 +6,13 @@ import java.time.LocalTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "itinerary_items")
+@Table(
+        name = "itinerary_items",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_itinerary_experience",
+                columnNames = {"itinerary_id", "experience_id"}
+        )
+)
 public class ItineraryItem {
 
     @Id

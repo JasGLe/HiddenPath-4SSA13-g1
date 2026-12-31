@@ -15,8 +15,10 @@ public class ItineraryResponse {
     private LocalDate startDate;
     private LocalDate endDate;
     private BigDecimal budget;
+    private BigDecimal estimatedCost;
     private ItineraryStatus status;
     private List<String> interests;
+    private List<ItineraryItemResponse> items;
 
     public ItineraryResponse() {
     }
@@ -83,5 +85,21 @@ public class ItineraryResponse {
 
     public void setInterests(List<String> interests) {
         this.interests = interests;
+    }
+
+    public BigDecimal getEstimatedCost() {
+        return estimatedCost;
+    }
+
+    public void setEstimatedCost(BigDecimal estimatedCost) {
+        this.estimatedCost = estimatedCost;
+    }
+
+    public List<ItineraryItemResponse> getItems() {
+        return items;
+    }
+
+    public void setItems(List<ItineraryItemResponse> items) {
+        this.items = items;
     }
 }

@@ -1,5 +1,9 @@
 package com.hiddenpath.itinerary.dto;
 
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -7,11 +11,18 @@ import java.util.UUID;
 
 public class GenerateItineraryRequest {
 
+    @NotNull(message = "userId est obligatoire")
     private UUID userId;
+
+    @NotBlank(message = "destination est obligatoire")
     private String destination;
+
     private LocalDate startDate;
     private LocalDate endDate;
+
+    @DecimalMin(value = "0.0", inclusive = false, message = "budget doit être strictement positif")
     private BigDecimal budget;
+
     private List<String> interests;
 
     public GenerateItineraryRequest() {
