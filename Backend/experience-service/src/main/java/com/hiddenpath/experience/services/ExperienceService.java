@@ -200,6 +200,15 @@ public class ExperienceService {
         return response;
     }
 
+    /** Connects (or disconnects with null) the guide-service profile whose calendar is used for availability. */
+    @Transactional
+    public ExperienceResponse linkGuideProfile(UUID id, Long guideProfileId) {
+        Experience experience = lockExperience(id);
+        requireOwnerOrAdmin(experience);
+        experience.setGuideProfileId(guideProfileId);
+        return toResponse(experienceRepository.save(experience));
+    }
+
     @Transactional
     public void delete(UUID id) {
         Experience experience = lockExperience(id);
@@ -322,6 +331,7 @@ public class ExperienceService {
                 e.getCategory().getName(),
                 cover,
                 images,
-                e.getRejectionReason()        );
+                e.getRejectionReason(),
+                e.getGuideProfileId());
     }
 }

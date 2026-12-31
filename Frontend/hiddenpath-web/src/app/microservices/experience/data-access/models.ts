@@ -18,6 +18,8 @@ export interface Experience {
   images: ExperienceImage[];
   /** Last moderation refusal reason (REJECTED only). */
   rejectionReason?: string | null;
+  /** Calendar connected by the guide (profile id in guide-service), null when none. */
+  guideProfileId?: number | null;
 }
 
 /** Body of POST/PUT. No guideId: the backend takes it from the JWT (claim sub). */
@@ -86,6 +88,12 @@ export interface BookingReadiness {
   totalReviews: number;
   bookable: boolean;
   reason: string;
+}
+
+/** GET /api/experiences/guide-profiles: profiles of guide-service to pick from a list. */
+export interface GuideProfileOption {
+  id: number;
+  label: string;
 }
 
 export interface SubmissionResult {

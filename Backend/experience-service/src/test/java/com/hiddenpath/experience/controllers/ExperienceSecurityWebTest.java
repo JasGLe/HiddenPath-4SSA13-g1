@@ -94,6 +94,29 @@ class ExperienceSecurityWebTest {
     }
 
     @Test
+    void travelerCannotListNorConnectGuideProfiles403() throws Exception {
+        mvc.perform(get("/api/experiences/guide-profiles").with(as(TRAVELER, "traveler")))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/experiences/" + UUID.randomUUID() + "/guide-profile").with(as(TRAVELER, "traveler"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"guideProfileId\":7}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(integrationService);
+    }
+
+    @Test
+    void guideProfileRoutesAndOptionalProfileParameter() throws Exception {
+        UUID id = UUID.randomUUID();
+        mvc.perform(get("/api/experiences/guide-profiles").with(as(GUIDE_A, "guide"))).andExpect(status().isOk());
+        mvc.perform(put("/api/experiences/" + id + "/guide-profile").with(as(GUIDE_A, "guide"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"guideProfileId\":-1}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/experiences/" + id + "/booking-readiness").with(as(TRAVELER, "traveler"))
+                        .param("start", "2027-01-01T10:00:00").param("end", "2027-01-01T12:00:00"))
+                .andExpect(status().isOk());
+        verify(integrationService).bookingReadiness(eq(id), eq(null), any(), any());
+    }
+
+    @Test
     void guideCreates201() throws Exception {
         when(experienceService.create(any())).thenReturn(response(GUIDE_A));
         mvc.perform(post("/api/experiences").with(as(GUIDE_A, "guide"))
